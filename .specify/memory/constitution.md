@@ -1,5 +1,32 @@
 <!--
-  SYNC IMPACT REPORT
+  SYNC IMPACT REPORT — 2026-11-29
+  Version change: 3.0.0 -> 4.1.0 (MAJOR relative to repository baseline; MINOR relative to local 4.0.0 target)
+  Rationale: narrows the marketplace to exclusive private tours, excludes
+    ticketing and internal supplier resource management, and changes the
+    mandatory reservation/availability boundary. Preserves prior quality gates.
+  Owner direction: private tours only; supplier controls availability; no
+    resource allocation or ticketing; retain commercial pricing and planned
+    financial extensions; defer sponsored listings and OCTO connectivity. Owner approved the Bookly AI operating and funding model on 2026-11-29.
+  Status: proposed amendment on the documentation review branch. Formal
+    ratification, active-spec reconciliation, migration and release remain pending.
+  Modified: Principles I–IV; Public Contracts and SEO; Security;
+    Delivery Workflow; added commercial/settlement and transition constraints.
+  Propagation: PRD v3.2.0 supplied alongside this document. Master Roadmap v1.4.0
+    is the target scope baseline. The supplier, Phase 2 and UI plans are
+    reconciled in this review. A0 must still check active specs, templates,
+    contracts, tests and translations before implementation.
+  Historical spec IDs and evidence preserved. No new spec number allocated.
+  Baseline: main 159ef0b29bd23a3ad92f3f388a4e1625a9755f7b, PRs #42/#43 merged.
+  Proposed supersession covers EGM-005 D4 seat semantics and ticketing; D5 is preserved.
+  Constitution target remains v4.1.0 (not yet adopted on main).
+  Preserved: EGM-001 Option B, approved 2026-11-10 in repository Constitution v3.0.0.
+  Unresolved: exact numeric availability UI, commercial pricing/commission
+    rules, tax jurisdiction, alternative payout routing and detailed AI implementation/privacy controls
+    require their respective specification/approval gates.
+-->
+
+<!--
+  HISTORICAL SYNC IMPACT REPORT — 2026-11-10
   Version change : 2.1.0 -> 3.0.0
   Bump rationale : MAJOR. Replaces mandatory English tour authoring with one
                    canonical partner-authored locale per tour from en, es, it.
@@ -21,14 +48,67 @@
       regeneration, and the actual fallback language for each supported source.
 -->
 
+<!--
+  SYNC IMPACT REPORT
+  Version change : 2.0.0 -> 2.1.0
+  Bump rationale : MINOR - adds mandatory phase/spec traceability and tour
+                   source/derived-content rules; clarifies continuation of
+                   existing work without weakening fresh-main or release gates.
+  Ratified       : 2026-04-10
+  Last Amended   : 2026-10-01
+  Owner direction: UI master-plan Phase 2 is Spec 019; align numbering and
+                   constitution while preserving existing Spec 018.
+  Modified sections:
+    - VI: distinguish translated interface copy from derived tour content.
+    - Public Contracts and SEO: English revision, fallback, guide-language rules.
+    - Specification and Planning: verified predecessor, phase/spec mapping.
+    - Compliance Review: separate implementation from CI/merge/release acceptance.
+  Added sections: phase/spec identity and preservation rules in delivery workflow.
+  Removed sections: none; original product, security and release gates retained.
+  Propagation:
+    - docs/bookly-ui-redesign-spec-kit-master-plan.md: Specs 018-027 mapping.
+    - docs/Phase 2 Implementation Plan.md: v2.1.0; future product Specs 028-034.
+    - docs/PRD.md: v2.2.0; matching numbering and active Constitution v2.1.0.
+    - specs/019-tour-content-data/spec.md: new Phase 2 scope under v2.1.0.
+    - specs/018-bookly-ui-redesign/spec.md and plan.md: original scope retained;
+      continuation ownership and current release governance annotated.
+    - .specify/templates/spec-template.md and plan-template.md: traceability fields.
+    - .specify/templates/tasks-template.md: affected critical-flow tests required.
+    - Existing Spec 018 contracts/research/tasks: preserved baseline, not rewritten.
+  Deferred acceptance: Spec 018 historical checks remain checks against v2.0.0;
+                       new phases and release checks evaluate v2.1.0 explicitly.
+  Follow-up TODOs: none.
+-->
+
 # Bookly Constitution
 
 ## Core Principles
 
-### I. Marketplace Integrity and Tours-Only Scope
+### I. Marketplace Integrity and Private Tours-Only Scope
 
-Bookly MUST remain a multi-partner marketplace dedicated to tours and
-activities.
+Bookly MUST remain a multi-partner OTA marketplace dedicated to exclusive
+private tours and experiences. Each reservation MUST be exclusive to one
+customer party, including their invited companions. Independent bookings MUST
+NOT be combined into a shared experience or sold as shared seats.
+
+- Suppliers MUST control their published schedules, availability and prices;
+  suppliers alone are responsible for executing activities and managing their
+  internal operational resources. Bookly MUST NOT require or infer vehicle,
+  guide, driver, staffing or other resource allocation, or manage fleet,
+  dispatch, shared pickup, resource pools or staff shifts.
+- Public group tours, shared tours, seat inventory, admission-ticket products,
+  ticket issuance/redemption/verification, QR/barcode tickets, scanners,
+  check-in and attendance tracking are outside the product boundary. Bookly
+  MUST provide ordinary booking confirmation instead. Operational passenger
+  manifests and incident management are excluded; booking details and
+  permissioned commercial exports remain allowed.
+- Booking-related meeting/pickup instructions, spoken guide language metadata,
+  supplier team access permissions and private-party participant counts are
+  allowed; these MUST NOT become internal operational management tools.
+- Sponsored listings, paid ranking, sponsored commissions and ad campaigns
+  are deferred until a separate explicit owner decision. No advertising-
+  specific schema, API, UI or infrastructure may be implemented in A–H.
+  Commission rate and payout method MUST NOT influence organic rank.
 
 - Every publicly bookable tour MUST belong to an authorized partner.
 - Partners control their own tour content, pricing, and availability, subject
@@ -52,8 +132,32 @@ Bookly MUST preserve trustworthy and deterministic marketplace behavior.
   lifecycle states MUST include `draft`, `pending_review`, `published`,
   `rejected`, and `archived`.
 - Only `published` tours MAY appear in public discovery or be newly booked.
-- Bookings MUST use direct confirmation. Inquiry-only, request-to-book, and
-  waitlist flows require a constitution amendment.
+- Bookings MUST use direct confirmation after authoritative availability and
+  payment validation. Inquiry-only, request-to-book, and waitlist flows
+  require a constitution amendment.
+- Bookly MUST enforce supplier-declared option/date/time availability,
+  sales cutoff and participant bounds server-side. Availability represents
+  exclusive private reservation units, never seats or allocated resources.
+  The default is one private reservation per slot; any parallel reservation
+  quantity is supplier-declared and requires an approved specification before
+  introducing new quantity controls. No shared capacity pools.
+- Preserve EGM-005 D3 explicit departures, D5 contiguous participant-count
+  tiered per-person pricing, and D6 immutable content revision governance.
+  Fixed group/private-party flat pricing MUST NOT be introduced without a
+  separately approved amendment of D5. Participant count MUST NOT decrement
+  reservation inventory; no legacy fallback may bypass exclusivity. Existing
+  seat capacities MUST NOT be silently converted into private booking counts.
+- Preserve EGM-002 owner eligibility before public/cache access, EGM-003
+  reviewed immutable published revisions, and EGM-004/005 draft recovery and
+  first-save idempotency. AI-assisted edits MUST use the same review path.
+- Reservation holds MUST consume one unit atomically; confirmation MUST NOT
+  consume it twice. Expiry/cancellation release MUST be idempotent and MUST
+  NOT reopen a supplier-closed slot. Closing sales MUST NOT invalidate
+  existing confirmed bookings. Late payments require safe reconciliation.
+- Booking confirmation MUST be ordinary reference/details and email, not a
+  ticket, voucher for redemption or proof of attendance. Guest access MUST
+  require secure proof beyond the booking reference. Retire legacy ticket/QR
+  paths through an approved compatibility plan; do not destroy booking history.
 - UI changes MUST NOT fabricate prices, fees, discounts, availability,
   cancellation rights, ratings, or inventory that the backend does not
   provide.
@@ -86,6 +190,31 @@ flows and MUST be financially auditable.
 - Checkout redesigns MUST preserve Stripe Elements behavior, server-calculated
   totals, price-drift handling, cancellation behavior, confirmation, and
   recoverable error paths.
+- Supplier-defined offers and pricing rules MUST be deterministic, validated
+  server-side, and versioned in booking snapshots. Support special offers,
+  flash sales, seasonal/date pricing, early-bird/last-minute rules and promo
+  codes only through approved specs; no fabricated reference prices, surprise
+  totals or unapproved stacking. Price drift requires traveler consent.
+- Admin-controlled commission rules MAY include default, supplier/product,
+  temporary and performance-based rates. Use integer basis points, explicit
+  precedence/effective dates and immutable booking-time snapshots; no
+  retroactive changes or sponsored commissions. Define commission basis and
+  refund/discount treatment before activation.
+- Customer collection, supplier earnings, transfers and completed payouts
+  MUST remain distinct and reconciled. Statements MUST be generated from
+  auditable records. Self-billing invoices require applicable jurisdiction,
+  agreements and tax/e-invoicing approval; a statement MUST NOT be represented
+  as a certified tax invoice.
+- Stripe remains the approved customer payment gateway. Alternative supplier
+  disbursements (domestic bank transfer, eligible SEPA, international wire,
+  eligible InstaPay) MAY be planned but MUST remain disabled until approved
+  provider, legal, finance and architecture controls are verified. A change
+  to the approved gateway or governing payment boundary requires amendment.
+  Manual settlement is evidence recording, not payment execution. Require
+  sufficient eligible balance, independent verification, dual approval,
+  idempotency, cross-method duplicate-payout prevention and reconciliation.
+  Do not pay again funds already transferred via Stripe destination charges.
+  Payout schedules MUST respect provider capability, holds and clearing.
 
 **Rationale:** Financial correctness and replay safety are non-negotiable in a
 multi-party marketplace.
@@ -104,7 +233,11 @@ authorization, persistence, and public contracts.
 - Every protected operation MUST enforce authentication, role or permission,
   and resource ownership as applicable.
 - Partner isolation MUST be enforced server-side. Client filtering is not an
-  authorization control.
+  authorization control. Team permissions MUST be scoped to marketplace
+  actions; finance and sensitive bank data require explicit permissions.
+- External reservation integrations MUST preserve exclusive private bookings,
+  one authoritative inventory source per option and fail-closed booking when
+  reliable availability cannot be confirmed. No ticket/redemption integration.
 - Controllers and Filament actions MUST remain thin and delegate business
   rules to domain Actions or Services.
 - Controllers MUST NOT perform direct database queries for business workflows.
@@ -235,6 +368,10 @@ amendment when it changes a principle.
   fields MUST remain backward-compatible during the UI redesign.
 - Additive API evolution is preferred. Removing or changing a field requires a
   migration plan, updated consumers, contract tests, and explicit approval.
+- Legacy shared inventory, ticket/voucher/QR and public verification routes
+  MUST be inventoried and retired under an approved compatibility strategy.
+  No new ticket issuance in the target product; preserve historical booking
+  and financial records, secure guest access and deployed consumer safety.
 - Indexable public pages MUST provide localized metadata, canonical URLs,
   alternate-language links, and appropriate structured data where supported by
   the page's actual content.
@@ -242,6 +379,9 @@ amendment when it changes a principle.
   ratings, offers, prices, availability, or operator claims.
 
 ### Tour Content Source and Derived Locales
+
+Preserved without policy change from Constitution v3.0.0 (EGM-001, Option B,
+owner-approved 2026-11-10; see Spec 019 Amendment Record).
 
 - Each tour MUST have one canonical partner-authored source for traveler-facing
   content, including structured itineraries, in English (`en`), Spanish (`es`),
@@ -266,6 +406,27 @@ amendment when it changes a principle.
 
 ## Security and Data Protection
 
+- Booking confirmations MUST NOT expose PII through public reference lookup.
+  Collect only necessary booking data; sensitive banking/tax data MUST be
+  access-restricted, protected at rest and excluded from logs.
+- Bookly AI is approved as a future Phase G supplier assistant. Bookly owns the
+  Gemini API credentials and funds bounded basic usage; suppliers do not need
+  external accounts or keys. Paid AI plans, credits and BYOK are not current scope.
+- Use a backend-only provider gateway with configurable models, economical
+  routing, paid production API tier and audited admin controls. Other providers
+  require separate approval. Existing translation behavior MUST remain isolated.
+- AI tools MUST enforce server-side tenant and actor permissions; send only
+  necessary approved data, preferably aggregates, to providers. No unrestricted
+  database queries, cross-tenant retrieval, secrets, payment or unnecessary PII.
+  External web search is disabled by default and requires separate approval.
+- Filament MUST provide feature controls, usage/cost tracking, supplier quotas,
+  token limits and enforceable global spend caps including concurrent requests,
+  retries and multi-step calls. A budget estimate is not a guaranteed provider bill.
+- AI output is advisory and MUST be grounded in verified data or marked unknown.
+  Require human review and ordinary authorized workflows for changes; no
+  autonomous publication, pricing, availability, messaging or financial writes.
+  Provider terms, privacy, retention, security and cost controls require
+  documented release verification before production enablement.
 - Secrets MUST come from environment configuration or an approved secret store
   and MUST NOT be committed, logged, embedded in client bundles, or copied into
   documentation.
@@ -301,6 +462,15 @@ Every redesigned route MUST be reviewed against all applicable items below:
 ## Delivery Workflow and Quality Gates
 
 ### Specification and Planning
+
+Before private-tour implementation, A0 of the Supplier Ecosystem Master
+Roadmap v1.4.0 MUST reconcile the actual repository and active dependencies,
+inspect legacy data read-only, and establish a tested migration/rollback plan.
+Preserve historical Specs 001–034 and reservations; A–H are workstreams, not
+spec numbers. Regulated finance and AI implementation are separately gated.
+OCTO connectivity is deferred: no implementation or speculative infrastructure
+until a separate owner decision. Preserve existing internal APIs and webhooks.
+No destructive cleanup or unapproved provider changes.
 
 1. A new independent feature MUST start from up-to-date `main` with repository
    prerequisites verified. Continuing an existing feature, or creating an
@@ -422,4 +592,4 @@ current version.
 - Exceptions require written owner approval, bounded scope, an expiry or
   remediation plan, and entry in the feature plan's Complexity Tracking table.
 
-**Version**: 3.0.0 | **Ratified**: 2026-04-10 | **Last Amended**: 2026-11-10
+**Version**: 4.1.0 | **Originally Ratified**: 2026-04-10 | **Revision Date**: 2026-11-29 | **Status**: Proposed amendment for review. Constitution v3.0.0 remains the ratified baseline pending explicit approval.
