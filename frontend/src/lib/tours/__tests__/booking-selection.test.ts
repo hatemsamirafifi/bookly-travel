@@ -187,9 +187,15 @@ describe('booking-selection initial date', () => {
     expect(resolveInitialDate(info, TODAY_UTC)).toBeNull();
   });
 
-  it('returns null for a next date that is today or malformed', () => {
+  it('uses the first selectable future date when a same-day offer precedes it', () => {
     const dates = offered();
-    expect(resolveInitialDate(availability([TODAY_UTC, ...dates], TODAY_UTC), TODAY_UTC)).toBeNull();
+    expect(resolveInitialDate(availability([TODAY_UTC, ...dates], TODAY_UTC), TODAY_UTC)).toBe(dates[0]);
+    expect(resolveInitialDate(availability([TODAY_UTC], TODAY_UTC), TODAY_UTC)).toBeNull();
+    expect(resolveInitialDate(availability(dates, TODAY_UTC), TODAY_UTC)).toBeNull();
+  });
+
+  it('returns null when the next date is malformed', () => {
+    const dates = offered();
     expect(resolveInitialDate(availability(dates, '2026-02-30'), TODAY_UTC)).toBeNull();
   });
 

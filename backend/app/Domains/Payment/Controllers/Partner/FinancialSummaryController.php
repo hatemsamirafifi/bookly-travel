@@ -5,6 +5,7 @@ namespace App\Domains\Payment\Controllers\Partner;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Payment\Models\Payment;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -26,12 +27,10 @@ class FinancialSummaryController
         $partner = $request->user()->partner;
         abort_unless($partner !== null, 403, 'You are not authorized to view financial summaries.');
 
-        // F10: only settled money counts. Charges must be `succeeded` and
-        // refunds `refunded` — pending/failed charges are excluded so the
-        // summary reflects realized revenue, not authorizations. Aggregates
-        // are computed per currency in the DB (no full-row hydration).
-        $chargeRows = $this->aggregate($partner->id, $validated, 'charge', 'succeeded');
-        $refundRows = $this->aggregate($partner->id, $validated, 'refund', 'refunded');
+        // Each verified effect contributes its actual amount. Legacy settled
+        // charges stay in the gross total once refunded, with credits shown separately.
+        $chargeRows = $this->aggregate($partner->id, $validated, 'charge', ['succeeded', 'refunded']);
+        $refundRows = $this->aggregate($partner->id, $validated, 'refund', ['refunded']);
 
         $currencies = $chargeRows->keys()
             ->merge($refundRows->keys())
@@ -72,12 +71,17 @@ class FinancialSummaryController
     }
 
     /**
-     * Sum + count of payments of a given type/status, scoped to this
-     * partner's tours (and optional tour/date filters), grouped by currency.
+     * Aggregate verified effects and legacy settled payments by currency for this partner's tours.
      */
-    private function aggregate(int $partnerId, array $validated, string $type, string $status)
+    private function aggregate(int $partnerId, array $validated, string $type, array $legacyStatuses)
     {
+        $currency = 'COALESCE(provider_effects.currency, payments.currency)';
+        $count = $type === 'charge' ? 'COUNT(DISTINCT payments.booking_id)' : 'COUNT(*)';
+
         return Payment::query()
+            ->leftJoin('provider_effects', function (JoinClause $join): void {
+                $join->on('provider_effects.payment_id', '=', 'payments.id')->on('provider_effects.type', '=', 'payments.type');
+            })
             ->whereHas('booking.tour', function (Builder $tour) use ($partnerId, $validated) {
                 $tour->where('partner_id', $partnerId);
                 if (! empty($validated['tour_slug'])) {
@@ -92,10 +96,10 @@ class FinancialSummaryController
                     $booking->whereDate('created_at', '<=', $validated['date_to']);
                 }
             })
-            ->where('type', $type)
-            ->where('status', $status)
-            ->selectRaw('currency, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS cnt')
-            ->groupBy('currency')
+            ->where('payments.type', $type)
+            ->where(fn (Builder $payment) => $payment->whereNotNull('provider_effects.id')->orWhereIn('payments.status', $legacyStatuses))
+            ->selectRaw("{$currency} AS currency, SUM(COALESCE(provider_effects.amount, payments.amount)) AS total, {$count} AS cnt")
+            ->groupByRaw($currency)
             ->get()
             ->keyBy('currency');
     }

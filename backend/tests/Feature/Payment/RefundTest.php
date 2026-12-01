@@ -1,9 +1,12 @@
 <?php
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\DTOs\ChargeFacts;
+use App\Domains\Payment\DTOs\RefundFacts;
 use App\Domains\Payment\Models\FinancialLedgerEntry;
 use App\Domains\Payment\Models\Payment;
-use App\Domains\Payment\Services\StripeService;
+use App\Domains\Payment\Services\LedgerService;
 use App\Models\Category;
 use App\Models\Tour;
 use App\Models\User;
@@ -49,15 +52,11 @@ function createPaidBooking(User $traveler, Tour $tour): Booking
         'card_brand' => 'visa',
     ]);
 
-    FinancialLedgerEntry::create([
-        'booking_id' => $booking->id,
-        'payment_id' => $payment->id,
-        'entry_type' => 'debit',
-        'amount' => 10000,
-        'currency' => 'EUR',
-        'actor' => 'system',
-        'description' => 'Payment captured for booking ' . $booking->reference,
-    ]);
+    $capture = app(LedgerService::class)->recordVerifiedCharge($payment, new ChargeFacts(
+        'ch_' . substr(hash('sha256', $payment->stripe_payment_intent_id), 0, 24),
+        $payment->stripe_payment_intent_id, $payment->amount, $payment->currency, 'platform', false,
+    ));
+    $booking->update(['stripe_payment_intent_id' => $payment->stripe_payment_intent_id, 'confirmed_charge_effect_id' => $capture->id]);
 
     return $booking->fresh();
 }
@@ -83,11 +82,12 @@ it('can cancel a booking within cancellation window and trigger refund', functio
 
     $booking = createPaidBooking($traveler, $tour);
 
-    $mock = $this->mock(StripeService::class);
-    $mock->shouldReceive('refund')
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')
         ->once()
-        ->with($booking->payment->stripe_payment_intent_id, Mockery::any())
-        ->andReturn('re_test_123');
+        ->withArgs(fn (ChargeFacts $capture, string $key, int $amount, bool $reverse, bool $fee, bool $legacy) => $capture->paymentIntentId === $booking->payment->stripe_payment_intent_id && $amount === 10000 && ! $reverse && ! $fee && ! $legacy)
+        ->andReturnUsing(fn (ChargeFacts $capture) => new RefundFacts('re_test_123', $capture->id, $capture->paymentIntentId, 10000, 'EUR', 'platform', false, 'succeeded'));
 
     $response = actingAs($traveler)
         ->postJson("/api/public/traveler/bookings/{$booking->reference}/cancel");
@@ -131,10 +131,11 @@ it('double cancellation is idempotent', function () {
 
     $booking = createPaidBooking($traveler, $tour);
 
-    $mock = $this->mock(StripeService::class);
-    $mock->shouldReceive('refund')
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')
         ->once()
-        ->andReturn('re_dbl_123');
+        ->andReturnUsing(fn (ChargeFacts $capture) => new RefundFacts('re_dbl_123', $capture->id, $capture->paymentIntentId, 10000, 'EUR', 'platform', false, 'succeeded'));
 
     // First cancellation
     actingAs($traveler)

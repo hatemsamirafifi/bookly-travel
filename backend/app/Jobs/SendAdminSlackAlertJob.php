@@ -52,27 +52,38 @@ class SendAdminSlackAlertJob implements ShouldQueue
 
     public function handle(): void
     {
+        $this->deliver(includeLegacyDetails: true);
+    }
+
+    public function deliver(bool $includeLegacyDetails = false): bool
+    {
         $webhookUrl = config('services.slack.admin_webhook_url');
 
         if (! $webhookUrl) {
-            return;
+            return false;
         }
 
         try {
             $response = Http::timeout(5)->post($webhookUrl, ['text' => $this->message]);
 
-            if (! $response->successful()) {
-                Log::warning('Slack admin alert failed', array_merge($this->context, [
-                    'response_status' => $response->status(),
-                    'slack_error' => 'HTTP ' . $response->status(),
-                ]));
+            if ($response->successful()) {
+                return true;
             }
+
+            Log::warning('Slack admin alert failed', array_merge($this->context, [
+                'response_status' => $response->status(),
+                'slack_error' => 'HTTP ' . $response->status(),
+            ]));
         } catch (\Throwable $e) {
             Log::warning('Slack admin alert failed', array_merge($this->context, [
                 'exception_class' => $e::class,
-                'slack_error' => self::redactWebhookUrls($e->getMessage(), (string) $webhookUrl),
+                'slack_error' => $includeLegacyDetails
+                    ? self::redactWebhookUrls($e->getMessage(), (string) $webhookUrl)
+                    : 'Transport failed',
             ]));
         }
+
+        return false;
     }
 
     /**

@@ -5,8 +5,7 @@ use App\Domains\Blog\Controllers\Public\BlogPostController;
 use App\Domains\Blog\Controllers\Public\BlogPreviewController;
 use App\Domains\Booking\Controllers\Public\BookingController;
 use App\Domains\Booking\Controllers\Public\TravelerBookingController;
-use App\Domains\Booking\Controllers\Public\VerificationController;
-use App\Domains\Booking\Controllers\Public\VoucherController;
+use App\Domains\Booking\Controllers\Public\VoucherRetirementController;
 use App\Domains\CMS\Controllers\Public\StaticPageController;
 use App\Domains\Partner\Controllers\Public\PartnerInvitationController;
 use App\Domains\Partner\Controllers\Public\PartnerRegistrationController;
@@ -159,17 +158,25 @@ if (app()->environment(['local', 'testing'])) {
 
 /*
 |--------------------------------------------------------------------------
-| Public Voucher Verification (Feature: 014-notifications-vouchers)
+| Retired Voucher Surfaces (Phase A6 — Legacy Ticket Retirement, D05/U4)
 |--------------------------------------------------------------------------
-| Read-only, unauthenticated lookup of a booking by its opaque reference.
-| The voucher QR encodes https://bookly.travel/v/{reference} → the Next.js
-| page at /v/{reference} consumes this endpoint. throttle:verify (60/min/IP,
-| per-IP because the surface is unauthenticated) deters enumeration (SC-010);
-| `Cache-Control: no-store` prevents a stale status being served after a
-| state change. No auth, no side effects, no PII (FR-022..FR-028, SC-011).
+| GET|HEAD /api/public/v/{reference} and GET|HEAD
+| /api/public/traveler/bookings/{reference}/voucher are retired tombstones.
+| Every caller — anonymous included — receives the same uniform HTTP 410
+| Gone: a stable localized JSON envelope (`code: VOUCHER_RETIRED`), generic
+| sign-in/support guidance, `no-store`/`noindex`/`Vary: Accept-Language`.
+| There is no booking lookup, no route-model binding, no reference echo and
+| no limiter; HEAD answers 410 with an empty body.
+|
+| The retired download route is registered at top level — outside the
+| authenticated `throttle:traveler` / `throttle:booking.get` groups — so
+| anonymous callers get the same 410 instead of a 401, and no booking
+| limiter applies. Historical voucher files and metadata are preserved in
+| place (D05/U5); these routes never read, write or delete them.
 */
-Route::get('v/{reference}', [VerificationController::class, 'show'])
-    ->middleware('throttle:verify');
+Route::get('v/{reference}', [VoucherRetirementController::class, 'show']);
+
+Route::get('traveler/bookings/{reference}/voucher', [VoucherRetirementController::class, 'download']);
 
 /*
 |--------------------------------------------------------------------------
@@ -198,7 +205,6 @@ Route::middleware(['auth:sanctum', 'throttle:traveler'])->prefix('traveler')->gr
         Route::get('/', [TravelerBookingController::class, 'index']);
         Route::get('summary', [TravelerBookingController::class, 'summary']);
         Route::get('{reference}', [TravelerBookingController::class, 'show']);
-        Route::get('{reference}/voucher', [VoucherController::class, 'download']);
         Route::post('{reference}/cancel', [TravelerBookingController::class, 'cancel'])
             ->middleware('throttle:booking.create');
         Route::post('{reference}/decline', [TravelerBookingController::class, 'decline'])

@@ -42,12 +42,13 @@ beforeEach(function () {
 
 function ownerVisibilityTour(Partner $partner, string $sourceLocale = 'en'): Tour
 {
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => $partner->id,
         'category_id' => test()->category->id,
         'slug' => 'owner-visibility-' . bin2hex(random_bytes(6)),
         'source_locale' => $sourceLocale,
         'status' => 'published',
+        'availability_enabled' => true,
         'published_at' => now()->subDay(),
         'location' => 'Rome, Italy',
         'location_slug' => 'rome',
@@ -63,6 +64,8 @@ function ownerVisibilityTour(Partner $partner, string $sourceLocale = 'en'): Tou
         'description' => 'Owner sensitive description.',
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => now()->addDays(5)->toDateString(),
@@ -462,7 +465,7 @@ it('batches current-version lookups when invalidating many owner tours', functio
         try {
             foreach ([2, 8] as $size) {
                 while (count($created) + 1 < $size) {
-                    $created[] = Tour::create([
+                    $created[] = Tour::forceCreate([
                         'partner_id' => $f['partner']->id, 'category_id' => $f['category']->id,
                         'slug' => 'owner-batch-' . uniqid(), 'location' => 'Rome', 'price_amount' => 5000,
                         'duration_minutes' => 120, 'duration_label' => '2 hours',
@@ -667,10 +670,12 @@ it('honors real legacy Make restoration limits and retained deletion keys', func
         $attributes = $f['tour']->refresh()->getAttributes();
         unset($attributes['id']);
         $attributes['slug'] = 'legacy-deleted-' . uniqid();
-        $extra = Tour::create($attributes);
+        $extra = Tour::forceCreate($attributes);
         try {
             $extra->translations()->create(['locale' => 'en', 'title' => 'Legacy deletion source', 'description' => 'Legacy source description.']);
             AvailabilityRule::create([
+                'timezone' => 'UTC',
+                'start_time' => '09:00:00',
                 'tour_id' => $extra->id, 'rule_type' => 'recurring',
                 'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
             ]);
@@ -719,6 +724,7 @@ it('bounds Scout bulk reconciliation queries and engine writes', function (int $
             'slug' => $prefix . $i, 'location' => 'Rome', 'price_amount' => 5000,
             'duration_minutes' => 120, 'duration_label' => '2 hours',
             'group_size_min' => 1, 'group_size_max' => 10, 'status' => 'published',
+            'availability_enabled' => true,
         ];
         if (count($batch) === 500 || $i === $size - 1) {
             DB::table('tours')->insert($batch);
@@ -729,7 +735,7 @@ it('bounds Scout bulk reconciliation queries and engine writes', function (int $
     $translations = $rules = [];
     foreach ($models as $index => $tour) {
         $translations[] = ['tour_id' => $tour->id, 'locale' => 'en', 'title' => 'Bulk approved source', 'description' => 'Bulk source description.'];
-        $rules[] = ['tour_id' => $tour->id, 'rule_type' => 'recurring', 'days_of_week' => json_encode([0, 1, 2, 3, 4, 5, 6]), 'capacity' => 10];
+        $rules[] = ['tour_id' => $tour->id, 'rule_type' => 'recurring', 'days_of_week' => json_encode([0, 1, 2, 3, 4, 5, 6]), 'start_time' => '09:00:00', 'timezone' => 'UTC'];
         if (count($translations) === 500 || $index === $size - 1) {
             DB::table('tour_translations')->insert($translations);
             DB::table('availability_rules')->insert($rules);

@@ -3,21 +3,22 @@ import {
   apiGet,
   apiPost,
   buildOrderedMedia,
-  createIsolatedTravelerContext,
   LONG_DESCRIPTION,
   uniqueTitle,
 } from './tour-content-helpers';
 
 /**
- * EGM-005 Wave 3E — Confirmation, Detail, Voucher PDF, /v/[reference] & Lifecycle E2E.
+ * EGM-005 Wave 3E — Confirmation, Detail, Retired Ticket Surfaces, & Lifecycle E2E.
  *
  * Covers:
  * 1. Tiered departure booking confirmation with explicit departure time and tier snapshot.
- * 2. Traveler booking detail view (/en/my-bookings/[ref]) with departure, rate tier, and PDF voucher download.
- * 3. Voucher PDF generation (DomPDF / BaconQrCode) returns HTTP 200 application/pdf with %PDF- header.
- * 4. Public verification page (/v/[ref]) displays valid status and zero PII.
+ * 2. Traveler booking detail view (/en/my-bookings/[ref]) with departure and rate tier
+ *    (the voucher download card is retired and must be absent).
+ * 3. Retired voucher download endpoint: uniform 410 JSON envelope for every caller,
+ *    even the authenticated owner, with no `%PDF-` body (Phase A6).
+ * 4. Retired public page (/v/[ref]): 410 Gone with no reference echo and zero PII.
  * 5. Partner booking detail (/en/partner/bookings/[ref]) displays departure time, option, and tier rate.
- * 6. Traveler cancellation releases seat capacity and reflects CANCELLED on /v/[ref].
+ * 6. Traveler cancellation leaves the offered date intact and /v/[ref] stays 410.
  */
 test.describe.configure({ mode: 'serial', timeout: 150000 });
 
@@ -65,9 +66,13 @@ async function filamentPublishTour(browser: Browser, tourId: number): Promise<vo
   }
 }
 
-test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, and cancellation lifecycle', async ({
+test('Wave 3E: End-to-end booking confirmation, detail, retired ticket surfaces, partner view, and cancellation lifecycle', async ({
   page: partnerPage,
   browser,
+  viewport,
+  isMobile,
+  hasTouch,
+  baseURL,
 }) => {
   const createdTourIds: number[] = [];
   const createdRefs: string[] = [];
@@ -139,7 +144,7 @@ test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, a
       start_time: '10:00',
       start_date: addDaysIso(1),
       end_date: addDaysIso(160),
-      capacity: 8,
+      timezone: 'Europe/Rome',
     });
     expect(ruleRes.status).toBe(201);
 
@@ -159,7 +164,6 @@ test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, a
       local_date: targetDate,
       local_time: '10:00',
       timezone: 'Europe/Rome',
-      capacity: 8,
       booking_cutoff_hours: 2,
     });
     expect(depResp.status).toBe(201);
@@ -180,14 +184,30 @@ test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, a
     );
     expect(syncResp.status).toBe(200);
 
-    // 2) Traveler books on this departure (isolated disposable traveler avoids
-    // shared per-user booking.create rate-limit buckets without Redis FLUSHALL)
-    travelerContext = await createIsolatedTravelerContext(browser);
+    await partnerPage.goto(`/en/partner/tours/${tourId}/availability`);
+    const commercialSwitch = partnerPage.getByRole('switch', { name: 'Accept new bookings' });
+    await expect(commercialSwitch).toHaveAttribute('aria-checked', 'false');
+    await commercialSwitch.click();
+    await expect(commercialSwitch).toHaveAttribute('aria-checked', 'true');
+
+    travelerContext = await browser.newContext({
+      baseURL, viewport, isMobile, hasTouch, storageState: 'tests/.auth/traveler.json',
+    });
     const travelerPage = await travelerContext.newPage();
 
-    await travelerPage.goto(
-      `/en/booking?tour=${slug}&option=${optionId}&participants=2&date=${targetDate}`,
-    );
+    await travelerPage.goto(`/en/tours/${slug}`);
+    const datesAndPrices = travelerPage.getByRole('region', { name: 'Dates & Prices' });
+    await datesAndPrices.locator('input[type="month"]').fill(targetDate.slice(0, 7));
+    await datesAndPrices.getByRole('combobox').selectOption('2');
+    const selection = datesAndPrices.getByRole('link', { name: 'Select date' })
+      .and(datesAndPrices.locator(`a[href$="departure=${departureId}&participants=2&option=${optionId}"]`));
+    const more = datesAndPrices.getByRole('button', { name: 'Show more dates' });
+    await expect(selection.or(more).first()).toBeVisible({ timeout: 20000 });
+    for (let page = 0; page < 4 && !await selection.isVisible() && await more.isVisible(); page++) {
+      await more.click();
+    }
+    await expect(selection).toBeVisible({ timeout: 20000 });
+    await selection.click();
 
     const depFieldset = travelerPage.getByTestId('booking-departures');
     await expect(depFieldset).toBeVisible({ timeout: 20000 });
@@ -229,7 +249,9 @@ test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, a
     const travelerToken = await travelerPage.evaluate(() => localStorage.getItem('auth_token'));
     expect(travelerToken).toBeTruthy();
 
-    // 5) Voucher PDF download endpoint
+    // 5) Retired voucher download endpoint (Phase A6): a uniform 410 JSON
+    // envelope for every caller — even the authenticated owner shown here —
+    // with no PDF body and no reference echo.
     const voucherResp = await travelerPage.request.get(
       `/api/public/traveler/bookings/${reference}/voucher`,
       {
@@ -238,26 +260,34 @@ test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, a
         },
       },
     );
-    expect(voucherResp.status()).toBe(200);
-    expect(voucherResp.headers()['content-type']).toContain('application/pdf');
+    expect(voucherResp.status()).toBe(410);
+    expect(voucherResp.headers()['content-type']).toContain('application/json');
+    const voucherEnvelope = (await voucherResp.json()) as { code?: string };
+    expect(voucherEnvelope.code).toBe('VOUCHER_RETIRED');
     const voucherBody = await voucherResp.body();
-    expect(voucherBody.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(voucherBody.toString('utf8')).not.toContain('%PDF-');
+    expect(voucherBody.toString('utf8')).not.toContain(reference);
 
-    // 6) Unauthenticated public verification page (/v/[ref])
+    // 6) Retired public page (/v/[ref]): uniform 410 for any caller — no
+    // redirect, no reference/tour echo, zero PII.
     const unauthedContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     try {
       const verifyPage = await unauthedContext.newPage();
       const vResp = await verifyPage.goto(`/v/${reference}`);
-      expect(vResp?.status()).toBe(200);
-      await expect(verifyPage.getByText(reference)).toBeVisible({ timeout: 15000 });
-      await expect(verifyPage.getByText(title)).toBeVisible();
-      // Verify zero PII exposed (neither seeded nor isolated traveler email leaks)
+      expect(vResp?.status()).toBe(410);
+      expect(new URL(verifyPage.url()).pathname).toBe(`/v/${reference}`);
       const bodyText = await verifyPage.textContent('body');
+      expect(bodyText).not.toContain(reference);
+      expect(bodyText).not.toContain(title);
+      // Verify zero PII exposed (neither seeded nor isolated traveler email leaks)
       expect(bodyText).not.toContain('admin@bookly.test');
       expect(bodyText).not.toContain('alice@example.com');
       expect(bodyText).not.toContain('traveler@bookly.test');
       expect(bodyText).not.toContain('e2e-traveler-');
       expect(bodyText).not.toContain('@bookly.test');
+      // Generic account access guidance only — no private-surface navigation.
+      expect(bodyText).not.toContain('/my-bookings');
+      expect(bodyText).not.toContain('/partner');
     } finally {
       await unauthedContext.close();
     }
@@ -284,26 +314,28 @@ test('Wave 3E: End-to-end booking voucher, confirmation, detail, partner view, a
     );
     expect(cancelResp.status()).toBe(200);
 
-    // Verify /v/[reference] updates to cancelled
+    // Retired /v/[reference] no longer reflects booking state: it stays a
+    // uniform 410 even for a known, now-cancelled reference (no echo).
     const verifyAfterCancelContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     try {
       const verifyPage2 = await verifyAfterCancelContext.newPage();
-      await verifyPage2.goto(`/v/${reference}`);
-      await expect(verifyPage2.getByText(reference)).toBeVisible({ timeout: 15000 });
-      await expect(verifyPage2.locator('body')).toContainText(/cancelled/i);
+      const cancelledVResp = await verifyPage2.goto(`/v/${reference}`);
+      expect(cancelledVResp?.status()).toBe(410);
+      expect(await verifyPage2.textContent('body')).not.toContain(reference);
     } finally {
       await verifyAfterCancelContext.close();
     }
 
-    // Verify departure capacity is restored on public departures endpoint
+    // Cancelling one private booking does not alter the offered date.
     const depsCheck = await apiGet(
       partnerPage,
       `/api/public/tours/${slug}/departures?date_from=${targetDate}&date_to=${targetDate}`,
     );
     expect(depsCheck.status).toBe(200);
-    const finalDepData = (depsCheck.json as { data: Array<{ id: number; available_spots: number }> }).data;
+    const finalDepData = (depsCheck.json as { data: Array<{ id: number; is_bookable: boolean }> }).data;
     const matchedDep = finalDepData.find((d) => d.id === departureId);
-    expect(matchedDep?.available_spots).toBe(8);
+    expect(matchedDep?.is_bookable).toBe(true);
+    expect(matchedDep).not.toHaveProperty('available_spots');
   } finally {
     if (travelerContext) {
       await travelerContext.close().catch(() => {});

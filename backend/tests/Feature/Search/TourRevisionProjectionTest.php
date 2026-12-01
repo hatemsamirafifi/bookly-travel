@@ -34,7 +34,7 @@ beforeEach(function () {
 
 function egm003BookableProjectionTour(array $attributes = [], array $sourceOverrides = []): Tour
 {
-    $tour = Tour::create(array_merge([
+    $tour = Tour::forceCreate(array_merge([
         'category_id' => test()->category->id,
         'partner_id' => test()->partner->id,
         'price_amount' => 5000,
@@ -47,6 +47,7 @@ function egm003BookableProjectionTour(array $attributes = [], array $sourceOverr
         'group_size_min' => 1,
         'group_size_max' => 10,
         'status' => 'published',
+        'availability_enabled' => true,
         'published_at' => now()->subDay(),
     ], $attributes));
 
@@ -58,6 +59,8 @@ function egm003BookableProjectionTour(array $attributes = [], array $sourceOverr
     ], $sourceOverrides));
 
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => now()->addDays(5)->toDateString(),

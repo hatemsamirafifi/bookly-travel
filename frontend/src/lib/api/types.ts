@@ -131,7 +131,8 @@ export interface PartnerAvailabilityRuleInput {
   start_time: string;
   start_date: string;
   end_date?: string;
-  capacity: number;
+  timezone?: string;
+  calendar_days?: number | null;
 }
 
 export interface PartnerAvailabilityExceptionInput {
@@ -139,7 +140,6 @@ export interface PartnerAvailabilityExceptionInput {
   exception_type: 'blackout' | 'specific';
   date: string;
   start_time: string;
-  capacity: number;
   price_multiplier: string;
   note?: string;
 }
@@ -679,7 +679,7 @@ export interface PartnerAvailabilityRule {
   start_time: string;
   start_date: string;
   end_date: string | null;
-  capacity: number;
+  timezone: string | null;
 }
 
 export interface PartnerAvailabilityException {
@@ -687,12 +687,12 @@ export interface PartnerAvailabilityException {
   exception_type: 'block' | 'capacity_override' | 'price_multiplier' | string;
   date: string;
   start_time: string | null;
-  capacity: number | null;
   price_multiplier: string;
   note: string | null;
 }
 
 export interface PartnerAvailabilityData {
+  availability_enabled: boolean;
   rules: PartnerAvailabilityRule[];
   exceptions: PartnerAvailabilityException[];
 }
@@ -702,24 +702,19 @@ export interface PartnerDepartureOptionSummary {
   title: string;
   start_time: string | null;
   group_size_max: number | null;
-  effective_capacity: number;
 }
 
 export interface PartnerTourDeparture {
   id: number;
   tour_id: number;
-  tour_option_id: number;
+  tour_option_id: number | null;
   option_title: string | null;
   starts_at: string;
   timezone: string;
   local_date: string;
   local_time: string;
-  capacity: number;
-  reserved_seats: number;
-  available_spots: number;
   booking_cutoff_hours: number;
-  status: 'active' | 'cancelled' | 'completed';
-  is_bookable: boolean;
+  status: 'active' | 'withdrawing' | 'cancelled' | 'completed';
 }
 
 export interface PartnerDeparturesResponse {
@@ -745,16 +740,15 @@ export interface PublicTourDeparturePricing {
 export interface PublicTourDeparture {
   id: number;
   tour_id: number;
-  tour_option_id: number;
+  tour_option_id: number | null;
   starts_at: string;
   timezone: string;
   local_date: string;
   local_time: string;
-  capacity: number;
-  reserved_spots: number;
-  available_spots: number;
   booking_cutoff_hours: number;
   is_bookable: boolean;
+  experience_end_date?: string;
+  duration_minutes?: number;
   pricing: PublicTourDeparturePricing;
 }
 

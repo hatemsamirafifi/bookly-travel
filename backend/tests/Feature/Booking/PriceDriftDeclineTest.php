@@ -34,7 +34,7 @@ beforeEach(function () {
 
     $category = Category::firstOrCreate(['slug' => 'decline-cat'], ['name' => 'Decline Cat']);
 
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => $this->partner->id,
         'category_id' => $category->id,
         'slug' => 'decline-test-' . uniqid(),
@@ -46,6 +46,7 @@ beforeEach(function () {
         'group_size_max' => 6,
         'price_amount' => 8000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     TourTranslation::create([
         'tour_id' => $this->tour->id,
@@ -54,6 +55,7 @@ beforeEach(function () {
         'description' => 'Tour testing pending booking decline flow.',
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
         'tour_id' => $this->tour->id,
         'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
@@ -74,7 +76,8 @@ beforeEach(function () {
         'tour_id' => $this->tour->id,
         'tour_option_id' => $this->option->id,
         'starts_at' => Carbon::now()->addDays(5)->setTime(10, 0, 0)->utc(),
-        'timezone' => 'Europe/Rome',
+        'timezone' => 'UTC',
+        'authored_manually' => true,
         'local_date' => Carbon::now()->addDays(5)->toDateString(),
         'local_time' => '10:00:00',
         'capacity' => 6,
@@ -87,7 +90,7 @@ beforeEach(function () {
     });
 });
 
-it('declines a pending_payment booking, immediately releases departure seats, fails pending payments, and writes an audit entry', function () {
+it('declines a pending payment, preserves other parties and commercial availability, and writes an audit entry', function () {
     $this->mock(PaymentGateway::class, function ($mock) {
         $mock->shouldReceive('cancelPaymentIntent')->once()->with('pi_pending_decline_1');
     });
@@ -117,28 +120,6 @@ it('declines a pending_payment booking, immediately releases departure seats, fa
         'status' => 'pending',
     ]);
 
-    // While pending_payment is active, 4 of 6 seats are held
-    expect($this->departure->fresh()->remainingCapacity())->toBe(2);
-
-    // Existing /cancel endpoint still rejects pending_payment bookings
-    $this->actingAs($this->traveler)
-        ->postJson("/api/public/traveler/bookings/{$reference}/cancel")
-        ->assertStatus(422);
-
-    // New /decline endpoint releases the pending seat hold cleanly
-    $declineRes = $this->actingAs($this->traveler)
-        ->postJson("/api/public/traveler/bookings/{$reference}/decline");
-
-    $declineRes->assertStatus(200)
-        ->assertJsonPath('data.reference', $reference)
-        ->assertJsonPath('data.status', 'expired');
-
-    expect($booking->fresh()->status)->toBe(Booking::STATUS_EXPIRED)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(6)
-        ->and(Payment::where('booking_id', $booking->id)->value('status'))->toBe('failed')
-        ->and(BookingAuditLog::where('booking_id', $booking->id)->where('action', 'declined_price_change')->exists())->toBeTrue();
-
-    // Another booking can immediately reserve the released 4 seats
     $second = app(CreateBookingAction::class)->execute(new CreateBookingDTO(
         tourSlug: $this->tour->slug,
         tourDate: $this->departure->local_date,
@@ -150,9 +131,28 @@ it('declines a pending_payment booking, immediately releases departure seats, fa
         tourOptionId: $this->option->id,
         tourDepartureId: $this->departure->id,
     ));
+    $otherBooking = Booking::where('reference', $second['data']['reference'])->firstOrFail();
+    expect($otherBooking->id)->not->toBe($booking->id);
 
-    expect($second['data']['reference'])->not->toBe($reference)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(2);
+    // Existing /cancel endpoint still rejects pending_payment bookings
+    $this->actingAs($this->traveler)
+        ->postJson("/api/public/traveler/bookings/{$reference}/cancel")
+        ->assertStatus(422);
+
+    $declineRes = $this->actingAs($this->traveler)
+        ->postJson("/api/public/traveler/bookings/{$reference}/decline");
+
+    $declineRes->assertStatus(200)
+        ->assertJsonPath('data.reference', $reference)
+        ->assertJsonPath('data.status', 'expired');
+
+    expect($booking->fresh()->status)->toBe(Booking::STATUS_EXPIRED)
+        ->and($otherBooking->fresh()->status)->toBe(Booking::STATUS_PENDING_PAYMENT)
+        ->and($this->departure->fresh()->capacity)->toBe(6)
+        ->and($this->departure->fresh()->status)->toBe(TourDeparture::STATUS_ACTIVE)
+        ->and($this->tour->fresh()->availability_enabled)->toBeTrue()
+        ->and(Payment::where('booking_id', $booking->id)->value('status'))->toBe('failed')
+        ->and(BookingAuditLog::where('booking_id', $booking->id)->where('action', 'declined_price_change')->exists())->toBeTrue();
 });
 
 it('enforces authentication, ownership, not-found, and pending_payment-only status checks on decline', function () {

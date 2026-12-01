@@ -33,6 +33,14 @@ test.describe('Discovery Keyboard Navigation & Visible Focus Rings (A11y)', () =
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
+    const close = dialog.getByRole('button', { name: 'Close filters' });
+    const apply = dialog.getByRole('button', { name: /^Show \d+ Tours$/i });
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(apply).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+
     // Press Escape to dismiss
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();

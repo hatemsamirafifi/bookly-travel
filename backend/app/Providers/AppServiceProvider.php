@@ -29,6 +29,7 @@ use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PartnerInvitation;
 use App\Domains\Partner\Services\GeminiTourTranslator;
 use App\Domains\Payment\Contracts\PaymentGateway;
+use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
 use App\Domains\Payment\Services\DeterministicPaymentGateway;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
 use App\Domains\Payment\Services\StripeService;
@@ -59,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
         // Admin 2.0 Phase H: field-level content translation engine
         $this->app->bind(ContentTranslatorContract::class, GeminiContentTranslator::class);
 
-        $this->app->singleton(PaymentGateway::class, function ($app): PaymentGateway {
+        $resolvePaymentGateway = function ($app): StripeService|DeterministicPaymentGateway {
             $gateway = config('services.payment.gateway', 'stripe');
 
             if ($gateway === 'deterministic') {
@@ -80,7 +81,9 @@ class AppServiceProvider extends ServiceProvider
             $app->make(PaymentConfigurationGuard::class)->assertValid();
 
             return $app->make(StripeService::class);
-        });
+        };
+        $this->app->singleton(PaymentGateway::class, $resolvePaymentGateway);
+        $this->app->singleton(PaymentRecoveryGateway::class, $resolvePaymentGateway);
     }
 
     /**
@@ -212,14 +215,6 @@ class AppServiceProvider extends ServiceProvider
                 : 120;
 
             return Limit::perMinute($limit)->by($request->user()?->id ?: $request->ip());
-        });
-
-        // Spec 014: public voucher verification lookup (FR-021, FR-024, SC-010).
-        // 60/min/IP is generous for a ticket-taker scanning one voucher at a time
-        // but blunts reference enumeration. Per-IP (not per-user) because the
-        // endpoint is unauthenticated.
-        RateLimiter::for('verify', function (Request $request) {
-            return Limit::perMinute(60)->by($request->ip());
         });
 
         // Spec 016: blog public rate limiters (120/min per IP)

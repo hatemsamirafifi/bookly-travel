@@ -4,12 +4,14 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Partner\Models\AvailabilityException;
 use App\Domains\Partner\Models\AvailabilityRule;
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Reviews\Events\ReviewSubmitted;
 use App\Domains\Reviews\Listeners\UpdateTourAggregateRating;
 use App\Domains\Reviews\Models\Review;
 use App\Domains\Search\Actions\GetPublicOperatorSummaryAction;
 use App\Models\Category;
 use App\Models\Tour;
+use App\Models\TourOption;
 use App\Models\TourTranslation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,7 +35,7 @@ beforeEach(function () {
  */
 function makeOperatorTour(Category $category, Partner $partner, string $slug, int $price = 5000, string $status = 'published'): Tour
 {
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id,
         'partner_id' => $partner->id,
         'price_amount' => $price,
@@ -45,6 +47,7 @@ function makeOperatorTour(Category $category, Partner $partner, string $slug, in
         'group_size_min' => 1,
         'group_size_max' => 8,
         'status' => $status,
+        'availability_enabled' => true,
     ]);
     TourTranslation::create([
         'tour_id' => $tour->id,
@@ -62,6 +65,8 @@ function makeOperatorTour(Category $category, Partner $partner, string $slug, in
 function addSpecificDateRule(Tour $tour, string $date): void
 {
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => $date,
@@ -207,6 +212,7 @@ it('returns null summary when the partner has no profile', function () {
 });
 
 it('matches every eligibility fixture against the shared exact invariant', function () {
+    $this->travelTo(now('UTC')->setTime(6, 0));
     $partner = makePartner();
     $partner->profile()->create(['company_name' => 'Invariant Operator', 'contact_email' => 'private@example.test']);
 
@@ -249,6 +255,7 @@ it('matches every eligibility fixture against the shared exact invariant', funct
 });
 
 it('counts only exact eligible tours and their visible/flagged reviews', function () {
+    $this->travelTo(now('UTC')->setTime(6, 0));
     $partner = makePartner();
     $partner->profile()->create(['company_name' => 'Aggregate Operator', 'contact_email' => 'private@example.test']);
 
@@ -285,21 +292,22 @@ it('counts only exact eligible tours and their visible/flagged reviews', functio
     addOperatorReview($future, $traveler, 4, 'visible');
     addOperatorReview($future, $traveler, 4, 'flagged');
     addOperatorReview($future, $traveler, 1, 'hidden');
+    addOperatorReview($todayOnly, $traveler, 5, 'visible');
 
     // Reviews on ineligible tours must not leak into the aggregate.
     addOperatorReview($expired, $traveler, 5, 'visible');
     addOperatorReview($draft, $traveler, 5, 'visible');
 
-    // Exact eligible IDs are future + today-only: (5 + 4 + 4) / 3 = 4.33.
+    // Exact eligible IDs are future + today-only: (5 + 4 + 4 + 5) / 4 = 4.50.
     getJson('/api/public/tours/aggregate-future?locale=en')->assertOk()
         ->assertJsonPath('data.operator.verified', true)
         ->assertJsonPath('data.operator.tour_count', 2)
-        ->assertJsonPath('data.operator.review_count', 3)
-        ->assertJsonPath('data.operator.average_rating', 4.33);
+        ->assertJsonPath('data.operator.review_count', 4)
+        ->assertJsonPath('data.operator.average_rating', 4.5);
 
     getJson('/api/public/tours/aggregate-today?locale=en')->assertOk()
         ->assertJsonPath('data.operator.tour_count', 2)
-        ->assertJsonPath('data.operator.review_count', 3);
+        ->assertJsonPath('data.operator.review_count', 4);
 });
 
 it('scopes ownership to the partner record id, not the user id', function () {
@@ -328,13 +336,36 @@ it('scopes ownership to the partner record id, not the user id', function () {
         ->assertJsonPath('data.operator.tour_count', 1);
 });
 
-it('issues a bounded query count with eager-loaded availability collections', function () {
+it('issues a bounded query count with eager-loaded availability collections', function (int $size, string $schedule) {
     $partner = makePartner();
     $partner->profile()->create(['company_name' => 'Query Operator', 'contact_email' => 'private@example.test']);
 
-    for ($i = 1; $i <= 6; $i++) {
+    for ($i = 1; $i <= $size; $i++) {
         $tour = makeOperatorTour($this->category, $partner, "query-eligible-{$i}");
-        addSpecificDateRule($tour, now()->addDays($i)->toDateString());
+        $date = now()->addDays($i)->toDateString();
+        if ($schedule !== 'manual') {
+            addSpecificDateRule($tour, $date);
+        }
+
+        $option = null;
+        if ($schedule === 'mixed' && $i % 2 === 0) {
+            $option = TourOption::create([
+                'tour_id' => $tour->id,
+                'title' => 'Private option',
+                'status' => TourOption::STATUS_ACTIVE,
+                'price_amount' => 5000,
+            ]);
+            AvailabilityException::create([
+                'tour_id' => $tour->id,
+                'exception_type' => 'block',
+                'date' => now()->toDateString(),
+            ]);
+        }
+        if ($schedule !== 'rule') {
+            app(TourDepartureService::class)->createDeparture($tour, $option, [
+                'local_date' => $date, 'local_time' => '11:00', 'timezone' => 'UTC',
+            ]);
+        }
     }
 
     $tour = Tour::with([
@@ -347,9 +378,9 @@ it('issues a bounded query count with eager-loaded availability collections', fu
     $queries = DB::getQueryLog();
     DB::disableQueryLog();
 
-    // Six eligible tours must not produce per-tour queries: the candidate
+    // Scaling the catalog must not produce per-tour queries: the candidate
     // check reuses eager-loaded collections instead of N+1 availability or
     // review lookups behind mocked internals.
-    expect($summary['tour_count'])->toBe(6)
+    expect($summary['tour_count'])->toBe($size)
         ->and(count($queries))->toBeLessThanOrEqual(5);
-});
+})->with([6, 24])->with(['rule', 'manual', 'mixed']);

@@ -4,21 +4,20 @@
 
 ## Overview
 
-Renders a public voucher verification card for a booking reference.
+Serves the public retired voucher link `/v/[reference]` as a uniform HTTP 410 Gone. Replaces the ticket-era verification-card page (removed, with its provenance preserved in Git history) per the Phase A6 retirement.
 
 ## Interface
 
-- `/v/[reference]` takes a reference from async route params and chooses the display language from `Accept-Language`. [Route props](./page.tsx#L21) [Page](./page.tsx#L107)
-- [page.tsx](./page.tsx#L51) declares `dynamic`, `revalidate`, `generateMetadata`, `default VerificationPage`.
+- `route.ts` exports `GET` (HEAD auto-served); every validly routed reference gets 410 HTML with static localized copy chosen from `Accept-Language` (EN/ES/IT, fallback `en`). [Route handler](./route.ts) [Static copy](../../../lib/retired-voucher.ts)
 
 ## Invariants
 
-- The page is force-dynamic with zero revalidation and emits `noindex, nofollow`. Language selection uses the highest positive weighted supported base language and defaults to English. [Route settings](./page.tsx#L48) [Metadata](./page.tsx#L94)
-- The page distinguishes not-found, rate-limited, and other API error states. A successful card displays the reference, status, tour title and date, participant count, and timestamps when available. [Error handling](./page.tsx#L123) [Verification card](./page.tsx#L197)
+- The 410 is uniform for every reference and caller — anonymous, expired and invalid tokens included: no lookup, no existence/timing signal, and no reflection or echo of the request; the reference never appears in the response. [Contract](../../../../../docs/designs/private-marketplace-phase-a-ticket-retirement.md)
+- Responses carry `Cache-Control` with `no-store` semantics, `X-Robots-Tag: noindex, nofollow` and `Referrer-Policy: no-referrer`. [Headers](./route.ts)
 
 ## Side Effects
 
-- Fetches `/api/public/v/{reference}` using the URI-encoded reference and negotiated locale. [Voucher lookup](./page.tsx#L116)
+None recorded in this contract.
 
 ## Verification
 

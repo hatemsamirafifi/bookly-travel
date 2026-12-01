@@ -49,6 +49,8 @@ function regressionTourWithRules(): Tour
     $tour = makeSearchableTour('published', 'regression-availability-tour');
 
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '12:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'recurring',
         'days_of_week' => [1], // every Monday
@@ -56,6 +58,8 @@ function regressionTourWithRules(): Tour
     ]);
 
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '12:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => '2026-07-15', // Wednesday — unique to this rule
@@ -63,6 +67,8 @@ function regressionTourWithRules(): Tour
     ]);
 
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '12:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => '2026-07-13', // Monday — overlaps the recurring rule

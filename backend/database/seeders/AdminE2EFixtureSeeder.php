@@ -11,6 +11,7 @@ use App\Domains\Blog\Models\BlogCategory;
 use App\Domains\Blog\Models\BlogPost;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Media\Models\MediaAsset;
+use App\Domains\Partner\Models\AvailabilityRule;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PartnerProfile;
 use App\Domains\Payment\Models\FinancialLedgerEntry;
@@ -70,6 +71,8 @@ class AdminE2EFixtureSeeder extends Seeder
                 $databaseName
             ));
         }
+
+        $this->call(PrivateBookingBrowserTravelerSeeder::class);
 
         // 1. System roles + Super Admin
         AdminRole::ensureSystemRoles();
@@ -176,6 +179,8 @@ class AdminE2EFixtureSeeder extends Seeder
                 'is_active' => true,
             ]
         );
+        $this->preparePrivateBookingTours($approvedPartner);
+
         PartnerProfile::query()->updateOrCreate(
             ['partner_id' => $approvedPartner->id],
             [
@@ -473,5 +478,25 @@ class AdminE2EFixtureSeeder extends Seeder
                 'last_error_message' => 'Simulated timeout for E2E monitoring verification',
             ]
         );
+    }
+
+    private function preparePrivateBookingTours(Partner $partner): void
+    {
+        $tourIds = Tour::query()
+            ->published()
+            ->where('partner_id', $partner->id)
+            ->whereIn('slug', ['hidden-gems-rome-walking-tour', 'colosseum-vip-experience-tour'])
+            ->pluck('id');
+
+        // The legacy demo seed leaves these fixture rules unmapped.
+        AvailabilityRule::query()
+            ->whereIn('tour_id', $tourIds)
+            ->whereIn('rule_type', ['weekly', 'daily'])
+            ->whereNull('timezone')
+            ->update(['timezone' => 'Europe/Rome']);
+
+        Tour::query()->whereKey($tourIds)
+            ->whereNull('availability_enabled')
+            ->update(['availability_enabled' => true]);
     }
 }
