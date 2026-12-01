@@ -1,10 +1,11 @@
 # Bookly Travel — Product Requirements Document (PRD)
 
-> **Version**: 2.2.0
-> **Date**: 2026-10-01
+> **Version**: 3.2.0
+> **Date**: 2026-11-29
 > **Author**: Product & Engineering  
-> **Status**: Living Document (Phase 1 Complete; Phase 2 Active — Spec 017 Delivered; UI Phase 1 Implemented, Spec 019 Active)
-> **Governing Constitution**: [Bookly Constitution v3.0.0](../.specify/memory/constitution.md)
+> **Status**: Owner-directed scope revision; historical delivery baseline retained. Formal adoption, active-spec reconciliation and implementation remain pending.
+> **Governing Constitution**: [Bookly Constitution v4.1.0](../.specify/memory/constitution.md)
+> **Supplier Roadmap**: [Master Roadmap v1.4.0](bookly-supplier-ecosystem-master-roadmap.md)
 > **Repository**: [bookly-travel](https://github.com/hatemsamirafifi/bookly-travel)
 
 ---
@@ -14,7 +15,7 @@
 1. [Product Overview](#1-product-overview)
 2. [Vision & Objectives](#2-vision--objectives)
 3. [Target Users & Personas](#3-target-users--personas)
-4. [Product Scope — Phase 1 Delivered MVP](#4-product-scope--phase-1-delivered-mvp)
+4. [Product Scope — Phase 1 Delivered MVP (historical baseline)](#4-product-scope--phase-1-delivered-mvp-historical-baseline)
 5. [Functional Requirements](#5-functional-requirements)
 6. [Non-Functional Requirements](#6-non-functional-requirements)
 7. [System Architecture](#7-system-architecture)
@@ -38,15 +39,21 @@
 
 ## 1. Product Overview
 
-**Bookly** is a multi-partner tours-only marketplace platform connecting travelers with verified tour operators across European destinations. The platform delivers instant-confirmation bookings, transparent pricing, and multilingual localization for travelers, while providing tour operators with self-service listing, pricing, and availability management, and giving platform administrators full operational governance, content moderation, and financial auditability.
+> **Scope transition:** This revision defines the target product, not the current deployed code. Sections 2, 4, 8, 9, 11 and 18 retain historical baseline information where labeled. The original PRD v2.2.0 and Constitution v2.1.0 remain historical references; the intervening repository Constitution v3.0.0 source-locale amendment is preserved. Repository main and key code were inspected on 2026-11-29 at `159ef0b29bd23a3ad92f3f388a4e1625a9755f7b`; PR-head CI succeeded but runtime, environment and current release acceptance have not been verified. A0 must reconcile actual state before implementation.
+
+**Bookly** is a multi-partner OTA marketplace exclusively for private tours and experiences, connecting travelers with verified tour operators across European destinations. Every booking is exclusive to one customer party; independent bookings are never combined into shared tours. The platform delivers instant-confirmation bookings, transparent pricing, and multilingual localization for travelers, while providing tour operators with self-service listing, pricing, and availability management, and giving platform administrators full operational governance, content moderation, and financial auditability.
 
 ### Product Type
 
 B2C marketplace with B2B partner management and content marketing (Travel Insights blog).
 
+### Scope and responsibility boundary
+
+Suppliers determine and update prices, schedules, availability and participant bounds, and independently execute tours. Bookly markets tours, validates supplier-declared availability, confirms bookings, processes payments, facilitates communication, manages commercial governance and reconciles earnings. No resource allocation, fleet, guide/driver scheduling, shared seats or pickup, public group tours, operational manifests, ticket issuance/QR/redemption, check-in or attendance tracking. Sponsored listings and sponsored commissions are deferred; organic ranking cannot depend on commission or payout method. Multi-participant private parties and ordinary booking exports remain supported.
+
 ### Core Value Proposition
 
-- **For Travelers**: A seamless, multilingual discovery-to-booking experience with instant confirmation, guest checkout, wishlist curation, and tamper-proof digital vouchers.
+- **For Travelers**: A seamless, multilingual discovery-to-booking experience with instant confirmation, guest checkout, wishlist curation, and ordinary booking confirmation and secure reservation access.
 - **For Partners**: A self-service portal to onboard, create and price tour listings, manage recurring availability rules, track bookings and revenue, and respond to traveler reviews.
 - **For Admins**: Full-stack moderation, partner vetting, tour approval, financial oversight, static content management, and immutable audit capabilities via a dedicated Filament dashboard.
 - **For Marketing & Editorial**: An editorial CMS for localized Travel Insights articles, author profiles, related tour cross-linking, scheduled publishing, and search engine optimization.
@@ -57,9 +64,9 @@ B2C marketplace with B2B partner management and content marketing (Travel Insigh
 
 ### Vision
 
-Become the leading tours marketplace in Europe by delivering a premium booking experience in multiple languages with instant confirmation, transparent financial operations, and high-quality curated travel insights.
+Become a leading private tours marketplace in Europe by delivering a premium booking experience in multiple languages with instant confirmation, transparent financial operations, and high-quality curated travel insights.
 
-### Phase 1 Objectives & Achievements
+### Phase 1 Objectives & Achievements (historical baseline)
 
 | Objective | Target | Status |
 |-----------|--------|--------|
@@ -68,7 +75,7 @@ Become the leading tours marketplace in Europe by delivering a premium booking e
 | Search & discovery engine | Full-text Meilisearch integration with filters, sort, and localized URLs | ✅ Delivered |
 | Partner self-service & onboarding | Self-registration, admin invites, tour wizard, pricing, availability | ✅ Delivered |
 | Platform moderation & governance | Laravel Filament admin dashboard with audit logging & role permissions | ✅ Delivered |
-| Transactional communications | Asynchronous queued multilingual emails, PDF vouchers with QR verification | ✅ Delivered |
+| Transactional communications | Asynchronous queued multilingual emails, legacy PDF vouchers with QR verification | ✅ Historically delivered; voucher/QR retirement planned |
 | Editorial content marketing | Travel Insights blog with JSONB localization, author profiles, related tours | ✅ Delivered |
 | Public SEO performance | Lighthouse Performance ≥ 90 on public pages with dynamic sitemaps & JSON-LD | ✅ Delivered |
 
@@ -80,8 +87,8 @@ Become the leading tours marketplace in Europe by delivering a premium booking e
 
 | Attribute | Detail |
 |-----------|--------|
-| **Who** | Individual travelers and groups looking for tours and experiences in European destinations |
-| **Goals** | Find tours by destination/category/date, compare options, book with instant confirmation, access digital vouchers |
+| **Who** | Individual travelers and their invited private parties looking for exclusive experiences in European destinations |
+| **Goals** | Find tours by destination/category/date, compare options, book with instant confirmation, access booking confirmation |
 | **Behavior** | Browses anonymously; uses guest checkout or creates/authenticates an account; manages bookings and wishlists |
 | **Languages** | English (`en`), Spanish (`es`), Italian (`it`) |
 | **Devices** | Mobile-first responsive web; desktop and tablet fully supported |
@@ -113,7 +120,7 @@ Become the leading tours marketplace in Europe by delivering a premium booking e
 
 ---
 
-## 4. Product Scope — Phase 1 Delivered MVP
+## 4. Product Scope — Phase 1 Delivered MVP (historical baseline)
 
 Phase 1 delivers the complete marketplace MVP across **16 feature specifications** (`specs/001` through `specs/016`):
 
@@ -125,14 +132,14 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | **Booking & Checkout** | `007` | 4-step checkout (Select → Details → Payment → Confirmation), row-level locking overbooking protection, guest & authenticated flows, 8-character booking references, cancellation |
 | **Payments & Ledger** | `008` | Stripe Payment Intents, Stripe Elements, append-only immutable financial ledger (`financial_ledger_entries`), webhook deduplication (`stripe_webhook_events`), refund tracking |
 | **Reviews & Ratings** | `009` | Post-trip 1–5 star reviews with comments, 48-hour traveler edit window, partner response capability, admin hide/reinstate moderation, aggregate rating recalculation |
-| **Traveler Account** | `011` | Booking history and detail views, voucher downloads, wishlist toggle and management, profile and password management, session token revocation |
+| **Traveler Account** | `011` | Booking history and detail views, legacy voucher downloads (retirement planned), wishlist toggle and management, profile and password management, session token revocation |
 | **Partner Dashboard & Catalog** | `012` | Multi-step tour wizard, media management (Cloudflare R2 presigned uploads), pricing tiers, recurring availability rules & blackout exceptions, booking updates, analytics |
 | **Admin Moderation & Governance** | `013` | Filament 3 admin panel, partner approvals, tour review workflows, review moderation, static page management, global settings, immutable governance audit logs |
-| **Notifications & Vouchers** | `014` | Queued multi-language transactional emails, PDF vouchers with QR codes, unauthenticated public verification page (`/v/{reference}`) |
+| **Notifications & Vouchers** | `014` | Queued multi-language transactional emails, legacy PDF vouchers with QR codes, unauthenticated public verification page (`/v/{reference}`); retirement planned |
 | **Partner Onboarding** | `015` | Public partner self-registration, admin-initiated invitation tokens with auto-approval, partner profile lifecycle (`pending`, `approved`, `rejected`, `suspended`), re-submission workflow |
 | **Editorial Blog & Insights** | `016` | Travel Insights blog, JSONB multi-language content, author profiles, category tagging, related tour cross-linking, cryptographically bound preview tokens, scheduled publishing |
 
-### Key Design Decisions
+### Key Design Decisions (target changes explicitly identified)
 
 | Decision | Resolution | Detail |
 |----------|------------|--------|
@@ -141,7 +148,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | **Guest Checkout** | Enabled | No account required to book; automatic account conversion offered post-booking |
 | **Partner Structure** | One Account per Partner | 1:1 user-to-partner mapping in Phase 1 (multi-staff scheduled for Phase 2) |
 | **Financial Ledger** | Append-Only Immutability | No `UPDATE` or `DELETE` on financial records; corrections logged as new ledger entries |
-| **Voucher Verification** | Public Verification URL | QR encodes `https://bookly.travel/v/{reference}` resolving to a read-only verification page |
+| **Booking Confirmation** | Email and secure booking details | Replaces legacy PDF/QR and public verification; retire via approved compatibility plan (A6) |
 | **Blog Localization** | JSONB Storage | Multi-language blog content and author bios stored in JSONB columns with English fallback |
 | **Search Engine** | Meilisearch via Laravel Scout | Real-time indexing for tour catalog with localized full-text querying |
 | **Notification Channels** | Email Only (Phase 1) | Multi-language queued transactional emails via Redis; SMS/Push scheduled for Phase 2 |
@@ -149,6 +156,8 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 ---
 
 ## 5. Functional Requirements
+
+The following requirements define the target; historical requirement IDs remain traceable and superseded requirements must be reconciled in affected specs, not erased from historical evidence. New FR IDs are requirement groups, not Spec Kit numbers.
 
 ### FR-001: Traveler Authentication
 
@@ -192,7 +201,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | FR-003.4 | Availability calendar showing bookable dates | Critical |
 | FR-003.5 | Booking CTA ("Book Now") leading to checkout | Critical |
 | FR-003.6 | Reviews section with aggregate rating and individual reviews | High |
-| FR-003.7 | Tour details: duration, location, meeting point, inclusions, exclusions, highlights, group size | Critical |
+| FR-003.7 | Tour details: duration, location, meeting point, inclusions, exclusions, highlights, private-party participant bounds | Critical |
 | FR-003.8 | Related tours / category suggestions | Medium |
 
 ### FR-004: Booking & Checkout
@@ -205,13 +214,13 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | FR-004.4 | Collect: name, email, phone, participant count, special requests | Critical |
 | FR-004.5 | Booking lifecycle: `created → pending_payment → confirmed → completed` with branches to `cancelled`, `expired`, `refunded` | Critical |
 | FR-004.6 | Idempotent booking creation via client-generated idempotency key | Critical |
-| FR-004.7 | Availability validated at booking time with row-level locking | Critical |
+| FR-004.7 | Supplier-declared private reservation availability validated at booking time with atomic row-level locking; no seat or resource pools | Critical |
 | FR-004.8 | Booking reference/confirmation code generated (8-char alphanumeric) | High |
 | FR-004.9 | Financial snapshot (price, currency) locked at booking time | Critical |
 | FR-004.10 | Confirmation page with booking summary and account creation offer | High |
 | FR-004.11 | Traveler can cancel confirmed bookings before tour date | High |
 | FR-004.12 | Auto-completion via scheduled job after tour date passes | High |
-| FR-004.13 | 15-minute payment window; expired bookings release availability | High |
+| FR-004.13 | 15-minute payment window (verify actual baseline); expiry releases one held unit idempotently without reopening supplier-closed sales | High |
 
 ### FR-005: Payment Processing
 
@@ -248,7 +257,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 |----|-------------|----------|
 | FR-007.1 | Dashboard with upcoming and past bookings overview | High |
 | FR-007.2 | Booking list filterable by status (confirmed, completed, cancelled, refunded) | High |
-| FR-007.3 | Booking detail with full info, voucher download, cancel action, review action | High |
+| FR-007.3 | Booking detail with confirmation, cancel action and review action; no ticket or voucher download in target | High |
 | FR-007.4 | Profile management: name, email, phone, password change | High |
 | FR-007.5 | Language preference setting (EN, ES, IT) | Medium |
 | FR-007.6 | Wishlist: save/unsave tours, wishlist page with pagination | Medium |
@@ -265,8 +274,8 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | FR-008.4 | Tour media upload with presigned Cloudflare R2 URLs, drag-and-drop ordering, and cover designation | High |
 | FR-008.5 | Tour status lifecycle: `draft → pending_review → published` (with `rejected`, `archived` branches) | Critical |
 | FR-008.6 | Pricing tier CRUD supporting per-tier pricing, currency (EUR/USD/GBP), and participant limits | Critical |
-| FR-008.7 | Availability rule configuration (daily, weekly, specific days) with start/end times and capacity | Critical |
-| FR-008.8 | Availability exceptions (blackout dates, capacity overrides, custom price overrides) | High |
+| FR-008.7 | Availability rule configuration (daily, weekly, specific days) with start/end times, timezones, cutoff and supplier-declared private reservation availability | Critical |
+| FR-008.8 | Availability exceptions (blackout dates, open/close overrides and custom price overrides; no shared seat inventory) | High |
 | FR-008.9 | Partner booking list with status updates (`completed`), details, and cancellation requests | Critical |
 | FR-008.10 | Partner public responses to traveler reviews | High |
 | FR-008.11 | In-app notification center for partner alerts (booking created, tour review outcome, status changes) | High |
@@ -283,17 +292,17 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | FR-009.6 | Immutable governance audit logging (`governance_audit_logs`) tracking actor, target, before/after state | Critical |
 | FR-009.7 | Static CMS page editing (Terms of Service, Privacy Policy) and system settings management | Medium |
 
-### FR-010: Transactional Notifications & Proof-of-Booking Vouchers
+### FR-010: Transactional Notifications & Booking Confirmation
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
 | FR-010.1 | Queued multilingual transactional emails (booking confirmed, cancelled, partner alert, partner approved) | Critical |
 | FR-010.2 | Asynchronous email dispatch via Redis queue with 3-attempt exponential backoff | Critical |
 | FR-010.3 | Admin alerting via logs/Slack on exhausted notification delivery failures | High |
-| FR-010.4 | Dynamic PDF voucher generation with booking reference, tour itinerary, meeting point, traveler counts | High |
-| FR-010.5 | Tamper-proof QR code on voucher encoding public verification URL `https://bookly.travel/v/{reference}` | Critical |
-| FR-010.6 | Unauthenticated public verification endpoint (`/v/{reference}`) returning real-time validity without exposing PII | Critical |
-| FR-010.7 | Direct voucher PDF download from traveler booking detail page for `confirmed` and `completed` bookings | High |
+| FR-010.4 | Email and secure booking details show reference, product/option snapshot, date/time/timezone, participants, meeting/pickup, amount/currency/payment status, cancellation terms and support route | Critical |
+| FR-010.5 | Retire historical QR/barcode ticket issuance; no ticket, redemption or attendance credential in target (supersedes legacy requirement) | Critical |
+| FR-010.6 | Retire legacy public voucher verification via approved compatibility plan; reference alone cannot authorize booking access | Critical |
+| FR-010.7 | Secure booking confirmation access for authenticated travelers and verified guests; payment receipts/invoices remain separate | High |
 
 ### FR-011: Partner Onboarding & Lifecycle Management
 
@@ -324,7 +333,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 
 | ID | Requirement | Priority |
 |----|-------------|----------|
-| FR-013.1 | Redesign all public, auth, traveler, checkout, partner, Filament admin, legal, blog, error, and voucher-verification web surfaces using one semantic Bookly design system | Critical |
+| FR-013.1 | Redesign all public, auth, traveler, checkout, partner, Filament admin, legal, blog, error, and booking-confirmation web surfaces (legacy verification surface retirement coordinated through A6) using one semantic Bookly design system | Critical |
 | FR-013.2 | Use Tripadvisor only as an information-architecture and interaction reference; do not copy trademarks, source code, proprietary wording, imagery, or advertising surfaces | Critical |
 | FR-013.3 | Rebuild tour detail around a responsive gallery, trust summary, structured content sections, sticky section navigation, and desktop/mobile booking CTAs | Critical |
 | FR-013.4 | Add the structured itinerary, complete gallery, operator summary, difficulty, and related-tour API fields required by the redesigned tour experience | Critical |
@@ -332,6 +341,83 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | FR-013.6 | Deliver complete English, Spanish, and Italian UI copy with no new hardcoded customer-facing strings | High |
 | FR-013.7 | Meet WCAG 2.1 AA and verify primary journeys at 390px, 768px, 1024px, and 1440px | Critical |
 | FR-013.8 | Retain Bookly navy `#0A2540` and gold `#FFB800` as brand anchors through semantic tokens; reserve green for trust and success states | High |
+
+---
+
+### FR-014: Private Reservation Integrity (A)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-014.1 | Every option is private; separate customer bookings cannot share an experience. Support private-party participant bounds and EGM-005 D5 contiguous participant-count tiered per-person pricing; no fixed group or flat-party pricing absent explicit amendment | Critical |
+| FR-014.2 | Supplier opens/closes option/date/time slots and bulk date ranges. Default one exclusive reservation per slot; numeric parallel reservation control only after owner-approved specification, never seat or resource counts | Critical |
+| FR-014.3 | Validate approval, publication, option eligibility, cutoff, participant count, availability and authoritative price before atomic hold. Confirmation consumes no additional unit; late payments reconcile safely | Critical |
+| FR-014.4 | Manual sales closure is independent of computed availability; existing confirmations remain valid; expiry/cancellation cannot override manual closure | Critical |
+| FR-014.5 | Stable departure identifiers, UTC instants, IANA timezones, DST validation, recurring schedules and immutable commercial snapshots; no shared capacity pools | Critical |
+| FR-014.6 | Server-backed wizard resume, versioned reviews, changes requested and correct-version approval; new options reviewed as required | High |
+
+**FR-014 acceptance clarification (v3.2.0):** retain EGM-005 D1/D2/D3/D5/D6 and EGM-001–004. The merged D4 participant-sum inventory and legacy option/day fallback are incompatible with FR-014.1–4 and must be corrected before Gate A. Existing participant-count price tiers are not shared-tour pricing. Keep confirmed booking snapshots unchanged. The target is documented in the [alignment plan](private-marketplace-alignment-plan.md); no migration or deployment is authorized by this PRD.
+
+### FR-015: Supplier Booking Experience & Governance (B/E)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-015.1 | Action center with actual upcoming bookings, product/availability warnings, account and payment issues, unread messages and actionable links | High |
+| FR-015.2 | Booking search/filter/detail, audit timeline, resend confirmation and booking-specific meeting/pickup instruction updates with notification | High |
+| FR-015.3 | Booking-bound messaging, secure guest access, abuse reporting, deduplication and anti-bypass controls | High |
+| FR-015.4 | Quality issues and admin corrective actions/sales suspension; preserve access to existing reservations | High |
+| FR-015.5 | Spec 031: team invitations, role permissions, revocation, tenant isolation and restricted accountant access; compliance documents and expiry tracking; no staff scheduling | High |
+| FR-015.6 | Booking support and commercial reliability metrics with documented denominators; no attendance/no-show tracking of travelers | Medium |
+
+### FR-016: Commercial Growth & Analytics (C)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-016.1 | Special offers and flash sales with eligible options, purchase window, departure dates, discount, activation/pause/expiry and preview | High |
+| FR-016.2 | Seasonal, weekend, holiday and date-specific pricing; early-bird and last-minute rules based on lead time and sales cutoff | High |
+| FR-016.3 | Promotional codes with scope, validity and atomic usage limits, including safe release/retry | High |
+| FR-016.4 | Single server quote engine, versioned rule snapshots, deterministic priority, explicit rounding/currency, price-drift consent and truthful reference prices | Critical |
+| FR-016.5 | Spec 034: measured organic funnel, booking window, sales/refunds, product comparisons and governed commercial exports by currency; unknown metrics remain unavailable | High |
+| FR-016.6 | No sponsored listings, paid rank boosts, sponsored commission, advertising campaigns or ad-specific infrastructure in A–H | Critical |
+
+Proposed pricing default for specification review: one dated/seasonal base override then at most one eligible promotion; reject ambiguous overlaps. No stacking unless separately approved. Define boundary timestamps, discount funding and refund basis before activation.
+
+### FR-017: Advanced Booking Management (D)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-017.1 | Booking amendments/rescheduling with availability recheck, quote, consent, atomic transfer and audit trail | High |
+| FR-017.2 | Spec 029: cancellation policies, full/partial refunds, bulk disruptions with preview, deduplication and provider reconciliation | High |
+| FR-017.3 | Necessary booking/participant questions and related extras; minimum data collection, permissions, pricing and refund snapshots | Medium |
+| FR-017.4 | Spec 033: opt-in transactional SMS/push, and approved WhatsApp reminders where supported; no unapproved contact disclosure | Medium |
+
+### FR-018: Finance & Settlement (F)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-018.1 | Extend Spec 028: per-booking gross, discounts, commission, refunds, taxes/adjustments where applicable, net earnings and settlement balances, backed by append-only audit records | Critical |
+| FR-018.2 | Admin-defined default, supplier-specific, product-specific, effective-dated temporary and performance-based commission tiers; basis points, prospective changes, rule snapshots and audit | High |
+| FR-018.3 | Distinguish charge, earnings obligation, transfer and actual payout; Stripe reconciliation, payout failures, holds/releases and disputes where supported | Critical |
+| FR-018.4 | Monthly settlement statements, transaction detail, PDF/CSV/Excel exports, balances and document corrections from reconciled records | High |
+| FR-018.5 | Self-billing invoices only after jurisdiction, agreement, tax/e-invoicing and legal approval; no mislabeling statements as tax invoices | High / gated |
+| FR-018.6 | Plan local bank transfers, eligible SEPA, SWIFT/IBAN international wire and eligible InstaPay alongside Stripe Connect; alternative routes disabled until provider/legal/finance/architecture approval | High / gated |
+| FR-018.7 | Configurable payout schedules subject to provider, balance, clearing, refund/hold and contract constraints; manual external settlement recording with evidence, dual approval and independent verification | High / gated |
+| FR-018.8 | Prevent cross-method duplicate payouts including destination charges already transferred; idempotent retries, audited corrections, restricted sensitive bank/tax data and explicit FX policy if approved | Critical |
+
+Proposed commission precedence for specification review: product override > supplier override > qualifying performance tier > platform default. Temporary rules are effective-dated within scope. Reject ambiguous ties; no fixed default rate is approved here. Define taxes, fees, discounts and partial refund treatment before activation. Stripe remains the approved traveler payment gateway.
+
+### FR-019: Bookly Intelligence & Deferred Connectivity (G/H)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-019.1 | Human-reviewed AI tour drafts, itinerary, translation review, image guidance, transparent product health, message drafts, review analysis, business and pricing insights | Planned / gated |
+| FR-019.2 | OCTO reseller/provider connectivity for exclusive private products; retained as future backlog only, no implementation or speculative infrastructure before separate owner approval | Deferred |
+| FR-019.3 | Supplier-facing external API, webhooks and affiliate/B2B distribution remain independent future proposals; OCTO-dependent work deferred; preserve existing internal APIs/webhooks | Future |
+| FR-019.4 | Bookly funds bounded basic supplier AI access and owns backend-only Gemini credentials; no supplier key or account required; paid AI plans, credits and BYOK deferred | High / G |
+| FR-019.5 | Configurable provider gateway and Flash-Lite/Flash/Pro-class routing; paid production tier; other providers separately approved; preserve revision-bound translation workflow | High / G |
+| FR-019.6 | Authorized Laravel tools supply scoped catalog, booking/sales aggregates, reviews, supplier inputs and approved knowledge base; Laravel calculates metrics; external search off by default | Critical / G |
+| FR-019.7 | Filament controls global/per-supplier access, model selection, feature flags, daily/monthly quotas, token limits, cost tracking and hard spending caps; reserve budget atomically before calls and reconcile actual usage | Critical / G |
+| FR-019.8 | Minimize provider inputs, no unnecessary PII/secrets or direct DB access; tenant isolation, retention, prompt-injection and output validation; no autonomous writes; human review before applying suggestions | Critical / G |
+| FR-019.9 | Supplier chat and contextual actions in wizard/content, pricing/offers, reviews/messages, dashboard and performance; truthful unavailable-data states and safe provider failure fallback | High / G |
 
 ---
 
@@ -372,7 +458,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | Queue retry | 3 attempts with exponential backoff (10s, 60s, 300s) |
 | Webhook idempotency | Deduplication by event ID |
 | Financial consistency | Immutable ledger, no data loss |
-| Booking integrity | Row-level locking prevents overbooking |
+| Booking integrity | Atomic private reservation-unit holds prevent overbooking; verify against PostgreSQL concurrency |
 
 ---
 
@@ -417,7 +503,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
              └──────────────┘  └────────────┘ └───────────────┘
 ```
 
-### Surface Mapping
+### Surface Mapping (documented baseline, target retirement marked)
 
 | Surface | Technology | Route Prefix | Rendering | Target Audience |
 |---------|-----------|-------------|-----------|-----------------|
@@ -425,7 +511,7 @@ Phase 1 delivers the complete marketplace MVP across **16 feature specifications
 | **Traveler account** | Next.js 16 (App Router) | `/[locale]/my-*`, `/profile` | CSR (Auth-Guarded) | Authenticated Travelers |
 | **Partner dashboard** | Next.js 16 (App Router) | `/[locale]/partner/` | CSR (Role-Guarded) | Verified Tour Partners |
 | **Admin operations** | Laravel Filament 3 | `/admin/` | Server-rendered | Platform Operators, Moderators |
-| **Public verification** | Next.js 16 (App Router) | `/v/{reference}` | SSR / Lightweight CSR | Tour Guides, Public Verification |
+| **Legacy public verification (retire)** | Next.js 16 (App Router) | `/v/{reference}` | Existing historical surface | No new use; A6 compatibility plan |
 | **Backend REST API** | Laravel 11 (PHP 8.3+) | `/api/public/*`, `/api/partner/*`, `/api/admin/*` | JSON REST | Frontend Clients & Webhooks |
 
 ### Technology Stack
@@ -472,7 +558,7 @@ app/Domains/
 ├── Admin         → Governance audit logging, static CMS pages, system settings, permissions
 ├── Auth          → Registration, authentication, brute-force protection, guest identity conversion
 ├── Blog          → Articles, categories, author profiles, related tours, preview tokens, scheduling
-├── Booking       → Lifecycle state machine, concurrency row locking, checkout, digital vouchers
+├── Booking       → Lifecycle state machine, concurrency row locking, checkout, booking confirmation (legacy voucher retirement pending)
 ├── Partner       → Onboarding, invitations, company profiles, tour authoring wizard, analytics
 ├── Payment       → Stripe Payment Intents, Elements, webhook deduplication, immutable ledger
 ├── Reviews       → Verified submissions, ratings, 48h editing, partner responses, moderation
@@ -484,6 +570,8 @@ app/Domains/
 ---
 
 ## 8. Data Model Overview & Schema
+
+The following ERD and table catalog describe the documented historical schema, not a mandate to preserve seat semantics. A0 verifies actual schema and data before additive migration. Target private options/departures have stable IDs, supplier-controlled open/close, cutoff, timezone and exclusive reservation-unit holds; no `tour_capacity_pools` or resource allocation. Legacy `capacity`, `override_capacity`, `min_group_size` and `max_group_size` fields must be audited by meaning and migrated additively. Never reinterpret numeric seat capacity as private reservation count. Separate party-size bounds from one-unit-per-booking inventory and manual sales closure. Keep historical booking/payment records. Commission/pricing rules and settlement records require versioned snapshots and separate approved specs; do not invent deployed tables.
 
 ### Entity-Relationship Diagram
 
@@ -558,6 +646,8 @@ erDiagram
 
 ## 9. API Design
 
+Endpoint catalog below is historical except for explicitly labeled target changes. A0/A3/A6 must verify current contracts, introduce additive private availability and confirmation contracts, update consumers and retire legacy endpoints safely. Do not allocate new endpoint names without spec review.
+
 ### URL Prefix Conventions
 
 - `/api/public/*`: Public visitor, catalog, blog, and authenticated traveler actions.
@@ -597,7 +687,7 @@ erDiagram
 | GET | `/blog/category/{slug}` | Articles filtered by category | 60 req/min |
 | GET | `/blog/{slug}/preview` | Token-authorized draft article preview | 120 req/min |
 | POST | `/bookings` | Create tour booking & Stripe PaymentIntent | 5 req/min |
-| GET | `/v/{reference}` | Public unauthenticated voucher verification | 60 req/min |
+| GET | `/v/{reference}` | Legacy public voucher verification — retire under A6 | Historical: 60 req/min |
 | POST | `/webhooks/stripe` | Stripe webhook event receiver (signature verified) | Unlimited |
 | GET | `/tours/{slug}/reviews` | Paginated public reviews for a tour | 120 req/min |
 | POST | `/reviews` | Submit post-trip review (auth required) | 10 req/hr |
@@ -605,7 +695,7 @@ erDiagram
 | GET | `/traveler/bookings` | Traveler booking history (auth required) | 60 req/min |
 | GET | `/traveler/bookings/summary` | Traveler booking counts summary | 60 req/min |
 | GET | `/traveler/bookings/{reference}` | Traveler booking detail (auth required) | 60 req/min |
-| GET | `/traveler/bookings/{reference}/voucher` | Download PDF voucher (auth required) | 60 req/min |
+| GET | `/traveler/bookings/{reference}/voucher` | Legacy PDF voucher download — retire under A6 | Historical: 60 req/min |
 | POST | `/traveler/bookings/{reference}/cancel` | Cancel booking before tour date | 5 req/min |
 | GET | `/traveler/profile` | View traveler profile | 120 req/min |
 | PUT | `/traveler/profile` | Update profile information | 120 req/min |
@@ -640,7 +730,7 @@ erDiagram
 | POST | `/tours/{tourId}/availability/rules` | Create recurring availability rule |
 | PUT | `/tours/{tourId}/availability/rules/{ruleId}` | Update availability rule |
 | DELETE | `/tours/{tourId}/availability/rules/{ruleId}` | Delete availability rule |
-| POST | `/tours/{tourId}/availability/exceptions` | Create blackout date or capacity override |
+| POST | `/tours/{tourId}/availability/exceptions` | Create blackout/open-close override (legacy capacity contract to migrate) |
 | PUT | `/tours/{tourId}/availability/exceptions/{id}` | Update availability exception |
 | DELETE | `/tours/{tourId}/availability/exceptions/{id}` | Delete availability exception |
 | GET | `/bookings` | List partner bookings across all tours |
@@ -698,7 +788,7 @@ erDiagram
                                                                       │
 ┌──────────────┐     ┌──────────────┐     ┌──────────────┐            │
 │ Confirmation │◀────│ Stripe Card  │◀────│ Availability │◀───────────┘
-│ & QR Voucher │     │ Payment      │     │ Locked (15m) │
+│  & Reference │     │ Payment      │     │ Locked (15m) │
 └──────────────┘     └──────────────┘     └──────────────┘
 ```
 
@@ -764,25 +854,14 @@ erDiagram
 └─────────────────────────────────┘
 ```
 
-### 10.4 Digital Voucher Verification Flow
+### 10.4 Booking Confirmation Flow (target)
 
-```
-┌───────────────────────────┐
-│ Traveler Presents Voucher │
-│ (Mobile PDF or Printout)  │
-└─────────────┬─────────────┘
-              ▼
-┌───────────────────────────┐
-│ Guide Scans QR Code URL   │
-│ (https://bookly.travel/v/)│
-└─────────────┬─────────────┘
-              ▼
-┌───────────────────────────┐
-│ Lightweight Public Page   │
-│ Renders Real-Time Status  │
-│ (VALID / CANCELLED / EXP) │
-└───────────────────────────┘
-```
+Authoritative reservation + successful payment → idempotent confirmation →
+localized email and secure booking detail → optional resend, cancellation or
+support via authorized paths. A booking reference alone is not an access
+credential. Supplier executes the tour outside Bookly; completion is a
+booking lifecycle event, not attendance proof. Legacy QR/voucher verification
+is historical and must be retired through A6 without deleting financial data.
 
 ### 10.5 Editorial Blog Publishing Flow
 
@@ -817,7 +896,7 @@ erDiagram
 
 ## 11. Frontend Architecture & Design System
 
-### Route Map
+### Route Map (documented baseline, with target changes labeled)
 
 ```text
 frontend/src/app/
@@ -844,7 +923,7 @@ frontend/src/app/
 │   │   └── partner-invite/[token]/page.tsx    → Invitation onboarding
 │   ├── (traveler)/
 │   │   ├── my-bookings/page.tsx               → Booking history
-│   │   ├── my-bookings/[reference]/page.tsx   → Booking detail & voucher
+│   │   ├── my-bookings/[reference]/page.tsx   → Booking detail & confirmation (target)
 │   │   ├── my-reviews/page.tsx                → Reviews management
 │   │   ├── wishlist/page.tsx                  → Saved tours
 │   │   └── profile/page.tsx                   → Traveler settings
@@ -860,7 +939,7 @@ frontend/src/app/
 │           ├── profile/page.tsx               → Partner profile & credentials
 │           └── onboarding/page.tsx            → Application status view
 ├── v/
-│   └── [reference]/page.tsx                   → Unauthenticated voucher verification
+│   └── [reference]/page.tsx                   → Legacy public verification (retire in A6)
 └── robots.ts / sitemap.xml                    → SEO crawl directives
 ```
 
@@ -916,7 +995,7 @@ Built in-house with Tailwind CSS:
 
 ### Tour Content Source Policy
 
-Under Spec 019 as amended for [Bookly Constitution v3.0.0](../.specify/memory/constitution.md) (EGM-001 Option B, 2026-11-10; criteria in the [Spec 019 Amendment Record](../specs/019-tour-content-data/spec.md)), each tour has one canonical partner-authored source locale — `en`, `es`, or `it` — selected by the partner at creation and fixed for that tour. Submission and admin publication validate the title and description in the canonical source locale. Gemini generates the two other locales asynchronously from the current source revision. Superseded results cannot overwrite current data. Missing, pending, stale, or failed derivatives do not block publication, and public display uses the current derivative or the current canonical source with a visible notice localized to the page language. Content and itinerary may fall back independently; actual display languages are disclosed, and SEO descriptions and structured content reflect the values displayed. Legacy rows and legacy callers may default to `en` where evidenced; that is a compatibility default, not a restriction on new authoring. Live-guide language codes are separate metadata and do not determine translated-content availability. Interface copy still ships in all three locales.
+Under Spec 019 as amended by EGM-001 Option B (approved 2026-11-10 under Constitution v3.0.0, preserved by v4.1.0), each tour has one canonical partner-authored source locale — `en`, `es`, or `it` — selected at creation and fixed for that tour. Submission and admin publication validate the title and description in the canonical source locale. Gemini generates the two other locales asynchronously from the current source revision. Superseded results cannot overwrite current data. Missing, pending, stale, or failed derivatives do not block publication; public display uses the current derivative or the current canonical source with a visible notice localized to the page language. Content and itinerary may fall back independently; actual display languages are disclosed and SEO reflects displayed content. Legacy `en` defaults are compatibility defaults only. Guide-language metadata is independent. Interface copy ships in all three locales. See [Spec 019 Amendment Record](../specs/019-tour-content-data/spec.md).
 
 ### Multi-Tier Localization Architecture
 
@@ -975,7 +1054,7 @@ Under Spec 019 as amended for [Bookly Constitution v3.0.0](../.specify/memory/co
 Spec 017 delivers the Stripe Connect and invoicing foundation. It does **not**
 yet provide Bookly-owned `partner_earnings`, settlement-history, payout-batch,
 hold/release, or payout-reconciliation records; that remaining operational
-scope is assigned to Spec 028.
+scope is assigned to Spec 028. Extend it under roadmap F for versioned performance/supplier/product/temporary commissions, monthly statements, legally gated self-billing and alternative disbursements. See FR-018. Stripe collection remains unchanged; never duplicate a payout already transferred via destination charges. Alternative methods are planned, not provider-approved or implemented.
 
 ---
 
@@ -996,7 +1075,7 @@ scope is assigned to Spec 028.
 | Area | Detail |
 |------|--------|
 | **Password Hashing** | Bcrypt hashing with configurable work factor; plaintext passwords never logged |
-| **PII Minimization** | Voucher QR codes and verification endpoints expose zero traveler names, emails, phones, or payment records |
+| **PII Minimization** | Booking confirmation is access-controlled; no public reference-only PII access. Legacy verification remains privacy-minimized until retirement |
 | **Draft Security** | Blog and tour draft previews protected by cryptographically signed tokens bound to slug and expiration |
 | **GDPR Compliance** | Right-to-be-forgotten booking anonymization (`anonymized_at` timestamp with PII scrubbing) |
 | **Audit Trails** | `auth_audit_logs`, `booking_audit_logs`, and `governance_audit_logs` record actor, IP, before/after states |
@@ -1031,8 +1110,16 @@ scope is assigned to Spec 028.
 | **Partner Onboarding** | Self-registration, admin invite validation, auto-approval, rejection resubmission | Critical |
 | **Partner Tour Wizard** | Multi-step wizard validation, draft saving, pricing tier CRUD, availability rules | Critical |
 | **Admin Governance** | Tour approval/rejection, partner review, review moderation, governance audit logging | Critical |
-| **Notifications & Vouchers** | Queued email dispatch with retry, PDF voucher rendering, `/v/{reference}` verification | High |
+| **Notifications & Confirmation** | Queued localized email, secure guest access, confirmation snapshot; A6 retirement regression for legacy voucher/QR routes | Critical |
 | **Blog & Travel Insights** | JSONB localization, draft preview tokens, scheduled publishing, sitemap integration | High |
+
+---
+
+### Additional private-tour release gates
+
+- Concurrent last-unit holds on PostgreSQL, expiry and late-payment recovery, manual closure without invalidating existing reservations, DST/cutoff and participant bounds.
+- Price/discount overlap, code limits and price drift; commission precedence, historic snapshots, partial refunds, statements and reconciliation; no organic ranking change from commission alone.
+- Guest and cross-supplier access, revoked team permissions, no ticket/QR in new confirmation, legacy migration compatibility and rollback. Provider sandbox and legal approvals required before regulated extensions; no claimed test pass without evidence.
 
 ---
 
@@ -1055,7 +1142,7 @@ scope is assigned to Spec 028.
 
 ## 18. Feature Status & Roadmap
 
-### Phase 1 (Delivered Specifications) — Complete (16/16)
+### Phase 1 (Delivered Specifications) — Historical reported completion (16/16)
 
 | Spec # | Feature Title | Backend | Frontend | Admin | Status |
 |:------:|---------------|:-------:|:--------:|:-----:|:------:|
@@ -1072,15 +1159,15 @@ scope is assigned to Spec 028.
 | `011` | Tour Management (Traveler Account) | ✅ Done | ✅ Done | — | ✅ Complete |
 | `012` | Partner Dashboard & Catalog | ✅ Done | ✅ Done | — | ✅ Complete |
 | `013` | Admin Moderation & Governance | ✅ Done | — | ✅ Done | ✅ Complete |
-| `014` | Notifications & Vouchers | ✅ Done | ✅ Done | ✅ Done | ✅ Complete |
+| `014` | Notifications & Vouchers (historical title) | ✅ Done | ✅ Done | ✅ Done | Historically complete; A6 retirement planned |
 | `015` | Partner Onboarding & Invitations | ✅ Done | ✅ Done | ✅ Done | ✅ Complete |
 | `016` | Blog & Travel Insights | ✅ Done | ✅ Done | ✅ Done | ✅ Complete |
 
 ---
 
-### Phase 2 Roadmap — Active Delivery
+### Phase 2 Roadmap — Historical spec reservations and delivery baseline
 
-Phase 2 now reflects the repository rather than the original pre-implementation
+The prior PRD records the following Phase 2 baseline rather than the original pre-implementation
 proposal. Stripe foundation work was delivered outside the numbered Spec Kit
 workflow and is normalized as Spec 017. The full-product redesign spans Specs 018-027: Spec 018 owns the bootstrap and shared foundations, and UI master-plan Phase 2 is Spec 019 (Tour Content Data Model and API).
 Previously planned features are renumbered and reduced where Phase 1 already
@@ -1088,7 +1175,7 @@ delivered equivalent functionality.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                         PHASE 2 CURRENT EXECUTION MAP                        │
+│                     PHASE 2 HISTORICAL EXECUTION MAP                         │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Delivered baseline                                                          │
 │ └── Spec 017: Stripe Payments, Connect & Invoicing Foundation               │
@@ -1111,14 +1198,16 @@ delivered equivalent functionality.
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-#### Phase 2 Specification Summary
+#### Phase 2 Specification Summary (verified merge references and reservations)
 
 | Spec | Title | Status | Key Deliverables |
 |:----:|-------|:------:|------------------|
 | `017` | Stripe Payments, Connect & Invoicing Foundation | ✅ Delivered and hardened | Automatic payment methods, Stripe Express onboarding/status/dashboard, destination charges, integer-only platform fees, audited account changes, and idempotent hosted invoicing |
-| `018` | UI Bootstrap, Design System and Shared Shells | Implementation complete; CI/merge acceptance pending | Original redesign baseline, semantic tokens, primitives and shared shells |
-| `019` | Tour Content Data Model and API | Active specification | Canonical per-tour source locale (`en`/`es`/`it`, fixed at creation), derived locales, itinerary, media, operator privacy, related tours and compatible contracts (amended 2026-11-10 per Constitution v3.0.0) |
-| `020-027` | Remaining UI Redesign Phases | Planned | Tour detail through deployment; see master-plan mapping |
+| `018` | UI Bootstrap, Design System and Shared Shells | PR #28 merged | Original redesign baseline, semantic tokens, primitives and shared shells |
+| `019` | Tour Content Data Model and API | PR #29 merged, EGM-001 amendment retained | Fixed canonical source en/es/it, two revision-bound derivatives, itinerary, media, operator privacy, related tours and compatible contracts (EGM-001 preserved) |
+| `020` | Tour Detail Experience | PR #31 merged | Dated task and verification evidence retained in the UI master plan |
+| `021` | Homepage and Discovery | Spec exists on main | Discovery implementation and integration evidence retained |
+| `022-027` | Remaining UI Redesign Phases | Reserved | Supporting pages through deployment; see master-plan mapping |
 | `028` | Partner Earnings & Settlement Operations | Planned | Bookly-owned earnings and settlement records, partner history, admin controls, Stripe reconciliation, operational audit trail |
 | `029` | Cancellation Policies & Partial Refunds | Planned | Extend the existing idempotent full-refund flow with tour policies, refund previews, partial-refund calculations, and policy snapshots |
 | `030` | Social Login (OAuth) | Planned | Google and Facebook OAuth, secure account linking, Sanctum session issuance |
@@ -1131,13 +1220,33 @@ Partner review responses are not a future Phase 2 specification: the
 `review_responses` table, partner response APIs, and partner review UI already
 exist. Generic `pricing_tiers`, idempotent full refunds, and basic partner
 analytics also exist; Specs 029, 032, and 034 extend those baselines rather than
-replacing them.
+replacing them. Spec 032 also preserves the merged EGM-005 D5 count-tiered
+per-person pricing and immutable snapshots while proposing category pricing.
+
+---
+
+**2026-11-29 merged baseline:** PR #42 (EGM-003/005 and payment hardening) and PR #43 (root 301) are merged into `main` at `159ef0b29bd23a3ad92f3f388a4e1625a9755f7b`. See [baseline report](reports/private-marketplace-baseline-2026-11-29.md). Historical delivery tables above are retained; the merged functionality must be reused and not marked production-ready. The existing S1–S8 staging gates remain unverified. A3/A5/A6 are blocking scope reconciliation, not a new product expansion.
+
+### Supplier Ecosystem Roadmap v1.4.0 — target workstreams
+
+| Workstream | Scope | Existing spec trace / dependency |
+|---|---|---|
+| A — Private Tour Foundation | A0 audit, wizard, private availability, exclusive booking, confirmation, ticket retirement | 007/012/014/015/019; actual active spec to verify |
+| B — Supplier Booking Experience | Action center, booking details, meeting instructions, messages, quality, basic finance | 012/013/014/017; A foundation |
+| C — Commercial Growth & Analytics | Offers/flash sales, seasonal/last-minute/early-bird, codes, rule engine, organic analytics | 032/034; price integrity and commission foundation |
+| D — Advanced Booking Management | Amendments, cancellation/refunds, questions/extras, reminders | 029/033; A and finance/refund contracts |
+| E — Supplier Account & Governance | Team permissions, compliance, commercial reliability | 031; permissions before delegated actions |
+| F — Finance & Settlement | Commission, earnings, statements, gated self-billing and alternative payouts | 017/028/029; legal/provider approval for regulated extensions |
+| G — Bookly Intelligence | Bookly-funded Gemini assistant, content, quality, business insights, admin budget/privacy controls | 019 translation baseline; G release gates |
+| H — Connectivity & Distribution | OCTO deferred; other external distribution proposals not authorized for implementation | Future owner decision; no OCTO dependencies in current delivery |
+
+A–H are workstreams, not spec numbers or a strict sequential release order. A0 precedes implementation; advance permission, pricing and finance foundations before dependent work. Preserve all existing IDs, reservations and historical evidence, including unrelated social login and the existing Spec 035 Admin 2.0. Verify current branches and active pointers before mapping new specs; no new ID is assigned here. Sponsored listings and OCTO connectivity are future backlog only. See roadmap for detailed work packages, gates and dependencies.
 
 ---
 
 ## 19. Out of Scope (Phase 1 vs Phase 2 vs Future)
 
-| Capability | Delivered Baseline | Phase 2 Current Roadmap | Phase 3+ (Future) |
+| Capability | Delivered Baseline | Phase 2 / A–H Target Roadmap | Future / Deferred |
 |------------|:------------------:|:-----------------------:|:-----------------:|
 | Email / Password Auth | ✅ Included | — | — |
 | Social Login (OAuth) | ❌ Not implemented | ✅ Spec 030 | Additional identity providers |
@@ -1158,6 +1267,14 @@ replacing them.
 | Editorial Blog & Insights | ✅ Spec 016 | — | User-generated travel stories |
 | Native Mobile Apps | ❌ Web-only | ❌ Web-only | iOS / Android native apps |
 | Multi-Currency Checkout | Fixed booking currency | ❌ Not in current Phase 2 | Dynamic multi-currency forex |
+| Shared/group tours and seat pools | Legacy assumptions to audit | Excluded; migrate safely | Requires scope amendment |
+| Ticketing, QR, scanner, redemption, check-in | Legacy voucher/verification documented | Retire in A6; no new ticket features | Requires scope amendment |
+| Fleet/resources/dispatch/staff scheduling | Not in target | Excluded | Requires scope amendment |
+| Offers and pricing rules | Basic prices/overrides documented | C planned | Approved extensions |
+| Tiered commission and settlement statements | Stripe foundation documented | F planned | Approved extensions |
+| Self-billing and alternative payouts | Not established by baseline | F gated, disabled until approval | Provider/legal dependent |
+| OCTO connectivity | Not authorized | Deferred; no infrastructure | Separate owner approval |
+| Sponsored listings and sponsored commission | Not authorized | Deferred; no infrastructure | Separate owner approval |
 
 ---
 
@@ -1165,7 +1282,7 @@ replacing them.
 
 | Risk Event | Severity | Likelihood | Mitigation Strategy |
 |------------|:--------:|:----------:|---------------------|
-| **Overbooking Race Condition** | High | Low | Database row-level locking (`SELECT FOR UPDATE`) on availability slot records within transactional booking boundaries. |
+| **Overbooking Race Condition** | High | Low (historical assessment) | Atomic private reservation-unit hold under row-level locking; verify PostgreSQL concurrency and manual closure. |
 | **Payment Success / Booking Drop** | High | Low | Webhook reconciliation worker checks Stripe against booking states to auto-heal orphaned intents. |
 | **Webhook Delivery Failure** | Medium | Low | Webhook event logging in `stripe_webhook_events` with idempotency deduplication and retry queues. |
 | **Media Upload Failures** | Medium | Low | Cloudflare R2 direct uploads via signed URLs with client-side retries and validation. |
@@ -1208,9 +1325,13 @@ replacing them.
 | **Sanctum Token** | Cryptographically hashed bearer API token issued by Laravel Sanctum for authenticated sessions. |
 | **Scout** | Laravel Scout driver synchronizing Eloquent models with the Meilisearch full-text search index. |
 | **Stripe Connect** | Stripe infrastructure used by Bookly for Express onboarding, connected-account status, destination charges, platform application fees, and payout-readiness signals. Bookly-owned settlement operations remain Spec 028. |
-| **Voucher QR Code** | High-density 2D barcode encoding a tamper-proof verification URL (`https://bookly.travel/v/{reference}`). |
+| **Legacy Voucher QR Code** | Historical Spec 014 verification credential; retire in A6, not a target feature. |
+| **Private Reservation Unit** | One supplier-declared sellable exclusive booking, independent of participant count; not a seat or resource. |
+| **Booking Confirmation** | Ordinary reservation reference/details and email; not a redeemable ticket. |
+| **Self-Billing** | Supplier invoice issued on its behalf only under approved legal/tax conditions; distinct from settlement statement. |
+| **Settlement** | Audited discharge/reconciliation of supplier earnings obligation; not synonymous with a Stripe transfer or bank payout. |
 | **Preview Token** | Cryptographically signed token granting temporary read access to unpublished blog articles or tour drafts. |
 
 ---
 
-*This document is the authoritative Product Requirements Document for Bookly Travel. It reflects completed Phase 1 specifications (`specs/001` through `specs/016`), delivered Phase 2 Stripe foundation work normalized as Spec 017, the phased Specs 018-027 UI redesign (Spec 019 active) defined in the [UI Redesign Master Plan](bookly-ui-redesign-spec-kit-master-plan.md), and the active [Phase 2 Implementation Plan](Phase%202%20Implementation%20Plan.md).*
+*PRD v3.2.0 records the owner-directed private-tour target and preserves the historical v2.2.0 delivery baseline. The accompanying Constitution v4.1.0 and Supplier Ecosystem Master Roadmap v1.4.0 define the target for repository adoption. The documentation review synchronizes the governing plans. Formal adoption, active-spec reconciliation, migration and release verification remain pending. No implementation, CI, merge or legal/provider approval is claimed.*
