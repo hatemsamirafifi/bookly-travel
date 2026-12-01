@@ -2,9 +2,8 @@
 
 > **Version**: 2.1.0
 > **Date**: 2026-10-01
-> **Status**: Active — Spec 017 merged; UI Phase 1 implemented; Spec 019 is the active specification
-> **Governing Constitution**: [Bookly Constitution v3.0.0](../.specify/memory/constitution.md) as amended 2026-11-10; completed phase records below retain the version (v2.1.0 and earlier) that governed their original delivery. The tour-content source amendment is recorded in the [Spec 019 Amendment Record](../specs/019-tour-content-data/spec.md).
-> **Authoritative product source**: [PRD v2.2.0](PRD.md)
+> **Status**: Historical v2.1.0 plan with the v1.4 documentation overlay proposed for review. See the dated evidence below and the UI master plan for delivered work.
+> **Governing target**: [Constitution v4.1.0](../.specify/memory/constitution.md) pending formal adoption, [PRD v3.2.0](PRD.md), and [Supplier Ecosystem Master Roadmap v1.4.0](bookly-supplier-ecosystem-master-roadmap.md). Historical acceptance retains its original constitution version. Constitution v3.0.0's EGM-001 Option B is preserved in the [Spec 019 Amendment Record](../specs/019-tour-content-data/spec.md).
 
 ---
 
@@ -22,6 +21,13 @@ repository-aligned sequence.
   database, API, and partner UI already exist.
 - Refunds, pricing tiers, and partner analytics are treated as existing
   baselines to extend, not missing systems to rebuild.
+
+Phase A0 is the entry gate for new private-marketplace work. Follow the
+[A0 audit brief](phase-a0-repository-audit.md) and the
+[Phase 2/UI crosswalk](phase-2-and-ui-master-plan-reconciliation.md) before
+allocating new requirements. A3 owns exclusive private reservation inventory,
+A5 owns payment-backed confirmation and A6 owns ticket retirement. The
+existing voucher, QR and seat-related evidence belongs to the delivered baseline.
 
 The code for Spec 017 was delivered outside the numbered Spec Kit workflow.
 That retrospective documentation gap is now closed by
@@ -69,9 +75,11 @@ The [UI master-plan Phase-to-Spec Numbering](bookly-ui-redesign-spec-kit-master-
 | Spec | Feature | Wave | Status | Primary value |
 |:----:|---------|:----:|:------:|---------------|
 | `017` | Stripe Payments, Connect & Invoicing Foundation | Delivered baseline | ✅ Merged | Marketplace payment routing and B2B invoice foundation |
-| `018` | UI Bootstrap, Design System and Shared Shells | 1 | Implementation complete; CI/merge acceptance pending | Shared foundations and preserved original redesign baseline |
-| `019` | Tour Content Data Model and API | 1 | Active specification | Canonical per-tour source locale fixed at creation (`en`/`es`/`it`) and derived locales with compatible public contracts (v3.0.0 wording) |
-| `020-027` | Remaining UI Redesign Phases | 1 | Planned | Tour detail through deployment; see the master-plan mapping |
+| `018` | UI Bootstrap, Design System and Shared Shells | 1 | PR #28 merged | Shared foundations and preserved original redesign baseline |
+| `019` | Tour Content Data Model and API | 1 | PR #29 merged, with dated acceptance and subsequent EGM amendments | Canonical per-tour source locale fixed at creation (`en`/`es`/`it`) and derived locales with compatible public contracts (v3.0.0 wording) |
+| `020` | Tour Detail Experience | 1 | PR #31 merged | Dated verification retained in the UI master plan |
+| `021` | Homepage and Discovery | 1 | Spec exists on main | See the recorded integration evidence |
+| `022-027` | Remaining UI Redesign Phases | 1 | Reserved | Supporting pages through deployment; see the master-plan mapping |
 | `028` | Partner Earnings & Settlement Operations | 2 | Planned | Operational visibility and reconciliation without double-paying partners |
 | `029` | Cancellation Policies & Partial Refunds | 2 | Planned | Policy-driven cancellation and reduced manual support |
 | `030` | Social Login (OAuth) | 2 | Planned | Lower registration friction |
@@ -138,14 +146,14 @@ settlement operations, cites implementation commit `76b1f1e` and merge commit
 
 ## 5. Wave 1 - Specs 018-027 Bookly Full-Product UI Redesign
 
-**Status:** Spec 018 Phase 1 implementation is complete with CI/merge acceptance pending. Spec 019 is the active specification for UI master-plan Phase 2; Specs 020-027 are planned. The authoritative implementation plan is
+**Status:** Specs 018–020 have merged delivery records. Spec 021 and its integration evidence are in the repository. Specs 022–027 remain mapped for future work. Prior acceptance is scoped to its recorded revision. The authoritative UI phase mapping is
 [bookly-ui-redesign-spec-kit-master-plan.md](bookly-ui-redesign-spec-kit-master-plan.md).
 
 ### Objective
 
 Redesign all Bookly web surfaces using Tripadvisor-inspired information
 hierarchy and interaction density while retaining Bookly's navy/gold identity,
-tours-only scope, and existing business behavior.
+private-tour target and preserving existing booking and payment contracts during the transition.
 
 ### Scope
 
@@ -156,8 +164,9 @@ tours-only scope, and existing business behavior.
   trademarks, source, text, advertising, or imagery.
 - Structured itinerary, complete gallery, operator summary, difficulty, and
   related-tour API additions.
-- Homepage, search, categories, destinations, blog, legal, verification, error,
-  auth, traveler, checkout, partner, and admin redesigns.
+- Homepage, search, categories, destinations, blog, legal, error, auth, traveler,
+  checkout, partner, and admin redesigns. Ordinary booking confirmation stays
+  within scope. Historical voucher verification enters A6 compatibility and retirement.
 - EN/ES/IT completeness, WCAG 2.1 AA, and acceptance at 390px, 768px, 1024px,
   and 1440px.
 - Preservation of Stripe Elements, automatic payment methods, Connect status,
@@ -166,7 +175,7 @@ tours-only scope, and existing business behavior.
 
 ### Required artifacts
 
-Retain the existing Spec 018 program artifacts. Each new mapped phase owns its specification and subsequent planning artifacts in its own directory. Spec 019 is being specified; its plan, data model, contracts, quickstart, and tasks are generated by later Spec Kit commands, not claimed complete here.
+Retain the existing Spec 018 program artifacts. Each new mapped phase owns its specification and subsequent planning artifacts in its own directory. Keep the existing Spec 019 plan, data model, contracts, quickstart and tasks as its baseline. A0 maps any affected active contracts without rewriting dated acceptance.
 
 ```text
 specs/019-tour-content-data/
@@ -188,7 +197,7 @@ specs/019-tour-content-data/
   coverage.
 - Primary visual acceptance matrices pass at all target viewports.
 - EN/ES/IT, accessibility, frontend/backend tests, production build, and
-  documented Lighthouse runs meet the [active Constitution v3.0.0](../.specify/memory/constitution.md) gates.
+  documented Lighthouse runs meet the [Constitution v4.1.0 target](../.specify/memory/constitution.md) gates.
 
 ---
 
@@ -271,8 +280,9 @@ tenant isolation.
 
 ### Spec 032 — Participant Category Pricing
 
-**Objective:** Extend existing generic `pricing_tiers` into booking-time
-adult/child/infant pricing without replacing the table blindly.
+**Objective:** Extend the existing EGM-005 D5 per-person pricing with
+booking-time adult/child/infant categories. Preserve count-tier pricing,
+server-calculated minor units and immutable snapshots.
 
 **Required outcomes:**
 
@@ -324,6 +334,8 @@ measured conversion data and governed exports.
 
 ## 9. Dependency and Execution Graph
 
+The original Spec 017–034 sequence is retained below. The private-marketplace dependencies follow the graph.
+
 ```text
 Spec 017 merged
    |
@@ -347,7 +359,9 @@ Spec 030   Spec 031    Spec 032    Spec 033
 
 Rules:
 
-- The original Spec 018 bootstrap starts from verified `main` containing Spec 017. Spec 019 continues from its documented Spec 018 predecessor until that prerequisite merges; do not discard existing artifacts when selecting the baseline.
+- Preserve the original Spec 017–019 predecessor chain. Spec 018 and 019 have merged. Reuse their verified foundations and retain the existing artifacts.
+- Private-marketplace work starts after A0. Reuse the merged EGM-003/005 and payment contracts. A3, A5 and A6 gate dependent work on private availability, confirmation and ticket retirement.
+- Establish the applicable Spec 031 permissions, Spec 028 settlement/commission and Spec 029 refund foundations before their consumers. Define C quote rules before offers and extras.
 - Specs 028 and 029 depend on the Spec 017 payment contracts.
 - Spec 031 must land before later features rely on staff-level permissions.
 - Spec 032 must preserve existing pricing and booking compatibility during its
@@ -362,10 +376,10 @@ Rules:
 | Directory | State |
 |-----------|-------|
 | `specs/017-stripe-connect-invoicing/` | ✅ Retrospective documentation and Constitution v2 hardening complete; targeted suites verified |
-| `specs/018-bookly-ui-redesign/` | Existing baseline; Phase 1 implementation complete, CI/merge pending |
-| `specs/019-tour-content-data/` | Active specification |
-| `specs/020-tour-detail-experience/` | Planned; UI master-plan Phase 3 |
-| `specs/021-homepage-discovery/` | Planned; UI master-plan Phase 4 |
+| `specs/018-bookly-ui-redesign/` | Existing baseline; PR #28 merged |
+| `specs/019-tour-content-data/` | Existing; PR #29 merged and EGM-001 amendment retained |
+| `specs/020-tour-detail-experience/` | Existing; PR #31 merged |
+| `specs/021-homepage-discovery/` | Existing; see [integration evidence](reports/spec-021-safe-merge-and-post-merge-regression-report.md) |
 | `specs/022-supporting-web-pages/` | Planned; UI master-plan Phase 5 |
 | `specs/023-auth-traveler-checkout/` | Planned; UI master-plan Phase 6 |
 | `specs/024-partner-dashboard-editor/` | Planned; UI master-plan Phase 7 |
@@ -380,14 +394,17 @@ Rules:
 | `specs/033-sms-push-notifications/` | Planned |
 | `specs/034-advanced-analytics/` | Planned |
 
-No later spec may reuse these numbers without a roadmap amendment.
+The repository also contains `specs/035-admin-2.0/`. Preserve its existing allocation and confirm all directories, branches and reservations before assigning new numbers.
 
 ---
 
 ## 11. Expected Data-Model Impact
 
 Names below are planning targets; each spec's data-model artifact owns the final
-schema.
+schema. A3 proposes exclusive private reservation units and independent party bounds,
+retaining historical booking data. A6 owns compatibility for existing ticket
+records and links. Shared-seat pools, supplier resource allocation and new
+ticket schemas are outside the target.
 
 | Existing area | Planned change | Spec | Risk |
 |---------------|----------------|:----:|:----:|
@@ -415,7 +432,11 @@ until their research artifacts are approved:
 
 Stripe PHP, Next.js, React, Laravel, Redis, PostgreSQL, Scout, Filament, Jest,
 Playwright, Pest, and the existing accessibility/Lighthouse tooling remain the
-approved foundation under Constitution v2.1.0.
+approved foundation under the historical Constitution v2.1.0. Keep Stripe as
+the payment foundation. Self-billing and alternative payouts require legal,
+provider and finance approval before activation. Future Bookly-funded Gemini
+work requires scoped access, privacy and hard budget controls. Paid ranking,
+Sponsored Listings and OCTO remain deferred.
 
 ---
 
@@ -454,11 +475,17 @@ approved foundation under Constitution v2.1.0.
 - Additive backend/database changes deploy before dependent frontend changes.
 - Existing routes and response fields remain available during migration.
 - Destructive schema cleanup is a separate follow-up after rollback safety and
-  adoption are proven.
+  adoption are proven. A3 and A6 require explicit legacy data/link treatment
+  and a verified rollback or forward-fix plan.
 
 ---
 
 ## 14. Verification Plan
+
+Use the [private-marketplace matrix](private-marketplace-regression-matrix.md)
+for A0–A6 regression and proposed S1–S8, including expiry, refunds, legacy
+routes, EN/ES/IT and the root 301/cache behavior. Preserve existing dated Stripe
+and UI evidence alongside any new results.
 
 Each spec MUST define focused tests for its contracts and critical failure
 paths. The shared repository gates are:
@@ -516,6 +543,11 @@ be guessed during implementation:
    message-retention policy.
 7. **Spec 034:** Event retention window, anonymization strategy, and PDF export
    necessity versus CSV-only launch.
+8. **A3/A6:** Numeric parallel private availability controls, legacy inventory
+   disposition and existing confirmation/voucher link compatibility.
+9. **C/F:** Pricing and commission precedence, self-billing jurisdictions and
+   approved payout routing. The EGM-001 source-locale policy and D5 per-person
+   pricing remain established decisions.
 
 ---
 
@@ -533,4 +565,8 @@ be guessed during implementation:
 | Old `024` Advanced Analytics | Renumbered to `034` and defined as an extension of existing analytics |
 | New `018-027` Bookly UI Redesign | Phased current priority; Spec 018 foundations retained, UI Phase 2 is Spec 019 |
 
-This mapping is normative for new Spec Kit branches and directories.
+This mapping is normative for the existing Spec Kit allocation. The
+[Supplier Ecosystem crosswalk](phase-2-and-ui-master-plan-reconciliation.md#3-crosswalk-and-execution-constraints)
+maps A–H onto existing dependencies, including B/E supplier access, C pricing
+and analytics, D refunds and reminders, F settlement, G guided AI and deferred H.
+A0 verifies the mapping before any new spec allocation.

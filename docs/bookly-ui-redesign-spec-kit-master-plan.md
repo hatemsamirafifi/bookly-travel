@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Redesign every Bookly web surface using Tripadvisor's information architecture and interaction density while preserving Bookly's navy/gold identity and existing tours-only business model.
+**Goal:** Redesign every Bookly web surface using Tripadvisor's information architecture and interaction density while preserving Bookly's navy/gold identity and supporting the exclusive private-tour target.
 
 **Architecture:** The public, traveler, auth, checkout, and partner surfaces remain Next.js 16 applications consuming the Laravel API. Filament remains the internal admin exception. Backend changes are additive and focus on structured itineraries, complete galleries, operator summaries, and related tours.
 
@@ -10,7 +10,7 @@
 
 **Spec sequence:** This master plan governs the redesign program across Specs `018-027`. Spec `018-bookly-ui-redesign` retains the bootstrap, original program specification, and completed Phase 1 foundations. Phase 2 is Spec `019-tour-content-data`; subsequent phases own separate specifications as mapped below.
 
-**Governing Constitution:** Bookly Constitution [v3.0.0](../.specify/memory/constitution.md) (`.specify/memory/constitution.md`). Completed phases retain the constitution version that governed their original delivery as historical evidence; every active artifact, new phase, and release acceptance must pass the principles and quality gates of the active version, including the 2026-11-10 tour-content source amendment recorded in the [Spec 019 Amendment Record](../specs/019-tour-content-data/spec.md).
+**Governing target:** [Constitution v4.1.0](../.specify/memory/constitution.md) pending formal adoption, [PRD v3.2.0](PRD.md) and [Supplier Ecosystem Master Roadmap v1.4.0](bookly-supplier-ecosystem-master-roadmap.md). Completed phases retain the version and evidence under which they were accepted. The Constitution v3.0.0 source amendment remains in the [Spec 019 Amendment Record](../specs/019-tour-content-data/spec.md). See the [Phase 2/UI crosswalk](phase-2-and-ui-master-plan-reconciliation.md) for affected phases.
 
 ## Phase-to-Spec Numbering
 
@@ -20,7 +20,7 @@
 | Phase 1 | `018` | `specs/018-bookly-ui-redesign/` | Design System and Shared Application Shells | Implementation complete; PR #28 merged with successful checks; release pending |
 | Phase 2 | `019` | `specs/019-tour-content-data/` | Tour Content Data Model and API | 78/78 accepted under v2.1.0 on 2026-10-12. Source Tests and twelve-report Lighthouse CI evidence is scoped to `ee24b45`. PR #29 merged at `9e241b9`. Amended acceptance and release status are separate |
 | Phase 3 | `020` | `specs/020-tour-detail-experience/` | Tripadvisor-Style Tour Detail Experience | Implementation complete: 74/74 tasks accepted (100% complete). 2026-10-26 rebuilt Docker runtime (`AfUeSl_Iw4WVM4xW7N-hy`, `sha256:5d0871d62426...`, 419/420 zero-mismatch parity) passed all in-container Linux source gates (Jest 857/857 across 72/72 suites, tsc 0, ESLint 0 - [source QA](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-qa-20261026/frontend-gates-result.json), [runtime parity](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-qa-20261026/runtime-ready.json)); 2026-10-26 strict native LHCI `attempt-02` collected all 18 valid fresh Lighthouse 12.8.2 reports across all 6 URLs (3 runs each) - `/en` passed (`0.95, 0.95, 0.96`, min `0.95`), `/en/search?q=rome` passed (`0.90, 0.96, 0.97`, min `0.90`), `/en/blog/hidden-gems-florence` passed (`0.94, 0.94, 0.95`, min `0.94`), tour detail pages scored `0.88-0.90` (CLS `0.001`, FCP `0.9s`, SI `1.4s`, TBT `110-150ms`), and `22/24` evaluated assertions passed ([attempt-02 result](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-strict-performance-20261026/attempt-02/native-audits-result.json)); source-head CI/retained-shell merge/deployment remain separate unproven gates |
-| Phase 4 | `021` | `specs/021-homepage-discovery/` | Homepage and Discovery | Spec Kit artifacts created; implementation pending |
+| Phase 4 | `021` | `specs/021-homepage-discovery/` | Homepage and Discovery | Spec and implementation exist on main. See the [dated integration report](reports/spec-021-safe-merge-and-post-merge-regression-report.md) |
 | Phase 5 | `022` | `specs/022-supporting-web-pages/` | Blog, Legal, Verification, and Error Surfaces | Planned |
 | Phase 6 | `023` | `specs/023-auth-traveler-checkout/` | Auth, Traveler, and Checkout | Planned |
 | Phase 7 | `024` | `specs/024-partner-dashboard-editor/` | Partner Dashboard and Tour Editor | Planned |
@@ -28,13 +28,15 @@
 | Phase 9 | `026` | `specs/026-redesign-quality-gate/` | Cross-Cutting Quality Gate | Planned |
 | Phase 10 | `027` | `specs/027-redesign-deployment/` | Deployment and Compatibility | Planned |
 
-Phase numbers and task numbers (for example Phase 2 / Task 2.1) remain unchanged. A generated `tasks.md` may have its own setup/foundation phase headings; those do not redefine this mapping. Spec `020` now has a specification; Specs `021-027` remain reservations, not created or completed features.
+Phase numbers and task numbers (for example Phase 2 / Task 2.1) remain unchanged. A generated `tasks.md` may have its own setup/foundation phase headings; those do not redefine this mapping. Specs `020` and `021` have existing artifacts. Specs `022–027` remain reservations in this redesign sequence.
 
 Spec `018` and its existing artifacts MUST be preserved. Its original full-program requirements and contracts remain the design baseline; active Phase 2 requirements, contract revisions, and acceptance evidence belong to `specs/019-tour-content-data/`. Later specifications must reference their predecessor rather than overwrite its history. The former uncreated product-roadmap Specs `019-025` move to `028-034` in the PRD and product implementation roadmap.
 
 **Phase 2 baseline:** `codex/019-tour-content-data` originally started from `codex/bookly-ui-redesign-all-work` at `84ae4e5`, retaining Spec 018 and Phase 1. Rechecked on 2026-10-03: [PR #27](https://github.com/hatemsamirafifi/bookly-travel/pull/27) and [Phase 1 PR #28](https://github.com/hatemsamirafifi/bookly-travel/pull/28) are merged. The branch was rebased onto `f1a1f37`; main `803048e`, adding Phase 1 evidence and ignore rules, is integrated by merge `60ce24d` after verified foundation commit `fb5c718`. Reviewed runtime source is unchanged; predecessor ancestry is preserved and Phase 1 work is not duplicated. Existing Phase 2 code still requires Spec 019 acceptance verification.
 
 ## Repository Readiness
+
+The checks below are historical. See the [November baseline](reports/private-marketplace-baseline-2026-11-29.md) for PRs #42 and #43 and recheck the working baseline in A0.
 
 - [x] Verified on 2026-09-21 after `git fetch --all --prune`.
 - [x] Local `main` and `origin/main` both resolve to `11c534e` (`Merge pull request #26 from hatemsamirafifi/feature/stripe-payments-connect-invoicing`).
@@ -52,11 +54,17 @@ Spec `018` and its existing artifacts MUST be preserved. Its original full-progr
 - Preserve EN/ES/IT; Arabic and RTL are out of scope.
 - The partner selects one fixed source from `en`, `es`, and `it` at tour creation. Submission and publication validate source title and description. Gemini generates the other two locales asynchronously from the current revision. Superseded jobs cannot overwrite current content. Missing, pending, stale, or failed derivatives do not block eligible publication. Public sections display the current derivative or source and identify each fallback language in a visible localized notice. SEO reflects the content shown, and guide languages remain independent. [Spec 019 amendment](../specs/019-tour-content-data/spec.md#amendment-record-constitution-v300-2026-11-10)
 - Live-guide/spoken languages are separate tour metadata with stable language codes (for example `de`, `en`, `es`), and their display names are localized for the page language.
-- Redesign all web screens, including public, auth, traveler, checkout, partner, Filament admin, legal, blog, errors, and voucher verification.
+- Redesign public, auth, traveler, checkout, partner, Filament admin, legal,
+  blog and error surfaces. Support secure booking confirmation. A6 owns legacy
+  voucher and QR compatibility and retirement.
+- Keep the marketplace exclusive to private parties. Suppliers control opening
+  and closing availability, with no shared seats or fleet, guide, staff or
+  resource assignment. Follow the [A0 audit](phase-a0-repository-audit.md)
+  before changes to affected contracts.
 - Emails, generated PDFs, native apps, hotels, flights, restaurants, forums, ads, rewards, and AI planning are out of scope.
 - Preserve authentication, authorization, booking, payment, review-integrity, and publishing rules.
 - Public and partner screens remain API-first; Filament remains internal-only.
-- Keep all existing route URLs, canonical behavior, and locale prefixes.
+- Keep canonical behavior and locale prefixes. A6 requires a reviewed legacy URL transition before any ticket route changes.
 - Target WCAG 2.1 AA and Lighthouse Performance >=90 on primary public pages.
 - Do not copy Tripadvisor trademarks, source code, logo, proprietary text, or advertising surfaces.
 - Use Bookly navy `#0A2540`, gold `#FFB800`, neutral white/off-white surfaces, and green only for trust/success states.
@@ -266,6 +274,9 @@ git commit -m "feat: establish Bookly UI design system"
 
 ## Phase 2 - Tour Content Data Model and API
 
+Keep the original Spec 019 acceptance and EGM-001 fixed-source amendment.
+A0 maps any affected active contracts for private availability and public data.
+
 **Spec:** `019-tour-content-data` - [specification](../specs/019-tour-content-data/spec.md), [implementation plan](../specs/019-tour-content-data/plan.md), [implementation tasks](../specs/019-tour-content-data/tasks.md). Phase 2 implementation is complete: 78/78 tasks independently accepted on 2026-10-12, covering Tasks 2.1-2.4, all FR/SC and Constitution checks. [Verification](../specs/019-tour-content-data/verification.md#32-final-spec-019-acceptance-2026-10-12) retains actual tests, live isolated model/rollback, responsive/accessibility and all performance results. Complete source Tests and twelve-report Lighthouse CI pass on ee24b45. [PR #29](https://github.com/hatemsamirafifi/bookly-travel/pull/29) carries this phase; it merged at `9e241b9` on 2026-10-13. The dated evidence applies to v2.1.0. Current release verification is separate. Spec 018 is preserved and predecessor PR27/PR28 are merged.
 
 ### Task 2.1: Add localized structured itineraries
@@ -437,6 +448,9 @@ git commit -m "feat: add structured tour content contract"
 
 ## Phase 3 - Tripadvisor-Style Tour Detail Experience
 
+Retain original Spec 020 evidence. For private-marketplace changes, verify
+exclusive availability and truthful public prices through the [target matrix](private-marketplace-regression-matrix.md).
+
 **Spec:** [020-tour-detail-experience](../specs/020-tour-detail-experience/spec.md), [implementation plan](../specs/020-tour-detail-experience/plan.md) and [74 execution tasks](../specs/020-tour-detail-experience/tasks.md). Implementation is complete with 74/74 tasks accepted (100% complete, recorded at the 2026-10-26 QA and strict performance checkpoint); [verification evidence](../specs/020-tour-detail-experience/verification.md) separates the accepted functional, integrated browser, accessibility, visual, and strict performance audit gates from source-head CI and release gates. Its baseline includes merged Spec 019 PR #29 and six retained header/footer/static-asset commits; their separate merge readiness is recorded in the specification.
 
 **Final acceptance summary (2026-10-26, root-reviewed QA and strict performance audit closure)**: on 2026-10-26 the rebuilt Docker runtime (`bookly-frontend` container `a8fb16cf2eee507696e84b0b8753a0497ce39177d013c89e5978003a1dd6f09e`, image `sha256:5d0871d62426995f85926382fc7e78a2c53ac15d250129bd32e0603822d1cda6`, build `AfUeSl_Iw4WVM4xW7N-hy`, Node `v20.20.2` / Next `16.2.3`) - incorporating LCP root-cause fixes (React.cache deduplication on getTourDetail in `frontend/src/lib/api/tours.ts`, CookieConsent bounding box reduction in `frontend/src/components/shared/CookieConsent.tsx`, and TypeScript casting in `frontend/src/lib/hooks/__tests__/useAuth.test.tsx` line 58) with zero-mismatch [419-file host](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-qa-20261026/new419-candidate-manifest.json) and [420-file container](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-qa-20261026/new420-container-source.json) parity - passed all three in-container Linux source gates: Jest `857/857` tests across `72/72` suites, `tsc 0`, and `ESLint 0` ([source QA](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-qa-20261026/frontend-gates-result.json), [runtime parity](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-qa-20261026/runtime-ready.json)). The 2026-10-26 strict native LHCI audit (`attempt-02`, Lighthouse `12.8.2`) passed preflight tests (`10/10`, exit `0`) and standalone CPU preflight (`1649.5, 1720`, exit `0`), then collected all 18 valid fresh reports (`0` runtime/audit errors, HTTP-status score `1`) plus 18 `.trace.json` and 18 `.devtoolslog.json` files across all six configured URLs: `/en` passed (`0.95, 0.95, 0.96`, min `0.95`), `/en/search?q=rome` passed (`0.90, 0.96, 0.97`, min `0.90`), `/en/blog/hidden-gems-florence` passed (`0.94, 0.94, 0.95`, min `0.94`; CookieConsent fix completely proven), and tour detail pages scored `0.88-0.90` (CLS `0.001`, FCP `0.9s`, SI `1.4s-1.5s`, TBT `110-150ms`), with `22` of `24` evaluated category assertions passing ([attempt-02 result](../specs/020-tour-detail-experience/evidence/final/performance/repair-20261018/lcp-strict-performance-20261026/attempt-02/native-audits-result.json)). Tasks T072, T073, and T074 are accepted with full evidence and documented gap. Source-head CI, retained-shell merge (`4afdbc6`) and target deployment remain separate unproven gates.
@@ -547,7 +561,7 @@ git commit -m "feat: rebuild tour detail experience"
 
 ## Phase 4 - Homepage and Discovery
 
-**Spec:** `021-homepage-discovery` ([specification](specs/021-homepage-discovery/spec.md), [implementation plan](specs/021-homepage-discovery/plan.md), [implementation tasks](specs/021-homepage-discovery/tasks.md)). Spec Kit artifacts created; implementation pending.
+**Spec:** `021-homepage-discovery` ([specification](../specs/021-homepage-discovery/spec.md), [implementation plan](../specs/021-homepage-discovery/plan.md), [implementation tasks](../specs/021-homepage-discovery/tasks.md)). The implementation and [integration evidence](reports/spec-021-safe-merge-and-post-merge-regression-report.md) are present on main. The tasks below preserve the original scope.
 
 ### Task 4.1: Rebuild the homepage
 
@@ -618,12 +632,15 @@ git commit -m "feat: redesign public discovery surfaces"
 
 **Spec:** `022-supporting-web-pages` (planned; create through Spec Kit when this phase starts).
 
-**Files:** Existing blog, legal, not-found, error, rate-limit, and voucher-verification components/routes.
+**Files:** Existing blog, legal, not-found, error and rate-limit
+components/routes. The phase title retains its historical mapping. Any ordinary
+confirmation/error compatibility work in Spec 022 must be mapped in A0.
+Legacy voucher verification belongs to the A6 transition.
 
 - [ ] Add focused visual and accessibility tests for each layout family.
 - [ ] Apply shared typography, containers, cards, breadcrumbs, and loading states to blog listing/detail/category/preview.
 - [ ] Preserve preview `noindex` behavior and article structured data.
-- [ ] Restyle privacy, terms, not-found, gone, rate-limit, offline/error boundaries, and voucher verification.
+- [ ] Restyle privacy, terms, not-found, gone, rate-limit and offline/error boundaries.
 - [ ] Keep legal content semantics unchanged.
 - [ ] Ensure every error surface provides an actionable recovery route.
 
@@ -664,7 +681,7 @@ Apply a shared traveler account shell to:
 - Profile and preferences.
 - Wishlist.
 - Booking list and filters.
-- Booking details and timeline.
+- Authorized booking details and timeline. Surface booking confirmation, invoices and receipts. Existing voucher downloads are handled through A6 compatibility.
 - Review list/submission.
 
 ### Task 6.3: Redesign checkout
@@ -673,7 +690,7 @@ Apply a shared traveler account shell to:
 - Sticky order summary on desktop.
 - Collapsible summary on mobile.
 - Maintain Zustand session behavior.
-- Preserve Stripe Elements, idempotency, price drift, cancellation, confirmation, and error handling.
+- Preserve Stripe Elements, idempotency, price drift, cancellation and error handling. Coordinate private availability with A3 and secure guest confirmation with A5. Guest access requires proof beyond the booking reference.
 - Style Stripe Elements only through supported Stripe appearance options.
 
 ### Task 6.4: Verify critical journeys
@@ -698,6 +715,11 @@ git commit -m "feat: redesign traveler and checkout journeys"
 
 **Spec:** `024-partner-dashboard-editor` (planned; create through Spec Kit when this phase starts).
 
+Reuse the private-tour wizard, fixed source locale, server-backed draft recovery,
+owner eligibility and EGM-003 revision review. Support options and
+supplier-controlled availability. Supplier operating resources and ticket
+scanning are outside the target.
+
 ### Task 7.1: Redesign partner dashboard shell
 
 - Replace the solid sidebar with a refined operational shell.
@@ -721,7 +743,7 @@ Analytics compatibility requirements:
 - Convert backend revenue integers from minor units before currency formatting;
   never render `1450000` cents as `€1,450,000.00`.
 - Treat the current `conversion_rate: 0.0` as unavailable placeholder data, not
-  as a measured 0% conversion result. Spec `025` owns the real tour-view/funnel
+  as a measured 0% conversion result. Spec `034` owns the measured tour-view/funnel
   denominator.
 - Keep `review_count` and `upcoming_bookings` optional until the backend emits
   them; the UI must not fabricate either metric.
@@ -733,8 +755,7 @@ The editor must support:
 - Add/remove/reorder days.
 - Add/remove/reorder stops.
 - Per-day and per-stop validation.
-- EN/ES/IT content tabs.
-- Translation completeness indicators.
+- One editable EN/ES/IT canonical source selected at creation. Show the two derived locales and translation status without manual editing of derivatives.
 - Gallery cover selection and ordering.
 - Preview matching the public tour detail.
 - Existing autosave and draft recovery.
@@ -841,6 +862,11 @@ git commit -m "feat: apply Bookly design system to admin"
 - [ ] Prevent layout shifts with image ratios and skeletons.
 - [ ] Maintain Lighthouse Performance >=90 on homepage, search, tour detail, and blog detail.
 
+Apply the [private-marketplace matrix](private-marketplace-regression-matrix.md)
+to affected phases. Include EN/ES/IT root 301/cache behavior, exclusive
+inventory, confirmation, refunds, access controls and legacy voucher links.
+Keep new staging results separate from the dated EGM reports.
+
 ### Full regression commands
 
 ```bash
@@ -889,6 +915,10 @@ git commit -m "test: complete UI redesign quality gates"
 
 **Spec:** `027-redesign-deployment` (planned; create through Spec Kit when this phase starts).
 
+Any affected A3/A5/A6 rollout requires reviewed additive migration, link and
+data compatibility, staging acceptance, and tested rollback or forward-fix.
+The sequence below remains the original UI rollout baseline.
+
 Deployment order:
 
 1. Deploy additive backend migration and API changes.
@@ -910,6 +940,9 @@ Rollback rules:
 ---
 
 ## Dependencies and Execution Order
+
+The original redesign sequence follows. For affected private-marketplace work,
+complete A0 and follow the A3/A5/A6 and migration gates above.
 
 ```text
 Repository baseline verified
@@ -961,6 +994,6 @@ Phases 4, 5, and 6 may overlap only after Phase 1 is stable. Phase 7 requires th
 ## Explicit Assumptions
 
 - Tripadvisor is a structural and interaction reference, not a pixel-perfect or trademark clone.
-- Existing URLs and core workflows remain stable.
+- Preserve existing URLs and core workflows through the transition. Any legacy ticket URL retirement follows the approved A6 compatibility plan.
 - The redesign ships incrementally through the mapped phase specifications and separate branches. Dependent branches document unmerged prerequisites; each phase remains independently testable, and release acceptance stays separate from implementation completion.
 - Emails, PDFs, Arabic/RTL, native applications, AI planning, and non-tour travel verticals remain outside this feature.

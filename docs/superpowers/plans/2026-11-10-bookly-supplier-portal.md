@@ -1,3 +1,95 @@
+# Bookly Travel — Supplier Portal Implementation Plan
+
+> Revision 2.2.0 — 2026-11-29. Owner-directed target, implementation pending. Governing target: Constitution v4.1.0, PRD v3.2.0, Supplier Ecosystem Master Roadmap v1.4.0. Preserve the original 2026-11-10 plan and its evidence in Git history. This revision replaces conflicting planned behavior, not historical implementation facts.
+
+## 1. Scope and historical baseline
+
+Bookly is a private tours-only OTA. Each booking is exclusive to one customer party. Suppliers define products, options, dates, prices and open/closed availability; Bookly validates and accepts payment-backed bookings. Internal fleet, staff/guide/driver allocation, shared seats/pools, dispatch, passenger manifests, ticket issuance, QR, validation, redemption, scanning, attendance and check-in are excluded. Ordinary booking confirmation and booking-related meeting instructions remain. Sponsored Listings and sponsored commission are deferred; no paid ranking infrastructure.
+
+The original supplier plan reported commit `a1e878e`, 282 Jest tests in nine suites and 30 backend tests using isolated PostgreSQL and test doubles; the original evidence is historical, not a current pass. Source-language selection, translations, options and checkout integration were reported implemented locally. A0 must verify the actual main/working branch, code, data, test and release status. Do not assume there are zero real tours/bookings. Preserve all existing numbered specs and evidence.
+
+**Approved language policy:** EGM-001 Option B (repository Constitution v3.0.0, 2026-11-10), unchanged under v4.1.0. One canonical source `en`, `es` or `it`, selected at creation and fixed thereafter. Validate source title/description, generate both derivative locales asynchronously, show current actual-source fallback notice. Spoken guide languages are independent metadata, not staff assignments.
+
+**Merged baseline (2026-11-29):** PR #42 and #43 merged at `main` `159ef0b29bd23a3ad92f3f388a4e1625a9755f7b`. A1/A2/A4 are reuse/verification packages; A3 inventory conversion and A5/A6 confirmation/ticket retirement remain blockers. D1–D3/D5/D6 and EGM-001–004 are preserved. See the [EGM-005 design](../../designs/supplier-portal-egm005-design.md), [ADR 0024](../../adr/0024-tour-content-governance.md), [EGM-003 verification](../../reports/supplier-portal-egm003-verification.md) and [EGM-005 verification](../../reports/supplier-portal-egm005-verification.md). The EGM-005 report records S1–S8 as pending staging acceptance.
+
+**Canonical path:** `docs/superpowers/plans/2026-11-10-bookly-supplier-portal.md`. This revision reconciles the proposed active plan in place. The appendix preserves the repository plan and dated checkpoints as they appeared at the baseline.
+
+### Proposed supersession of D4 seat inventory and ticket deliverables
+
+The merged EGM-005 baseline calculates independent departure capacity from participant counts. A3 proposes to change that unit to one exclusive reservation per customer party and close the legacy fallback path. Preserve departure scheduling, transactional locks and safety guards. A5/A6 propose ordinary, secure booking confirmation and a reviewed retirement of PDF vouchers, QR and public verification. Keep historical booking and financial records and preserve D5 per-person tier pricing, EGM-003 moderation and the Stripe/Connect hardening. The [target matrix](../../private-marketplace-regression-matrix.md) records revised acceptance separately from the dated S1–S8 report.
+
+## 2. Navigation and creation flow
+
+| Area | Launch scope |
+|---|---|
+| Dashboard | A/B: upcoming bookings, action center, authorized alerts |
+| Create | A: private tour; C: special offer |
+| Manage | A: products/options/availability/pricing; B: quality/revisions; C: pricing rules, offers and codes |
+| Bookings | A/B: reservations, detail, confirmation, meeting instructions, messages; D: amendments and cancellation |
+| Performance / Reviews | C: organic product and sales analytics; preserve existing reviews |
+| Finance | B: basic summary and account readiness; F: earnings, statements, payout and reconciliation |
+| Settings | A/E: profile, permissions, notifications, compliance |
+| Bookly AI | G: bounded Bookly-funded Gemini assistant when released; OCTO/integration UI deferred |
+
+Creation flow: introductory entry → source locale → private one-day or multi-day activity → content and media → private options (duration, spoken languages, meeting/pickup instructions) → availability and price → preview and admin review. No group/shared option type or resource selection. Draft resume is server-backed and protects against duplicate creation, lost responses and concurrent tab edits. Admin approves the submitted revision; newer edits cannot be published by a stale approval. New options must satisfy reviewed publishing requirements before sale.
+
+## 3. Private reservation model and invariants
+
+- Reuse actual models and APIs where possible. Proposed stable option/departure ID, UTC instant, IANA timezone, sales cutoff, supplier open/closed state and independent computed reservation availability. Default one private reservation per slot. Do not add numeric parallel booking controls without an approved specification. If existing controls require migration, distinguish private units from historical seats, never infer resource counts.
+- Participant count is a party bound and optional pricing input, never shared seat inventory. EGM-005 D5 participant-count tiered per-person pricing is the retained mode; fixed group/flat private-party pricing is excluded absent a separate owner amendment. Spec 032 extends categories. Server calculates totals in integer minor units, explicit currency. Quote changes require consent. Preserve booking-time price, participant, option, time and instruction snapshots.
+- Atomically hold one exclusive reservation unit on PostgreSQL before payment. Duplicate requests must not consume extra units. Payment expiry releases only the held unit; supplier-closed state remains closed. Confirmation consumes no second unit. Late success after expiry must reconcile safely and must not oversell. Closing sales does not cancel confirmed bookings.
+- Timezone and recurring schedule generation must be deterministic and reject ambiguous/nonexistent local times or require explicit resolution. Preserve booked departures. Keep existing public URL and API compatibility until reviewed migrations release.
+- Confirmation replaces ticketing: localized email and authorized booking detail contain reference, product/option snapshot, time, party count, price/currency, payment status, meeting instructions, cancellation policy/support. Secure guest access requires proof beyond booking reference. Payment receipts and invoices remain independent. No QR or public validation. Completion is a booking lifecycle event, not attendance evidence.
+
+### Existing contract areas to inspect in A0
+
+`TourWizard.tsx`, `tourWizard.ts`, `BookingOptionsForm.tsx`, `TourService`, `TourOption`, `AvailabilityService`, `CreateBookingAction`, `BookingForm`, `BookingResponseDTO`, `PartnerBookingResource`, `VoucherService`, partner/public API routes, Filament approval, mail/jobs and search indexing. These names were recorded in the original plan; verify actual paths and current implementation before editing. The merged departure-level participant-sum and legacy tour/day or option/day seat contracts must not be silently reinterpreted or allowed to bypass exclusivity. Additive migration and explicit legacy data disposition are mandatory.
+
+## 4. Phase A — Foundation
+
+| Package | Deliverable | Acceptance |
+|---|---|---|
+| A0 | Repository/data/docs audit and spec mapping | Evidence, compatibility plan, exact branch/commit and unresolved gates; no runtime changes |
+| A1 | Partner shell and ownership | Approved supplier access; denied cross-supplier and unauthorized sales |
+| A2 | Wizard and draft | Fresh session starts at locale step, single/multi-day tour, repeat save and resume preserve IDs; source/derivative safeguards |
+| A3 | Exclusive private availability/pricing | Manual closure, atomic last-unit hold, expiry, no shared seats, cutoff/DST, correct unit labels and totals |
+| A4 | Revision and publishing | Correct revision approval, field-level feedback, new option governance, search sellability |
+| A5 | Checkout and confirmation | Guest/auth checkout, Stripe sandbox, price drift, duplicate requests, secure confirmation and refund reconciliation |
+| A6 | Ticketing retirement | No newly issued ticket/QR; safe historical URL transition and preserved records, invoices and receipts |
+
+Gate A: two owned private options published and booked through actual browser flows; concurrent last-unit booking allows one winner; manual closure survives expiry/refund; EN/ES/IT confirmation; supplier isolation, payment/refund, search, mobile and accessibility tests. Legacy ticket endpoints require a separately reviewed compatibility strategy before removal. No destructive migration in A0.
+
+## 5. Phase B — Supplier Booking Experience
+
+Action center from real data; booking filters/details, snapshots and timeline; resend ordinary confirmation; booking-specific meeting/pickup instruction changes with audit and traveler notification; booking-bound messages with secure guest access, deduplication, abuse controls and anti-bypass; quality issues, corrective actions and admin sales suspension; basic payment/refund visibility by currency and Stripe account status. No operational planner, scanner or attendance. Gate: authorized access only, idempotent messages, changes visible to intended traveler, suspended sales stop without invalidating existing bookings. Delegate access only after E/Spec 031 permission foundation.
+
+## 6. Phase C — Commercial Growth
+
+Special Offers and Flash Sales share the same discount engine. Seasonal, weekend, holiday/date overrides; Early Bird and Last-Minute lead-time rules; promo codes with atomic usage limits. Central authoritative quote engine with versioned rules, deterministic precedence, explicit discount windows vs departure times, honest reference prices, integer rounding and immutable booking snapshots. Proposed non-stacking default awaits spec review. Organic performance, sales, refunds, conversion, booking window and product quality insights; no fake analytics or advertising reporting. Commission has no ranking influence. Gate: overlapping rules, time boundaries, concurrency, quote drift, refund snapshots and reproducible metrics. Map to Spec 032/034 where appropriate; new scope requires verified spec allocation.
+
+## 7. D–H — Dependent extensions
+
+| Phase | Scope and gate |
+|---|---|
+| D | Amendments/reschedule, full/partial refunds (029), extras/questions and opt-in reminders (033). Availability and price recheck, consent, atomic move, idempotent reconciliation. No attendance tracking. |
+| E | Team roles (031), compliance, account security and commercial reliability. No staff scheduling or internal operations. |
+| F | Extend 017/028: admin-controlled default, supplier/product, temporary and performance-based commissions; versioned basis-point snapshots; Stripe reconciliation; statements and legally approved self-billing; gated local bank/SEPA/SWIFT/InstaPay and manual settlement with evidence/dual approval. Prevent duplicate disbursement including existing destination charges. No sponsored commission. |
+| G | Bookly-funded bounded Gemini assistant, scoped Laravel tools, knowledge base, reviewed suggestions, Filament AI quotas/cost/budget controls; provider/privacy/security release gates. |
+| H | OCTO deferred; no implementation or infrastructure. Other external distribution proposals need separate approval. Existing internal APIs/webhooks remain. |
+
+See Master Roadmap v1.4.0 for detailed work packages, finance gates and cross-workstream dependencies. No new spec number is allocated here. Existing OAuth and unrelated redesign work remain intact.
+
+## 8. Verification, deployment and rollback
+
+A0 records existing commands and baseline failures. Implementation requires complete Spec Kit artifacts, verified predecessor, applicable Pest/PostgreSQL, Jest, Playwright, lint, typecheck, build, Pint, PHPStan, accessibility and Lighthouse gates. Verify actual commands against manifests. Test payment success/failure/late webhook/duplicate/refund in Stripe sandbox only; verify translation worker for every source locale before dependent release. Apply additive migrations/backend before consumers; keep old booking/financial records, backups, audit trails and rollback. Test deprecation before deleting old fields/routes. Keep production and regulated payout settings untouched until approved rollout. Report implementation, verification, CI, merge and release status separately.
+
+## Appendix — Supplier plan at the 159ef0b baseline
+
+The complete snapshot below preserves the original investigation, owner decisions and EGM checkpoints. Its seat capacity, scanner and voucher proposals are historical. Use revision 2.2.0 above for the review target.
+
+<details>
+<summary>Original plan and dated updates</summary>
+
 # خطة تنفيذ لوحة مورّدي Bookly Travel
 
 > المرجع الأساسي لتسلسل الإنشاء والقائمة الجانبية هو GetYourGuide. كل مرحلة في الخطة تنتهي بنتيجة قابلة للتجربة قبل فتح المرحلة اللي بعدها.
@@ -196,3 +288,5 @@
 
 - **قرار EGM-003 بتاريخ 2026-11-14 — نطاق حوكمة النسخ** — المرجع النافذ هو قرار صاحب المشروع الموثَّق في [التصميم الفني v3](../../designs/supplier-portal-egm003-governance-v3.md) مع [ملف التنفيذ ومانيفست الاختبارات](../../designs/supplier-portal-egm003-execution-plan.md): ملكية المورد للمحتوى القانوني، وطلبات تعديل إدارية بسبب إلزامي وحقول محددة من قائمة مسموحات، وعدم تحرير مشتقات Gemini يدويًا أبدًا، وإنشاء نسخة مراجعة مستقلة لتعديل المحتوى المنشور مع بقاء النسخة العامة المعتمدة كما هي، والاستثناء الإداري عبر إجراء نطاق مخصّص ومصرّح به ومسجَّل فقط دون نموذج Filament العام. الدلالات المختارة: المراجعة العادية إلزامية وهي اختيار تنفيذي ضمن السياسة المعتمدة، ولا مسار نشر طارئ، وإجراء التصحيح لا يعتمد ولا ينشر، وحارس الاعتماد EGM-002 يبقى المرجع. سياسة لغة المصدر لا تتغير. الحالة: قرار سياساتي فقط، والتصميم لم يُنفَّذ بعد، وEGM-003 ما زال مفتوحًا إلى أن تتم مراجعة Goldfish المستقلة والتنفيذ.
 - **تفاصيل التنفيذ المعتمدة في v3** — لا توجد آلية `GUC` ولا triggers على مستوى قاعدة البيانات، والرفض يتم في حدود Laravel المصادَقة والإجراءات والنطاقات؛ المقارنة تتم بمعرّف النسخة المعتمدة وحالة النشر الحالية، وكل نشر أو إعادة نشر ينشئ معرّفًا معتمدًا جديدًا، ولا يوجد epoch نشر منفصل؛ استبدال النسخة المرشحة ينشئ صفًا جديدًا غير قابل للتعديل ويعلّم القديم مستبدلًا؛ هوية المشتقات هي epoch التوليد مع hash المصدر فقط؛ خطافات الكاش الحالية محفوظة كلها بما فيها خطاف الصفحة الرئيسية مع إبطال المفتاح القديم والمفتاح المُصدَّر بالإصدار؛ التصنيف والرابط (slug) حقلا عرض مُراجَعان مثل بقية حقول العرض؛ وتفعيل واحد متماسك (cutover) مع خروج العمال القدامى وإنزال العمال الجدد بدون عمل للمهام القديمة ثم التسوية، والرجوع المدعوم إلى نسخة متوافقة تحتفظ بالحراسة فقط.
+
+</details>
