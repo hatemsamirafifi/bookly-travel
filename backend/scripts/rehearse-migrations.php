@@ -20,6 +20,8 @@ declare(strict_types=1);
  *      historical pre-EGM-005 row remained intact.
  *   6. Re-applies Batch 2 (`migrate --force`) cleanly and re-verifies all
  *      historical rows and PostgreSQL constraints/indexes.
+ *   7. Applies the remaining migrations over that history, then rehearses
+ *      rollback and reapplication before any new Phase A data is written.
  */
 
 use Illuminate\Contracts\Console\Kernel;
@@ -74,10 +76,22 @@ try {
         '2026_11_21_000001_harden_egm005_database_invariants',
     ];
 
-    // 1. Build clean pre-EGM-005 baseline (Batch 1 up through 2026_11_14_000001).
+    $migrator = $app->make('migrator');
+    $migrationFiles = $migrator->getMigrationFiles([...$migrator->paths(), $app->databasePath('migrations')]);
+    $baselinePaths = array_values(array_filter(
+        $migrationFiles,
+        static fn (string $name): bool => strcmp($name, $egm005Migrations[0]) < 0,
+        ARRAY_FILTER_USE_KEY,
+    ));
+    $egm005Paths = array_map(
+        static fn (string $name): string => $migrationFiles[$name] ?? $fail("Missing EGM-005 migration [{$name}]."),
+        $egm005Migrations,
+    );
+    $egm005Options = ['--force' => true, '--realpath' => true, '--path' => $egm005Paths];
+
+    // Create the historical batch directly, without running later migrations.
     $runArtisan('db:wipe', ['--force' => true]);
-    $runArtisan('migrate', ['--force' => true]);
-    $runArtisan('migrate:rollback', ['--step' => count($egm005Migrations), '--force' => true]);
+    $runArtisan('migrate', ['--force' => true, '--realpath' => true, '--path' => $baselinePaths]);
 
     if (Schema::hasTable('tour_departures')) {
         $fail('Expected tour_departures to be absent in pre-EGM-005 baseline.');
@@ -263,7 +277,7 @@ try {
     };
 
     // 3. UP #1: apply full EGM-005 batch on top of existing data.
-    $runArtisan('migrate', ['--force' => true]);
+    $runArtisan('migrate', $egm005Options);
     $assertExistingDataIntact('UP #1');
     $assertEgm005Invariants('UP #1');
     echo "[rehearse-migrations] UP #1 passed — existing data preserved and all EGM-005 PostgreSQL invariants present.\n";
@@ -283,10 +297,45 @@ try {
     echo "[rehearse-migrations] Full-batch DOWN passed — all 4 EGM-005 migrations rolled back with zero historical data loss.\n";
 
     // 5. UP #2: re-apply full EGM-005 batch cleanly.
-    $runArtisan('migrate', ['--force' => true]);
+    $runArtisan('migrate', $egm005Options);
     $assertExistingDataIntact('UP #2');
     $assertEgm005Invariants('UP #2');
-    echo "[rehearse-migrations] UP #2 passed — migration rehearsal succeeded completely.\n";
+    echo "[rehearse-migrations] UP #2 passed — EGM-005 reapplied over preserved history.\n";
+
+    $assertPhaseA = static function (string $stage) use ($fail, $tourId): void {
+        if (! Schema::hasColumn('tours', 'availability_enabled')
+            || DB::table('tours')->where('id', $tourId)->value('availability_enabled') !== null) {
+            $fail("[{$stage}] The historical tour must retain an unmapped availability switch.");
+        }
+
+        if (! Schema::hasColumn('bookings', 'departure_snapshot')
+            || ! Schema::hasColumn('stripe_webhook_events', 'financial_facts')
+            || ! Schema::hasTable('provider_effects')
+            || ! Schema::hasTable('booking_notification_intents')
+            || ! Schema::hasTable('payment_intent_requests')
+            || ! Schema::hasTable('refund_commands')) {
+            $fail("[{$stage}] Expected Phase A booking and financial recovery schema.");
+        }
+    };
+
+    $runArtisan('migrate', ['--force' => true]);
+    $assertExistingDataIntact('Phase A UP');
+    $assertPhaseA('Phase A UP');
+    echo "[rehearse-migrations] Phase A UP passed over historical rows.\n";
+
+    // This batch contains no new Phase A writes. Data-bearing rollback has
+    // its own guards and requires separate recovery approval.
+    $runArtisan('migrate:rollback', ['--force' => true]);
+    $assertExistingDataIntact('Phase A DOWN');
+    $assertEgm005Invariants('Phase A DOWN');
+    if (Schema::hasColumn('tours', 'availability_enabled') || Schema::hasTable('provider_effects')) {
+        $fail('[Phase A DOWN] Expected the unused Phase A schema to roll back.');
+    }
+
+    $runArtisan('migrate', ['--force' => true]);
+    $assertExistingDataIntact('Phase A reapply');
+    $assertPhaseA('Phase A reapply');
+    echo "[rehearse-migrations] Phase A full-batch DOWN and reapply passed over preserved history.\n";
 } catch (Throwable $e) {
     $fail($e::class . ': ' . $e->getMessage());
 }
