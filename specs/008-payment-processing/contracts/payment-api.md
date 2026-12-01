@@ -4,6 +4,8 @@
 **Date**: 2026-05-11  
 **Base Path**: `/api`
 
+> **Annotation — 2026-11-30 (owner-supplied Final Owner Decisions & Phase A Implementation Master Prompt, Decisions 01/02; target amendments in the [Phase A design](../../../docs/designs/private-marketplace-phase-a-owner-decisions-and-design.md)).** Delivered Spec 008 evidence is preserved. Reconciled target deltas: the 409 "sold out" body and pending-hold wording are superseded — availability conflicts come from the tour-wide switch (`TOUR_SALES_DISABLED`) or the schedule (`SCHEDULE_UNAVAILABLE`), and pending payment is a booking lifecycle state, not an inventory hold. The current envelopes remain `{data, payment?, price_changed}` with 201 create and 200 idempotent retry; D5 price-drift consent stays inside that envelope and no HTTP 409 price-drift response is introduced. Every captured payment must reach a durable, auditable outcome with exactly one charge ledger entry; refunds are recorded exactly once; the automatic-refund policy for captured but unconfirmable late payments — separate from existing refunds on eligible cancellation, which are unchanged — was subsequently owner-confirmed (2026-11-30, [the Phase A owner policy](../../../docs/designs/private-marketplace-phase-a-owner-policy.md)) as recoverable, idempotent and auditable refunds preserving existing Stripe Connect reversal and application-fee refund behavior, with persisted recovery failures and authorized-administrator alerts on unreconciled failures, implemented only after independent design review. Confirmation-email dispatch must be commit-safe (D02.5).
+
 ---
 
 ## POST /api/public/bookings (MODIFIED from spec 007)
