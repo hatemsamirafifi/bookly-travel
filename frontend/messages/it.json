@@ -83,7 +83,7 @@
       "showPassword": "Mostra password",
       "hidePassword": "Nascondi password",
       "metaTitle": "Accedi | Bookly",
-      "metaDescription": "Accedi al tuo account viaggiatore Bookly per gestire prenotazioni, scaricare voucher e lasciare recensioni."
+      "metaDescription": "Accedi al tuo account viaggiatore Bookly per gestire prenotazioni e lasciare recensioni."
     },
     "errors": {
       "invalidCredentials": "Email o password non validi.",
@@ -172,6 +172,18 @@
     "destinationDescription": "Scopri e prenota tour a {name} su Bookly."
   },
   "tour": {
+    "datesPrices": {
+      "title": "Date e prezzi",
+      "month": "Mese del viaggio",
+      "travelers": "Viaggiatori",
+      "loading": "Caricamento delle date offerte…",
+      "error": "Impossibile caricare date e prezzi.",
+      "empty": "Non ci sono date offerte per questo mese.",
+      "total": "{amount} in totale",
+      "select": "Seleziona la data",
+      "unavailable": "Non disponibile",
+      "more": "Mostra altre date"
+    },
     "home": "Home",
     "breadcrumbs": "Percorso di navigazione",
     "sectionNavigation": "Sezioni del tour",
@@ -251,6 +263,7 @@
     "booking": {
       "estimatedTotal": "Totale stimato",
       "invalidDate": "Seleziona una data disponibile per continuare.",
+      "noFutureDates": "Questo selettore mostra solo le date successive a oggi (UTC). Consulta Date e prezzi per vedere le partenze disponibili.",
       "invalidCount": "Inserisci un numero intero compreso tra {min} e {max}.",
       "dateChanged": "Le date disponibili sono cambiate da quando è stata caricata la pagina. Seleziona di nuovo una data.",
       "invalidPricing": "Il prezzo del tour non è disponibile. Non è possibile continuare la prenotazione.",
@@ -378,7 +391,9 @@
     "retry": "Riprova",
     "errors": {
       "loadFailed": "Impossibile caricare i dettagli del tour.",
-      "soldOut": "Questa data è al completo. Seleziona un'altra data.",
+      "tourUnavailable": "Al momento questo tour non accetta nuove prenotazioni.",
+      "dateUnavailable": "Questa data non è più disponibile. Seleziona un'altra data.",
+      "bookingConflict": "Non è stato possibile completare la prenotazione. Controlla la selezione e riprova.",
       "invalidDetails": "Dettagli della prenotazione non validi. Controlla la tua selezione.",
       "rateLimit": "Troppi tentativi di prenotazione. Attendi un momento e riprova.",
       "generic": "Qualcosa è andato storto. Riprova.",
@@ -395,7 +410,8 @@
       "cancel": "Annulla"
     },
     "departures": {
-      "heading": "Seleziona orario di partenza",
+      "available": "Disponibile",
+      "heading": "Date e prezzi",
       "loading": "Verifica degli orari disponibili...",
       "spotsLeft": "{count} posti disponibili",
       "soldOut": "Esaurito",
@@ -758,6 +774,57 @@
       "reviewCount": "Recensioni"
     },
     "tours": {
+      "schedule": {
+        "back": "Torna ai tour",
+        "title": "Date e orari del tour",
+        "commercial": "Accetta nuove prenotazioni",
+        "resourceNote": "Organizzi tu guide, veicoli e altre risorse per ogni prenotazione privata. Bookly non li assegna.",
+        "available": "Disponibile",
+        "unavailable": "Non disponibile",
+        "loadError": "Impossibile caricare il programma.",
+        "saveError": "Impossibile salvare il programma.",
+        "saved": "Salvato.",
+        "addDates": "Aggiungi date",
+        "mode": "Tipo di programma",
+        "specific": "Date specifiche",
+        "date_range": "Intervallo di date",
+        "entire_month": "Intero mese",
+        "ongoing": "Ogni giorno / continuativo",
+        "option": "Opzione di prenotazione",
+        "month": "Mese",
+        "date": "Data",
+        "startDate": "Data di inizio",
+        "endDate": "Data di fine",
+        "time": "Ora di inizio",
+        "timezone": "Fuso orario IANA",
+        "cutoff": "Anticipo per prenotare (ore)",
+        "weekdays": "Giorni della settimana (facoltativo)",
+        "save": "Salva",
+        "offeredDates": "Date offerte",
+        "preview": "Anteprima delle date",
+        "previewTitle": "Anteprima del calendario",
+        "previewEmpty": "Nessuna data corrisponde a questo calendario.",
+        "previewError": "Impossibile visualizzare l’anteprima del calendario. Controlla le date, l’orario di partenza e il fuso orario.",
+        "schedule_collision": "Questa partenza coincide con un’altra data che ha dettagli di calendario diversi.",
+        "existing_unavailable_departure": "Una partenza ritirata o passata usa già questo orario di partenza.",
+        "generate": "Genera date per questo mese",
+        "empty": "Non ci sono date in questo mese.",
+        "active": "Offerta",
+        "withdrawing": "Ritiro in sospeso",
+        "cancelled": "Ritirata",
+        "completed": "Completata",
+        "withdraw": "Ritira",
+        "rules": "Programmi ricorrenti",
+        "exceptions": "Eccezioni per data",
+        "block": "Blocca data",
+        "priceAdjustment": "Adeguamento di prezzo",
+        "blocked": "Bloccata",
+        "remove": "Rimuovi",
+        "loading": "Caricamento del programma…",
+        "withdrawNotice": "Il ritiro blocca subito le nuove prenotazioni. Le prenotazioni confermate restano valide e i pagamenti accettati mantengono la scadenza originale.",
+        "keep": "Mantieni la data",
+        "calendarDays": "Giorni di calendario (facoltativo)"
+      },
       "metaTitle": "I Miei Tour | Bookly",
       "metaDescription": "Crea, modifica e gestisci i tuoi tour.",
       "title": "I Miei Tour",
@@ -1550,46 +1617,6 @@
       "previous": "Precedente",
       "next": "Successivo"
     }
-  },
-  "verification": {
-    "metaTitle": "Verifica voucher — {reference}",
-    "metaDescription": "Verifica l'autenticità di un voucher di un tour Bookly.",
-    "brand": "Bookly",
-    "heading": "Verifica voucher",
-    "subtitle": "Conferma pubblica e di sola lettura di una prenotazione Bookly.",
-    "notFound": {
-      "title": "Voucher non trovato",
-      "description": "Non abbiamo trovato una prenotazione per questo riferimento. Il riferimento potrebbe essere incompleto, errato o non esistere alcuna prenotazione. Non viene esposta alcuna informazione personale."
-    },
-    "rateLimited": {
-      "title": "Troppe verifiche",
-      "description": "Attendi un minuto e riprova."
-    },
-    "error": {
-      "title": "Impossibile verificare",
-      "description": "Non siamo riusciti a contattare il servizio di verifica. Riprova più tardi."
-    },
-    "fields": {
-      "reference": "Riferimento prenotazione",
-      "tourTitle": "Tour",
-      "tourDate": "Data del tour",
-      "participants": "Partecipanti",
-      "createdAt": "Prenotato il",
-      "voucherGeneratedAt": "Voucher emesso"
-    },
-    "statusLabels": {
-      "VALID": "Valido",
-      "CANCELLED": "Cancellato",
-      "PENDING": "Pagamento in attesa",
-      "EXPIRED": "Scaduto"
-    },
-    "statusDescriptions": {
-      "VALID": "Questa prenotazione è confermata e autentica.",
-      "CANCELLED": "Questa prenotazione è stata cancellata.",
-      "PENDING": "Questa prenotazione è in attesa di pagamento.",
-      "EXPIRED": "Questa prenotazione non è più valida."
-    },
-    "legalNote": "Questa pagina è di sola lettura e non espone informazioni personali."
   },
   "partnerOnboarding": {
     "register": {

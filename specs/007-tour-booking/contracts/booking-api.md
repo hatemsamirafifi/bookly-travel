@@ -2,6 +2,14 @@
 
 **Feature**: 007-tour-booking
 **Base Path**: `/api/public/bookings`
+**Evidence class**: Historical delivered contract (Spec 007 baseline), annotated 2026-11-30.
+
+> **Annotation — 2026-11-30 (owner-supplied Final Owner Decisions & Phase A Implementation Master Prompt, Decisions 01/03/04; target amendments in the [Phase A design](../../../docs/designs/private-marketplace-phase-a-owner-decisions-and-design.md)).** This file preserves the delivered Spec 007 evidence and is not rewritten. Reconciled target behavior for the same endpoint:
+> - Booking creation additionally requires the tour-wide availability switch enabled and a valid offered travel date (explicit `tour_departure_id` whenever an active departure exists for the selection; day-only legacy requests resolve fail-closed). A new stable 409 `TOUR_SALES_DISABLED` and a 409 `SCHEDULE_UNAVAILABLE` replace the seat-sold-out conflicts; **no seat/unit/count predicate exists in the target**, and multiple independent parties may book the same offered date.
+> - Day-only requests can resolve a single offered departure within the requested option. When more than one time remains bookable on the local date, the API returns HTTP 422 with `code: DEPARTURE_REQUIRED_FOR_DATE` and a `tour_departure_id` field error. An explicitly selected, currently offered departure with a mismatched local date receives a `tour_date` field error. Unavailable or unmapped departures receive `SCHEDULE_UNAVAILABLE`.
+> - The legacy wording below ("Only 2 spots remaining for this date.", capacity/group-size terms) and the `status: "confirmed"` instant shape are historical seat-era responses; the shipped flow returns `pending_payment` with a PaymentIntent client secret (see the Spec 008 contract).
+> - Guest-authorization wording is superseded by Decision 04: a Bearer token from a registered traveler is mandatory for all new booking journeys.
+> - The current response envelope remains the delivered shape — 201 creates a new booking, 200 returns the existing booking on an idempotent retry, and the body is `{data, payment?, price_changed}`. D5 price-drift consent keeps surfacing `price_changed` inside that envelope; the target adds no HTTP 409 price-drift response.
 
 ## Create Booking
 

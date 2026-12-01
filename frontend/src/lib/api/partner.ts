@@ -545,17 +545,30 @@ export function getPartnerAvailability(tourId: string | number) {
   );
 }
 
-export function createPartnerAvailabilityRule(
-  tourId: string | number,
-  payload: {
-    rule_type: 'recurring' | 'specific_date';
-    days_of_week: number[] | null;
-    start_time: string;
-    start_date: string;
-    end_date: string | null;
-    capacity: number;
-  }
-) {
+export function setPartnerAvailability(tourId: string | number, enabled: boolean) {
+  return apiClient<{ data: { availability_enabled: boolean } }>(
+    `/api/partner/tours/${encodeURIComponent(String(tourId))}/availability`,
+    {
+      method: 'PUT',
+      requireCsrf: true,
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ availability_enabled: enabled }),
+    }
+  );
+}
+
+type PartnerScheduleRuleInput = {
+  schedule_mode: 'date_range' | 'entire_month' | 'ongoing';
+  days_of_week: number[];
+  start_time: string;
+  timezone: string;
+  calendar_days?: number;
+  start_date?: string;
+  end_date?: string;
+  month?: string;
+};
+
+export function createPartnerAvailabilityRule(tourId: string | number, payload: PartnerScheduleRuleInput) {
   return apiClient<{ data: PartnerAvailabilityRule; message?: string }>(
     `/api/partner/tours/${encodeURIComponent(String(tourId))}/availability/rules`,
     {
@@ -567,13 +580,14 @@ export function createPartnerAvailabilityRule(
   );
 }
 
-export function deletePartnerAvailabilityRule(tourId: string | number, ruleId: number) {
+export function deletePartnerAvailabilityRule(tourId: string | number, ruleId: number, confirmWithdrawal = false) {
   return apiClient<{ message: string }>(
     `/api/partner/tours/${encodeURIComponent(String(tourId))}/availability/rules/${ruleId}`,
     {
       method: 'DELETE',
       requireCsrf: true,
-      headers: authHeaders(),
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ confirm_booked_withdrawal: confirmWithdrawal }),
     }
   );
 }
@@ -581,10 +595,9 @@ export function deletePartnerAvailabilityRule(tourId: string | number, ruleId: n
 export function createPartnerAvailabilityException(
   tourId: string | number,
   payload: {
-    exception_type: 'block' | 'capacity_override' | 'price_multiplier';
+    exception_type: 'block' | 'price_multiplier';
     date: string;
     start_time: string | null;
-    capacity: number | null;
     price_multiplier: number;
     note: string | null;
   }
@@ -633,17 +646,61 @@ export function getPartnerDepartures(
   );
 }
 
-export function createPartnerDeparture(
-  tourId: string | number,
-  payload: {
-    tour_option_id: number;
-    local_date: string;
-    local_time: string;
+type PartnerDepartureInput = {
+  tour_option_id: number | null;
+  local_date: string;
+  local_time: string;
+  timezone: string;
+  calendar_days?: number;
+  booking_cutoff_hours?: number;
+};
+
+export type PartnerSchedulePreviewInput = PartnerScheduleRuleInput | (PartnerDepartureInput & { schedule_mode: 'specific' });
+
+type PreviewTiming = Pick<PartnerTourDeparture, 'local_date' | 'local_time' | 'timezone' | 'starts_at' | 'tour_option_id'>;
+
+export type PartnerSchedulePreview = {
+  data: (PreviewTiming & { calendar_days: number | null; booking_cutoff_hours: number; option_title?: string | null })[];
+  meta: { conflicts: (PreviewTiming & { reason: 'schedule_collision' | 'existing_unavailable_departure' })[] };
+};
+
+export function previewPartnerSchedule(tourId: string | number, payload: PartnerSchedulePreviewInput) {
+  return apiClient<PartnerSchedulePreview>(
+    `/api/partner/tours/${encodeURIComponent(String(tourId))}/availability/schedule-preview`,
+    {
+      method: 'POST',
+      requireCsrf: true,
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export type DraftSchedulePreviewInput = {
+  tour_id: number | null;
+  availability_rules: {
+    rule_type: 'recurring' | 'specific_date';
+    start_date: string;
+    end_date: string | null;
+    start_time: string;
     timezone: string;
-    capacity: number;
-    booking_cutoff_hours?: number;
-  }
-) {
+    days_of_week: number[];
+    calendar_days?: number | null;
+  }[];
+  options: { id?: number; title: string; start_time: string | null; days_of_week: number[] }[];
+  availability_exceptions: { exception_type: 'blackout' | 'specific'; date: string; start_time: string | null }[];
+};
+
+export function previewDraftSchedule(payload: DraftSchedulePreviewInput) {
+  return apiClient<PartnerSchedulePreview>('/api/partner/tours/schedule-preview', {
+    method: 'POST',
+    requireCsrf: true,
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createPartnerDeparture(tourId: string | number, payload: PartnerDepartureInput) {
   return apiClient<{ data: PartnerTourDeparture; message?: string }>(
     `/api/partner/tours/${encodeURIComponent(String(tourId))}/departures`,
     {
@@ -680,7 +737,6 @@ export function updatePartnerDeparture(
   tourId: string | number,
   departureId: number,
   payload: {
-    capacity?: number;
     booking_cutoff_hours?: number;
   }
 ) {

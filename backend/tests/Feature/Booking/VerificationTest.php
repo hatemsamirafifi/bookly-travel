@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Booking\Controllers\Public\VoucherRetirementController;
 use App\Domains\Booking\Models\Booking;
 use App\Models\Category;
 use App\Models\Tour;
@@ -8,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\getJson;
@@ -15,22 +17,28 @@ use function Pest\Laravel\getJson;
 use Tests\TestCase;
 
 /*
- * Spec 014 (FR-022..FR-028, SC-010/011): public, read-only voucher
- * verification surface. GET /api/public/v/{reference} — unauthenticated,
- * throttle:verify, no-store. Status mapping + PII stripping + enumeration
- * resistance are all verified here.
+ * Phase A6 — Legacy ticket retirement (D05/U4): GET|HEAD
+ * /api/public/v/{reference} is a retired tombstone. EVERY caller — anonymous
+ * included, on an existing or unknown or arbitrary segment — receives the
+ * same uniform HTTP 410 Gone: stable localized JSON (`code:
+ * VOUCHER_RETIRED`), no booking lookup (zero queries), no reference echo,
+ * no-store/noindex headers, Vary Accept-Language, HEAD served with an empty
+ * body. Historical voucher files and metadata are never touched.
  *
- * Bookings are created directly via the model (not the public booking API)
- * because the booking API requires a live Stripe round-trip that is not
- * available in the test environment — the verification surface is read-only
- * and must not depend on payment processing to be exercised.
+ * A route segment is a plain string parameter to the handler: existing and
+ * unknown references, lowercase/mixed/hyphen/symbol segments, dotted
+ * segments and 255-character segments are all byte-identical per locale.
  */
 
 uses(RefreshDatabase::class);
 
+const RETIRED_ES = 'Los vouchers se han retirado. Inicia sesión en tu cuenta de Bookly para ver tus reservas o contacta con atención al cliente.';
+const RETIRED_IT = "I voucher non sono più disponibili. Accedi al tuo account Bookly per visualizzare le tue prenotazioni o contatta l'assistenza clienti.";
+const RETIRED_EN = 'Vouchers have been retired. Sign in to your Bookly account to view your bookings, or contact customer support.';
+
 beforeEach(function () {
     Carbon::setTestNow('2026-07-04 00:00:00');
-    // Isolate from cross-test cache pollution (throttle:verify bucket, etc.)
+    // Isolate from cross-test cache pollution (rate limiter buckets, etc.)
     // — same pattern as the Auth suite (per project memory).
     Cache::flush();
     $this->category = Category::firstOrCreate(['slug' => 'wine-food'], ['name' => 'Wine & Food']);
@@ -84,101 +92,144 @@ function makeVerificationBooking(TestCase $scope, string $status = 'confirmed'):
     ]);
 }
 
-it('returns 200 + VALID for a confirmed booking without auth', function () {
+it('returns a uniform 410 for an existing booking reference, anonymous included', function () {
     $booking = makeVerificationBooking($this);
 
     $response = getJson("/api/public/v/{$booking->reference}");
 
-    $response->assertStatus(200)
-        ->assertJsonPath('data.reference', $booking->reference)
-        ->assertJsonPath('data.status', 'VALID')
-        ->assertJsonPath('data.tour_title', 'Majestic Roman Colosseum Tour')
-        ->assertJsonPath('data.tour_date', '2026-08-15')
-        ->assertJsonPath('data.participant_count', 2);
+    $response->assertStatus(410)
+        ->assertJsonPath('code', VoucherRetirementController::CODE)
+        ->assertHeader('Content-Type', 'application/json');
 
-    // Cache-Control: no-store — a stale status must never be served (FR-027,
-    // contract §Idempotency).
-    expect($response->headers->get('Cache-Control'))->toContain('no-store');
+    expect($response->json('message'))->toBe(RETIRED_EN);
 });
 
-it('maps each booking lifecycle status to the public verification status', function () {
-    $booking = makeVerificationBooking($this);
+it('returns the identical 410 for every segment shape (no existence signal)', function () {
+    $existing = makeVerificationBooking($this);
 
-    $cases = [
-        'confirmed' => 'VALID',
-        'cancellation_requested' => 'VALID',
-        'completed' => 'VALID',
-        'cancelled' => 'CANCELLED',
-        'pending_payment' => 'PENDING',
-        'expired' => 'EXPIRED',
-        'no_show' => 'EXPIRED',
+    $shapes = [
+        $existing->reference,             // existing, valid shape
+        'BKO-ZZ99ZZ',                     // unknown, valid shape
+        'foo-bar_1',                      // arbitrary legal segment
+        'bko-ab23xy',                     // lowercase (previously malformed)
+        'a.b.c',                          // dotted segment
+        str_repeat('x', 255),             // longest permitted segment
     ];
 
-    foreach ($cases as $bookingStatus => $verificationStatus) {
-        $booking->status = $bookingStatus;
-        $booking->save();
+    $bodies = [];
+    foreach ($shapes as $segment) {
+        $response = getJson("/api/public/v/{$segment}");
+        $response->assertStatus(410);
+        $bodies[] = $response->getContent();
+        expect($response->getContent())->not->toContain($segment); // no echo
+    }
 
-        getJson("/api/public/v/{$booking->reference}")
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', $verificationStatus);
+    // Byte-identical body per locale for every reference value: no
+    // reference-existence, shape or PII signal anywhere in the response.
+    expect(count(array_unique($bodies)))->toBe(1);
+    foreach ($bodies as $body) {
+        expect($body)->toBe($bodies[0])
+            ->and(str_contains($body, 'BKO-'))->toBeFalse();
     }
 });
 
-it('never exposes PII or sensitive fields (FR-022, SC-010)', function () {
+it('answers HEAD with the same 410 statuses, headers, and an empty body', function () {
+    $existing = makeVerificationBooking($this);
+    $get = getJson("/api/public/v/{$existing->reference}");
+    $head = $this->call('HEAD', "/api/public/v/{$existing->reference}");
+
+    $get->assertStatus(410);
+    $head->assertStatus(410)
+        ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+        ->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertHeader('Vary', 'Accept-Language');
+
+    // Symfony normalizes Cache-Control (renders it as `no-store, private`):
+    // assert the semantic cache directives, not the exact header string.
+    expect($head->baseResponse->headers->getCacheControlDirective('no-store'))->toBeTrue()
+        ->and($head->baseResponse->headers->getCacheControlDirective('private'))->toBeTrue()
+        ->and($head->baseResponse->headers->getCacheControlDirective('public'))->toBeFalsy();
+
+    expect($head->getContent())->toBe('');
+});
+
+it('sends the retirement cache/robot headers exactly', function () {
     $booking = makeVerificationBooking($this);
 
-    $json = getJson("/api/public/v/{$booking->reference}")->json();
+    $response = getJson("/api/public/v/{$booking->reference}");
 
-    $allowedKeys = ['reference', 'status', 'tour_title', 'tour_date', 'participant_count', 'created_at', 'voucher_generated_at'];
-    $forbidden = ['traveler_name', 'traveler_email', 'email', 'phone', 'total_price', 'currency', 'payment', 'guest_identity', 'id', 'partner_id', 'partner_notes', 'traveler_id', 'tour_id'];
+    $response->assertStatus(410)
+        ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+        ->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertHeader('Vary', 'Accept-Language');
 
-    $dataKeys = array_keys($json['data'] ?? []);
-    foreach ($dataKeys as $key) {
-        expect(in_array($key, $allowedKeys, true))
-            ->toBeTrue("Unexpected field exposed: {$key}");
+    // Symfony normalizes Cache-Control (renders it as `no-store, private`):
+    // assert the semantic cache directives, not the exact header string.
+    expect($response->baseResponse->headers->getCacheControlDirective('no-store'))->toBeTrue()
+        ->and($response->baseResponse->headers->getCacheControlDirective('private'))->toBeTrue()
+        ->and($response->baseResponse->headers->getCacheControlDirective('public'))->toBeFalsy();
+});
+
+it('negotiates the copy with q-weighted Accept-Language', function () {
+    $booking = makeVerificationBooking($this);
+    $uri = "/api/public/v/{$booking->reference}";
+
+    $cases = [
+        ['header' => 'es', 'message' => RETIRED_ES],
+        ['header' => 'it', 'message' => RETIRED_IT],
+        ['header' => 'fr', 'message' => RETIRED_EN],                         // unsupported → EN
+        ['header' => 'es-ES,es;q=0.9,en;q=0.5', 'message' => RETIRED_ES],
+        ['header' => 'en;q=0.5,es;q=0.5', 'message' => RETIRED_EN],          // tie: input order
+        ['header' => 'en;q=0.5,es;q=0.9,it;q=0.1', 'message' => RETIRED_ES],
+        ['header' => 'it;q=1.0,es;q=0', 'message' => RETIRED_IT],            // zero excluded
+        ['header' => 'es;q=garbage', 'message' => RETIRED_ES],               // malformed q → 1.0
+        ['header' => ' zh , es ; q=0.8 , en ; q=0.2 ', 'message' => RETIRED_ES], // spacing around `,`/`;`
+        ['header' => 'es;Q=0.2,en;q=0.8', 'message' => RETIRED_EN],          // uppercase Q= read (not 1.0)
+        ['header' => 'es;q=0.50bad,en;q=0.8', 'message' => RETIRED_ES],      // non-RFC q → per-entry 1.0
+        ['header' => 'en;q=0.5000,es;q=0.8', 'message' => RETIRED_EN],       // >3 fractional digits → 1.0
+        ['header' => 'en;q=1,es;q=1.001', 'message' => RETIRED_EN],
+        ['header' => 'en;q=0.2;q=0.9,es;q=0.5', 'message' => RETIRED_ES],    // repeated q: first wins
+    ];
+
+    foreach ($cases as $case) {
+        $response = getJson($uri, ['Accept-Language' => $case['header']]);
+
+        $response->assertStatus(410)
+            ->assertJsonPath('code', VoucherRetirementController::CODE)
+            ->assertJsonPath('message', $case['message']);
     }
 
-    $raw = json_encode($json);
-    foreach ($forbidden as $field) {
-        expect($raw)->not->toContain("\"{$field}\"", "Forbidden field present in response: {$field}");
-    }
+    // Missing header → EN fallback.
+    getJson($uri)
+        ->assertStatus(410)
+        ->assertJsonPath('message', RETIRED_EN);
 });
 
-it('returns an identical 404 body for malformed and unknown references (no enumeration)', function () {
-    $malformed = getJson('/api/public/v/not-a-reference');
-    $unknownValidShape = getJson('/api/public/v/BKO-ZZ99ZZ');
-
-    $malformed->assertStatus(404)->assertJson(['message' => 'Not found.']);
-    $unknownValidShape->assertStatus(404)->assertJson(['message' => 'Not found.']);
-
-    expect($malformed->json())->toBe($unknownValidShape->json());
-});
-
-it('short-circuits malformed references before any DB hit (regex guard)', function () {
-    // Lowercase letters + wrong length must NOT reach the DB. We assert a 404
-    // is returned (the regex rejects it inside VerificationAction).
-    getJson('/api/public/v/bko-ab23xy')->assertStatus(404); // lowercase
-    getJson('/api/public/v/BKO-AB23XY7')->assertStatus(404); // 7 chars
-    getJson('/api/public/v/BKO-IO10AB')->assertStatus(404); // ambiguous I/O/0/1
-});
-
-it('does not require authentication, a token, or a session', function () {
+it('performs zero database queries on the tombstone route', function () {
+    // A real booking exists behind the URL and must not even be read.
     $booking = makeVerificationBooking($this);
 
-    // No Authorization header, no cookie — still 200.
-    getJson("/api/public/v/{$booking->reference}")
-        ->assertStatus(200)
-        ->assertJsonPath('data.status', 'VALID');
+    DB::enableQueryLog();
+
+    getJson("/api/public/v/{$booking->reference}")->assertStatus(410);
+
+    $queries = DB::getQueryLog();
+    DB::disableQueryLog();
+
+    expect($queries)->toBeEmpty();
 });
 
-it('writes nothing to the DB on a verification lookup (FR-025, SC-011)', function () {
+it('writes nothing to storage or the booking row on the tombstone (FR-025)', function () {
     $booking = makeVerificationBooking($this);
     $generatedAtBefore = $booking->voucher_generated_at;
     $updatedAtBefore = $booking->updated_at;
+    $filesBefore = glob(storage_path('app/vouchers/*.pdf')) ?: [];
 
-    getJson("/api/public/v/{$booking->reference}")->assertStatus(200);
+    getJson("/api/public/v/{$booking->reference}")->assertStatus(410);
 
     $booking->refresh();
     expect($booking->voucher_generated_at)->toBe($generatedAtBefore)
-        ->and($booking->updated_at->timestamp)->toBe($updatedAtBefore->timestamp);
+        ->and($booking->updated_at->timestamp)->toEqual($updatedAtBefore->timestamp)
+        ->and(glob(storage_path('app/vouchers/*.pdf')) ?: [])->toEqual($filesBefore)
+        ->and(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse();
 });

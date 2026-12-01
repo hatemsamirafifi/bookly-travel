@@ -10,6 +10,7 @@ use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PricingTier;
 use App\Domains\Partner\Models\TourDraft;
 use App\Domains\Partner\Models\TourMedia;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Partner\Services\TourTranslationService;
 use App\Domains\Reviews\Models\Review;
 use App\Domains\Search\Services\TourPublicCacheService;
@@ -152,6 +153,16 @@ class Tour extends Model
         'updated_at',
     ];
 
+    /**
+     * The A3 availability switch (design §4.1) is storage-reserved state:
+     * every generic array/JSON serialization surface keeps it out, so public
+     * DTOs, search payloads and booking responses are unchanged. The future
+     * Phase A3 write/partner surface owns any intentional reveal (§5.1/§5.3).
+     */
+    protected $hidden = [
+        'availability_enabled',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -160,6 +171,13 @@ class Tour extends Model
             'duration_minutes' => 'integer',
             'price_amount' => 'integer',
             'is_featured' => 'boolean',
+            // A3 availability switch (design §4.1): a pure storage cast. The
+            // column is nullable with no database default and no backfill, so
+            // existing and newly created rows read NULL until the future,
+            // owner-approved mapping/write path interprets NULL as
+            // non-sellable. Not fillable and hidden from generic
+            // serialization; no booking/eligibility write consults it here.
+            'availability_enabled' => 'boolean',
             'published_at' => 'datetime',
             'guide_languages' => 'array',
             'published_revision_id' => 'integer',
@@ -275,10 +293,9 @@ class Tour extends Model
 
     /**
      * Query scope narrowing to tours that satisfy the same bookable invariant
-     * the search index uses, expressed at the query level. The availability
-     * component is approximated with `whereHas('availabilityRules')` (a tour
-     * with no rules has no upcoming dates), which matches the search-index
-     * behavior closely enough for facet counts and homepage listings.
+     * the search index uses, expressed at the query level. The schedule
+     * predicate identifies candidates. The projection checks individual
+     * occurrences and their cutoffs when building the public response.
      *
      * A tour that ever configured options is bookable only while at least one
      * option is active: with no option to select (all retired / no sale) the
@@ -290,7 +307,11 @@ class Tour extends Model
         return $query
             ->published()
             ->withEligiblePublicOwner()
-            ->whereHas('availabilityRules')
+            ->where('tours.availability_enabled', true)
+            ->where(fn ($schedule) => $schedule
+                ->whereHas('availabilityRules', fn ($rules) => $rules->whereNotNull('timezone'))
+                ->orWhereHas('departures', fn ($dates) => $dates->active()
+                    ->where('authored_manually', true)->where('starts_at', '>', now())))
             ->where(function ($query) {
                 $query->where(fn ($legacy) => $legacy->whereDoesntHave('options')->where('tours.price_amount', '>', 0))
                     ->orWhereHas('options', fn ($options) => $options->active()->where('price_amount', '>', 0));
@@ -300,6 +321,34 @@ class Tour extends Model
     public function hasValidPricing(): bool
     {
         return $this->lowestPriceAmount() > 0;
+    }
+
+    public function acceptsNewBookings(): bool
+    {
+        return $this->availability_enabled === true;
+    }
+
+    /** @return \Illuminate\Support\Collection<int, AvailabilityRule> */
+    public function scheduleRulesForDate(Carbon $date): \Illuminate\Support\Collection
+    {
+        return $this->availabilityRules
+            ->filter(fn (AvailabilityRule $rule): bool => $this->ruleCoversDate($rule, $date))
+            ->sortBy('id');
+    }
+
+    public function blocksDeparture(string $date, string $time): bool
+    {
+        return $this->availabilityExceptions->contains(fn (AvailabilityException $exception): bool => in_array($exception->exception_type, ['block', 'closed'], true)
+            && $this->dateString($exception->date) === $date
+            && ($exception->getRawOriginal('start_time') === null
+                || substr((string) $exception->getRawOriginal('start_time'), 0, 5) === substr($time, 0, 5))
+        );
+    }
+
+    /** @return HasMany<TourDeparture, $this> */
+    public function departures(): HasMany
+    {
+        return $this->hasMany(TourDeparture::class);
     }
 
     /**
@@ -363,7 +412,7 @@ class Tour extends Model
             return false;
         }
 
-        return count($this->upcomingAvailableDates()) > 0;
+        return $this->upcomingAvailableDates(limit: 1) !== [];
     }
 
     /**
@@ -481,45 +530,17 @@ class Tour extends Model
      */
     public function upcomingAvailableDates(int $horizonDays = 90, int $limit = 60): array
     {
-        $rules = $this->availabilityRules;
-        if ($rules->isEmpty()) {
-            return [];
-        }
+        return app(TourDepartureService::class)->projectedDates($this, $horizonDays, $limit);
+    }
 
-        $blocked = $this->availabilityExceptions
-            ->filter(fn (AvailabilityException $e) => $e->exception_type === 'block')
-            ->mapWithKeys(fn (AvailabilityException $e) => [$this->dateString($e->date) => true]);
-
-        $from = Carbon::today();
-        $to = (clone $from)->addDays($horizonDays - 1);
-
-        $dates = [];
-
-        foreach ($rules as $rule) {
-            if ($rule->rule_type === 'specific_date') {
-                $carbon = Carbon::parse($this->dateString($rule->start_date));
-                if ($carbon >= $from && $carbon <= $to && ! isset($blocked[$carbon->toDateString()])) {
-                    $dates[$carbon->toDateString()] = true;
-                }
-
-                continue;
-            }
-
-            // Recurring rule: walk the horizon window and keep each day the
-            // rule covers (day-of-week within [start_date, end_date]).
-            $cursor = clone $from;
-            while ($cursor <= $to) {
-                if ($this->ruleCoversDate($rule, $cursor) && ! isset($blocked[$cursor->toDateString()])) {
-                    $dates[$cursor->toDateString()] = true;
-                }
-                $cursor = $cursor->addDay();
-            }
-        }
-
-        $dates = array_keys($dates);
-        sort($dates);
-
-        return array_slice($dates, 0, $limit);
+    /** @return HasMany<TourDeparture, $this> */
+    public function scheduleDepartureProjection(): HasMany
+    {
+        return $this->departures()
+            ->whereBetween('starts_at', [
+                now('UTC')->startOfDay()->subDays(1 + TourDepartureService::COLLISION_WINDOW_DAYS),
+                now('UTC')->endOfDay()->addDays(TourDepartureService::MAX_HORIZON_DAYS + TourDepartureService::COLLISION_WINDOW_DAYS),
+            ]);
     }
 
     /**
@@ -611,7 +632,7 @@ class Tour extends Model
         $dayOfWeek = $date->dayOfWeek;
         $dayName = strtolower($date->format('D')); // 'mon', 'tue', etc.
 
-        return in_array($dayOfWeek, $days, false) || in_array($dayName, $days, true);
+        return $days === [] || in_array($dayOfWeek, $days, false) || in_array($dayName, $days, true);
     }
 
     /**
@@ -804,11 +825,13 @@ class Tour extends Model
         return $this->hasMany(TourOption::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    /** @return HasMany<AvailabilityRule, $this> */
     public function availabilityRules(): HasMany
     {
-        return $this->hasMany(AvailabilityRule::class);
+        return $this->hasMany(AvailabilityRule::class)->whereNull('retired_at');
     }
 
+    /** @return HasMany<AvailabilityException, $this> */
     public function availabilityExceptions(): HasMany
     {
         return $this->hasMany(AvailabilityException::class);

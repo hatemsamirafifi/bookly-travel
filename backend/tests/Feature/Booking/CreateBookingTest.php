@@ -19,7 +19,7 @@ beforeEach(function () {
     Carbon::setTestNow('2026-06-01 00:00:00');
     $this->category = Category::firstOrCreate(['slug' => 'wine-food'], ['name' => 'Wine & Food']);
     $this->traveler = User::factory()->traveler()->create();
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => makePartner()->id,
         'category_id' => $this->category->id,
         'slug' => 'create-test-tour-' . uniqid(),
@@ -30,6 +30,7 @@ beforeEach(function () {
         'group_size_max' => 10,
         'price_amount' => 8900,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => 'https://cdn.bookly.com/tours/42/cover.jpg',
     ]);
     addAvailabilityRule($this->tour); // F9: tour must operate on the booked date
@@ -156,7 +157,7 @@ it('returns 404 for draft tour', function () {
     $response->assertStatus(404);
 });
 
-it('returns 422 for past date', function () {
+it('returns a schedule conflict for a past date', function () {
     $response = postJson('/api/public/bookings', [
         'tour_slug' => $this->tour->slug,
         'tour_date' => '2020-01-01',
@@ -167,9 +168,7 @@ it('returns 422 for past date', function () {
         'Idempotency-Key' => Str::uuid()->toString(),
     ]);
 
-    // L2: 422 carries the errors structure.
-    $response->assertStatus(422)
-        ->assertJsonStructure(['message', 'errors' => ['tour_date']]);
+    $response->assertConflict()->assertJsonPath('message', 'SCHEDULE_UNAVAILABLE');
 });
 
 it('returns 422 for participant count below minimum', function () {
@@ -229,7 +228,7 @@ it('returns 422 when locale is missing', function () {
 });
 
 // F9: a date the tour does not operate on is rejected.
-it('returns 422 for a non-operating date', function () {
+it('returns a schedule conflict for a non-operating date', function () {
     // Tour operates Mondays only (2026-06-15 is a Monday). Book a Tuesday.
     $this->tour->availabilityRules()->delete();
     addAvailabilityRule($this->tour, ['days_of_week' => [1], 'start_time' => '14:00:00']);
@@ -244,8 +243,7 @@ it('returns 422 for a non-operating date', function () {
         'Idempotency-Key' => Str::uuid()->toString(),
     ]);
 
-    $response->assertStatus(422)
-        ->assertJsonValidationErrors(['tour_date']);
+    $response->assertConflict()->assertJsonPath('message', 'SCHEDULE_UNAVAILABLE');
 });
 
 // F5: the start time is snapshotted from the operating rule.

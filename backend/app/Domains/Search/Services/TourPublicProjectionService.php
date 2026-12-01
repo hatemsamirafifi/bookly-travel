@@ -35,6 +35,7 @@ class TourPublicProjectionService
         'media',
         'availabilityRules',
         'availabilityExceptions',
+        'scheduleDepartureProjection',
         'options',
         'partnerRecord',
     ];

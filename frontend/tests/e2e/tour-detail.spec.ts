@@ -3,6 +3,7 @@ import type { EnglishSourceInput, TourDetail } from '@/lib/api/types';
 import {
   apiGet,
   apiPost,
+  apiPut,
   buildOrderedMedia,
   LONG_DESCRIPTION,
   ownedEnglishSource,
@@ -10,6 +11,7 @@ import {
 } from './partner/tour-content-helpers';
 import { fetchServedResponse, readServedDetail, startSsrHarness, enableNativeMediaProxy } from './helpers/tour-detail-ssr';
 import type { SsrReading } from './helpers/tour-detail-ssr';
+import { utcToday } from './helpers/offered-date';
 import { formatCurrency } from '@/lib/utils';
 import {
   createFullTourDetail,
@@ -28,6 +30,11 @@ test.beforeEach(async ({ page, baseURL }) => {
 test.afterEach(async ({ context }) => {
   await context.unrouteAll({ behavior: 'wait' });
 });
+
+function expectedCardDate({ available_dates, next_available_date }: TourDetail['availability']) {
+  const day = utcToday();
+  return next_available_date === day ? available_dates.find((date) => date > day) : next_available_date;
+}
 
 test.describe('Tour Detail Page', () => {
   test('controlled legacy-shaped empty and adopted-day SSR responses invent no photos or review claims', async ({ page, request }) => {
@@ -366,7 +373,18 @@ test.describe('Tour Detail Page', () => {
     expect(auth.pathname).toBe('/en/auth/login');
     const booking = new URL(auth.searchParams.get('returnUrl')!, 'http://bookly.test');
     expect(booking.pathname).toBe('/en/booking');
-    expect(booking.searchParams.get('date')).toBe(data.availability.next_available_date);
+    const selectedDate = expectedCardDate(data.availability);
+    expect(selectedDate).toBeTruthy();
+    expect(booking.searchParams.get('date')).toBe(selectedDate);
+    const sameDay = utcToday();
+    if (data.availability.next_available_date === sameDay) {
+      const departures = await request.get(`/api/public/tours/${data.slug}/departures?date_from=${sameDay}&date_to=${sameDay}&participants=${data.group_size.min}`);
+      expect(departures.ok()).toBeTruthy();
+      const bookable = (await departures.json()).data.find((departure: { is_bookable: boolean }) => departure.is_bookable);
+      expect(bookable).toBeDefined();
+      await expect(page.getByRole('region', { name: 'Dates & Prices' })
+        .locator(`a[href*="departure=${bookable.id}&"]`)).toBeVisible();
+    }
   });
 
   test('participant selector increments and decrements', async ({ page }) => {
@@ -514,7 +532,9 @@ test.describe('Tour Detail Page', () => {
       }
       const dateSelector = page.getByRole('combobox', { name: selectDate, exact: true });
       await expect(dateSelector).toBeVisible();
-      await expect(dateSelector).toHaveValue(data.availability.next_available_date);
+      const selectedDate = expectedCardDate(data.availability);
+      expect(selectedDate).toBeTruthy();
+      await expect(dateSelector).toHaveValue(selectedDate!);
       const action = page.getByRole('link', { name: bookNow }).first();
       await expect(action).toBeVisible();
       const authHref = new URL((await action.getAttribute('href'))!, 'http://bookly.test');
@@ -525,7 +545,7 @@ test.describe('Tour Detail Page', () => {
       expect(href.pathname).toBe(`/${locale}/booking`);
       expect(href.searchParams.get('tour')).toBe(slug);
       expect(href.searchParams.get('participants')).toBe(String(data.group_size.min));
-      expect(href.searchParams.get('date')).toBe(data.availability.next_available_date);
+      expect(href.searchParams.get('date')).toBe(selectedDate);
       expect(data.availability.available_dates).toContain(href.searchParams.get('date'));
     });
   }
@@ -686,7 +706,7 @@ function futureIsoDate(daysAhead: number): string {
         start_time: '10:00',
         start_date: futureIsoDate(1),
         end_date: futureIsoDate(90),
-        capacity: 10,
+        timezone: 'Europe/Rome',
       });
       expect(ruleRes.status).toBe(201);
 
@@ -694,6 +714,8 @@ function futureIsoDate(daysAhead: number): string {
       expect(submitRes.status).toBe(200);
 
       await filamentPublishTourForDetailTest(browser, baseURL, tourId);
+      const sales = await apiPut(authedPage, `/api/partner/tours/${tourId}/availability`, { availability_enabled: true });
+      expect(sales.status).toBe(200);
 
       const scenarios = [
         { locale: 'en', view1: 'View image 1', dialog: 'Image lightbox', close: 'Close lightbox', view3: 'View image 3', counter3: '3 of 3' },
@@ -835,7 +857,7 @@ function futureIsoDate(daysAhead: number): string {
         start_time: '09:30',
         start_date: futureIsoDate(1),
         end_date: futureIsoDate(90),
-        capacity: 10,
+        timezone: 'Europe/Rome',
       });
       expect(ruleRes.status).toBe(201);
 
@@ -843,6 +865,8 @@ function futureIsoDate(daysAhead: number): string {
       expect(submitRes.status).toBe(200);
 
       await filamentPublishTourForDetailTest(browser, baseURL, tourId);
+      const sales = await apiPut(authedPage, `/api/partner/tours/${tourId}/availability`, { availability_enabled: true });
+      expect(sales.status).toBe(200);
 
       const owned = await apiGet(authedPage, `/api/partner/tours/${tourId}`);
       expect(owned.status).toBe(200);
@@ -862,6 +886,7 @@ function futureIsoDate(daysAhead: number): string {
       const beforeServed = ((await beforeEs.json()).data) as TourDetail;
       const moneyBefore = beforeServed.pricing;
       const availabilityBefore = beforeServed.availability;
+      expect(availabilityBefore.available_dates.length).toBeGreaterThan(0);
 
       // Meaningful ordered source edit through EGM-003 revision governance:
       // repeated valid day numbers kept in authored order (day 7 twice, then
@@ -1362,7 +1387,7 @@ function futureIsoDate(daysAhead: number): string {
     }
   });
 
-  test('US2 SSR UTC boundary never books today and accepts an explicit future date', async ({ page }) => {
+  test('US2 SSR UTC boundary initially selects the first future date and accepts another offered date', async ({ page }) => {
     test.setTimeout(180000);
     const slug = 'hidden-gems-rome-walking-tour';
     const runtimeToday = new Date().toISOString().slice(0, 10);
@@ -1375,12 +1400,11 @@ function futureIsoDate(daysAhead: number): string {
     const harness = await startSsrHarness(slug, () => complete);
     try {
       const served = await readServedDetail(harness.mockPort, slug, 'en');
-      const future = served.availability.available_dates.find((date) => date > runtimeToday)!;
+      const [future, later] = served.availability.available_dates.filter((date) => date > runtimeToday);
       await page.goto(`http://127.0.0.1:${harness.nextPort}/en/tours/${slug}`);
 
-      // Today is listed but strictly rejected: no automatic choice, no link.
-      // The desktop card slot owns the live select (a hidden streamed copy
-      // exists); wait for the enabled control before asserting.
+      // The card preselects a future date while a same-day offer can
+      // independently be displayed by the Dates & Prices surface.
       const mobile = (page.viewportSize()?.width ?? 0) < 1024;
       if (mobile) await page.getByTestId('mobile-booking-bar').getByRole('button').click();
       const selectionSurface = mobile
@@ -1388,14 +1412,51 @@ function futureIsoDate(daysAhead: number): string {
         : page.locator('main#main-content').getByTestId('tour-booking-card-slot');
       const dateSelect = selectionSurface.getByRole('combobox', { name: 'Select a Date', exact: true });
       await expect(dateSelect).toBeEnabled();
-      await expect(dateSelect).toHaveValue('');
-      await expect(selectionSurface.getByText('Select an offered date to continue.')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Book Now' })).toHaveCount(0);
+      await expect(dateSelect).toHaveValue(future);
+      await expect(dateSelect.locator(`option[value="${runtimeToday}"]`)).toHaveCount(0);
+      const book = page.getByRole('link', { name: 'Book Now' }).first();
+      await expect(book).toHaveAttribute('href', new RegExp(`date%3D${future}$`));
 
-      // An explicit offered future date recovers continuation.
-      await dateSelect.selectOption(future);
-      const loginHref = await page.getByRole('link', { name: 'Book Now' }).first().getAttribute('href');
-      expect(new URL(loginHref!, 'http://bookly.test').searchParams.get('returnUrl')).toContain(`date=${future}`);
+      await dateSelect.selectOption(later);
+      await expect(book).toHaveAttribute('href', new RegExp(`date%3D${later}$`));
+    } finally {
+      await harness.stop();
+    }
+  });
+
+  test('same-day-only departures lead from the future-date picker to Dates & Prices', async ({ page }) => {
+    test.setTimeout(120000);
+    const tour = createFullTourDetail(new Date());
+    const today = utcToday();
+    tour.availability = { available_dates: [today], next_available_date: today, is_unavailable: false };
+    const harness = await startSsrHarness(tour.slug, () => tour);
+    try {
+      await page.route(`**/api/public/tours/${tour.slug}/departures?*`, (route) => route.fulfill({
+        json: {
+          data: [{
+            id: 7001, tour_id: tour.id, tour_option_id: null, starts_at: `${today}T15:00:00Z`,
+            timezone: 'Europe/Rome', local_date: today, local_time: '16:00:00',
+            booking_cutoff_hours: 2, is_bookable: true,
+            pricing: { total_price_cents: 4500, currency: 'EUR' },
+          }],
+        },
+      }));
+      await page.goto(`http://127.0.0.1:${harness.nextPort}/en/tours/${tour.slug}`);
+      const mobile = (page.viewportSize()?.width ?? 0) < 1024;
+      if (mobile) await page.getByTestId('mobile-booking-bar').getByRole('button').click();
+      const picker = mobile ? page.getByRole('dialog') : page.getByTestId('tour-booking-card-slot');
+      await expect(picker.getByText('This picker only lists dates after today (UTC). Check Dates & Prices for eligible departures.')).toBeVisible();
+      await expect(picker.getByText('Currently Unavailable')).toHaveCount(0);
+      await expect(picker.getByRole('link', { name: 'Book Now' })).toHaveCount(0);
+      if (mobile) {
+        await page.keyboard.press('Escape');
+        await expect(picker).toBeHidden();
+      }
+      const departure = page.getByRole('region', { name: 'Dates & Prices' }).getByRole('link', { name: 'Select date' });
+      await expect(departure).toBeVisible();
+      const checkout = new URL((await departure.getAttribute('href'))!, page.url());
+      expect(checkout.searchParams.get('date')).toBe(today);
+      expect(checkout.searchParams.get('departure')).toBe('7001');
     } finally {
       await harness.stop();
     }
@@ -2058,6 +2119,11 @@ test.describe('Tour Detail section navigation (Spec 020 US4 T053)', () => {
   async function navFor(page: Page, name: string) {
     const nav = page.getByRole('navigation', { name });
     await expect(nav).toBeVisible();
+    // The client publishes the measured sticky offset when it is ready to
+    // manage enhanced focus and scrolling. Streamed SSR can show links first.
+    await expect.poll(() => nav.evaluate((element) =>
+      parseFloat(element.parentElement?.style.getPropertyValue('--tour-section-nav-offset') || '0'),
+    )).toBeGreaterThan(0);
     return nav;
   }
 

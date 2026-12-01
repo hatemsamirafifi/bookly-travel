@@ -44,7 +44,7 @@ class PartnerBookingController
     public function updateStatus(Request $request, string $reference, TransitionBookingStatusAction $action): JsonResponse
     {
         $validated = $request->validate([
-            'status' => 'required|string|in:completed,no_show',
+            'status' => 'required|string|in:completed',
         ]);
 
         // L4: HttpExceptions thrown by the action are rendered as JSON by

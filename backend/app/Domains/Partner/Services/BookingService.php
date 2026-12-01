@@ -91,21 +91,21 @@ class BookingService
      */
     public function markAsCompleted(string $reference, int $partnerId): Booking
     {
-        $booking = $this->getForPartnerOrFail($reference, $partnerId);
+        return DB::transaction(function () use ($reference, $partnerId) {
+            $booking = $this->lockForPartnerOrFail($reference, $partnerId);
 
-        if ($booking->tour_date->isFuture()) {
-            throw new ConflictHttpException(
-                'Booking can only be marked as completed after the tour date has passed.'
-            );
-        }
+            if ($booking->tour_date->isFuture()) {
+                throw new ConflictHttpException(
+                    'Booking can only be marked as completed after the tour date has passed.'
+                );
+            }
 
-        if ($booking->status !== Booking::STATUS_CONFIRMED) {
-            throw new ConflictHttpException(
-                "Booking status is '{$booking->status}', can only transition from 'confirmed'."
-            );
-        }
+            if ($booking->status !== Booking::STATUS_CONFIRMED) {
+                throw new ConflictHttpException(
+                    "Booking status is '{$booking->status}', can only transition from 'confirmed'."
+                );
+            }
 
-        DB::transaction(function () use ($booking, $partnerId) {
             $beforeState = $booking->status;
             $booking->update([
                 'status' => Booking::STATUS_COMPLETED,
@@ -119,9 +119,9 @@ class BookingService
                 $beforeState,
                 Booking::STATUS_COMPLETED,
             );
-        });
 
-        return $booking->fresh();
+            return $booking;
+        });
     }
 
     /**
@@ -141,15 +141,15 @@ class BookingService
      */
     public function requestCancellation(string $reference, int $partnerId, string $reason, array $evidenceUrls = []): Booking
     {
-        $booking = $this->getForPartnerOrFail($reference, $partnerId);
+        return DB::transaction(function () use ($reference, $partnerId, $reason, $evidenceUrls) {
+            $booking = $this->lockForPartnerOrFail($reference, $partnerId);
 
-        if ($booking->status !== Booking::STATUS_CONFIRMED) {
-            throw new ConflictHttpException(
-                "Booking status is '{$booking->status}', can only request cancellation for 'confirmed' bookings."
-            );
-        }
+            if ($booking->status !== Booking::STATUS_CONFIRMED) {
+                throw new ConflictHttpException(
+                    "Booking status is '{$booking->status}', can only request cancellation for 'confirmed' bookings."
+                );
+            }
 
-        DB::transaction(function () use ($booking, $partnerId, $reason, $evidenceUrls) {
             $beforeState = $booking->status;
 
             $booking->update([
@@ -167,9 +167,9 @@ class BookingService
                 'cancellation_requested',
                 ['reason' => $reason, 'evidence_urls' => $evidenceUrls],
             );
-        });
 
-        return $booking->fresh();
+            return $booking;
+        });
     }
 
     /**
@@ -213,16 +213,19 @@ class BookingService
     }
 
     /**
-     * Get a booking for the partner or fail with 404.
+     * Lock the partner's booking before evaluating a status transition.
      *
      * @param  string  $reference  The booking reference
      * @param  int  $partnerId  The authenticated partner's ID
      *
      * @throws NotFoundHttpException
      */
-    protected function getForPartnerOrFail(string $reference, int $partnerId): Booking
+    private function lockForPartnerOrFail(string $reference, int $partnerId): Booking
     {
-        $booking = $this->getForPartner($reference, $partnerId);
+        $booking = Booking::where('reference', $reference)
+            ->whereRelation('tour', 'partner_id', $partnerId)
+            ->lockForUpdate()
+            ->first();
 
         if (! $booking) {
             throw new NotFoundHttpException(

@@ -24,6 +24,7 @@ let resizeCallbacks: Array<() => void> = [];
 let observedResizeTargets: Element[][] = [];
 let disconnectedResizeObservers = 0;
 let scrollIntoViewCalls = 0;
+let animationFrames: FrameRequestCallback[];
 
 class MockIntersectionObserver {
   callback: ObserverCallback;
@@ -65,6 +66,10 @@ function installBrowserBoundaries() {
     MockIntersectionObserver;
   (window as unknown as Record<string, unknown>).ResizeObserver = MockResizeObserver;
   window.scrollTo = jest.fn();
+  jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    animationFrames.push(callback);
+    return animationFrames.length;
+  });
   window.matchMedia = jest.fn().mockReturnValue({
     matches: false,
     addEventListener: jest.fn(),
@@ -72,6 +77,12 @@ function installBrowserBoundaries() {
   }) as unknown as typeof window.matchMedia;
   Element.prototype.scrollIntoView = jest.fn(() => {
     scrollIntoViewCalls += 1;
+  });
+}
+
+function renderAnimationFrame() {
+  act(() => {
+    for (const frame of animationFrames.splice(0)) frame(0);
   });
 }
 
@@ -94,6 +105,7 @@ beforeEach(() => {
   observedResizeTargets = [];
   disconnectedResizeObservers = 0;
   scrollIntoViewCalls = 0;
+  animationFrames = [];
   window.location.hash = '';
   installBrowserBoundaries();
 });
@@ -228,25 +240,31 @@ describe('TourSectionNav (US4 isolated slice)', () => {
     });
     const heading = document.querySelector('#facts h2') as HTMLElement;
     const section = document.getElementById('facts') as HTMLElement;
-    jest.spyOn(section, 'getBoundingClientRect').mockReturnValue({
+    let sectionTop = 200;
+    jest.spyOn(section, 'getBoundingClientRect').mockImplementation(() => ({
       height: 400,
       width: 300,
-      top: 200,
+      top: sectionTop,
       left: 0,
-      bottom: 600,
+      bottom: sectionTop + 400,
       right: 300,
       x: 0,
-      y: 200,
+      y: sectionTop,
       toJSON: () => {},
-    });
+    }));
     const scrollTo = window.scrollTo as jest.Mock;
 
     fireEvent.click(screen.getByRole('link', { name: 'Facts' }));
 
     expect(window.location.hash).toBe('#facts');
+    expect(scrollTo).not.toHaveBeenCalled();
+    renderAnimationFrame();
+    expect(scrollTo).not.toHaveBeenCalled();
+    sectionTop = 240;
+    renderAnimationFrame();
     expect(scrollTo).toHaveBeenCalledTimes(1);
-    // Measured48px obstruction plus1px native-scroll rounding allowance.
-    expect(scrollTo.mock.calls[0][0]).toMatchObject({ top: 151 });
+    // The settled section top uses the measured 48px nav plus 1px of rounding allowance.
+    expect(scrollTo.mock.calls[0][0]).toMatchObject({ top: 191, behavior: 'smooth' });
     expect(heading).toHaveFocus();
     expect(section).not.toHaveFocus();
     expect(screen.getByRole('link', { name: 'Facts' })).toHaveAttribute(
@@ -392,6 +410,8 @@ describe('TourSectionNav (US4 isolated slice)', () => {
       );
     });
 
+    renderAnimationFrame();
+    renderAnimationFrame();
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.calls[0][0]).toMatchObject({ top: 500 });
     expect(heading).toHaveFocus();
@@ -621,6 +641,8 @@ describe('TourSectionNav (US4 isolated slice)', () => {
     lastCallbackOf().call([
       { target: reviewsHeading, isIntersecting: true, boundingClientRect: { top: 300 } },
     ]);
+    renderAnimationFrame();
+    renderAnimationFrame();
     expect(screen.getByRole('link', { name: 'Reviews' })).toHaveAttribute(
       'aria-current',
       'location',

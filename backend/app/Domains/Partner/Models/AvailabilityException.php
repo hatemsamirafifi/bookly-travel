@@ -13,6 +13,8 @@ class AvailabilityException extends Model
 
     const UPDATED_AT = null;
 
+    protected $hidden = ['capacity'];
+
     protected $fillable = [
         'tour_id',
         'exception_type',

@@ -169,10 +169,11 @@ class TourRevisionFixtures
             $otherOwner = $otherPartner->user;
             $admin = self::admin('manage_partners');
             $category = Category::create(['slug' => 'public-owner-' . uniqid(), 'name' => 'Public owner']);
-            $tour = Tour::create([
+            $tour = Tour::forceCreate([
                 'partner_id' => $partner->id, 'category_id' => $category->id,
                 'slug' => 'public-owner-' . uniqid(), 'source_locale' => 'en',
                 'status' => 'published', 'published_at' => now()->subDay(),
+                'availability_enabled' => true,
                 'price_amount' => 5000, 'location' => 'Rome, Italy', 'location_slug' => 'rome',
                 'duration_minutes' => 120, 'duration_label' => '2 hours',
                 'group_size_min' => 1, 'group_size_max' => 10,
@@ -181,6 +182,9 @@ class TourRevisionFixtures
                 'locale' => 'en', 'title' => 'Committed owner source', 'description' => 'Committed source description.',
             ]);
             AvailabilityRule::create([
+                'timezone' => 'UTC',
+                'start_time' => '09:00:00',
+                'start_date' => now('UTC')->subDay()->toDateString(),
                 'tour_id' => $tour->id, 'rule_type' => 'recurring',
                 'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
             ]);

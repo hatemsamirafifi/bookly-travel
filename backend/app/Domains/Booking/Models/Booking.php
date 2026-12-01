@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property array<string, mixed>|null $pricing_snapshot
+ * @property array<string, mixed>|null $departure_snapshot
  * @property-read TourDeparture|null $departure
  * @property-read PricingTier|null $pricingTier
  */
@@ -58,6 +59,8 @@ class Booking extends Model
         'traveler_id',
         'guest_identity_id',
         'tour_id',
+        'accepted_partner_id',
+        'confirmed_charge_effect_id',
         'tour_option_id',
         'tour_option_title',
         'tour_option_pickup_instructions',
@@ -89,6 +92,7 @@ class Booking extends Model
         'tour_departure_id',
         'pricing_tier_id',
         'pricing_snapshot',
+        'departure_snapshot',
     ];
 
     protected function casts(): array
@@ -110,6 +114,7 @@ class Booking extends Model
             'tour_departure_id' => 'integer',
             'pricing_tier_id' => 'integer',
             'pricing_snapshot' => 'array',
+            'departure_snapshot' => 'array',
         ];
     }
 
@@ -239,6 +244,13 @@ class Booking extends Model
      */
     public function startDateTime(): Carbon
     {
+        /** @var array<string, mixed>|null $snapshot */
+        $snapshot = $this->getAttribute('departure_snapshot');
+        $purchasedStart = $snapshot['starts_at'] ?? null;
+        if (is_string($purchasedStart)) {
+            return Carbon::parse($purchasedStart)->utc();
+        }
+
         if ($this->tour_departure_id !== null) {
             /** @var TourDeparture|null $departure */
             $departure = $this->relationLoaded('departure') ? $this->departure : $this->departure()->first();
@@ -282,14 +294,15 @@ class Booking extends Model
      * (confirmed → cancellation_requested|cancelled) are allowed here — the
      * TransitionBookingStatusAction delegates the refund to Spec 008 and only
      * logs the booking.transition audit entry; this guard does NOT execute
-     * the refund.
+     * the refund. Phase A6 (D05): new attendance marks are retired —
+     * `no_show` is no longer an allowed outgoing target of `confirmed`.
+     * Historical `no_show` rows and their reads are preserved unchanged.
      */
     public function canTransitionTo(string $to): bool
     {
         $allowed = [
             self::STATUS_CONFIRMED => [
                 self::STATUS_COMPLETED,
-                self::STATUS_NO_SHOW,
                 self::STATUS_CANCELLATION_REQUESTED,
                 self::STATUS_CANCELLED,
             ],

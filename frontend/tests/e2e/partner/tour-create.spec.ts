@@ -382,12 +382,13 @@ test.describe('Partner Tour Create - Real API (Spec 019 US1)', () => {
       max_participants: 10,
     });
     expect(tierResult.status).toBe(201);
+    const ruleStart = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
     const ruleResult = await apiPost(page, `/api/partner/tours/${tourId}/availability/rules`, {
-      rule_type: 'recurring',
+      schedule_mode: 'ongoing',
       days_of_week: [1],
       start_time: '09:00',
-      start_date: '2026-11-01',
-      capacity: 10,
+      start_date: ruleStart,
+      timezone: 'Europe/Rome',
     });
     expect(ruleResult.status).toBe(201);
 
@@ -442,9 +443,10 @@ test.describe('Partner Tour Create - Real API (Spec 019 US1)', () => {
     const retainedTiers = retainedData.pricing_tiers as Array<{ name: string; price: number | string }>;
     expect(retainedTiers.map((tier) => tier.name)).toContain('Adult');
     expect(Number(retainedTiers.find((tier) => tier.name === 'Adult')?.price)).toBe(45);
-    const retainedRules = retainedData.availability_rules as Array<{ rule_type: string; capacity: number | string; days_of_week: number[] }>;
+    const retainedRules = retainedData.availability_rules as Array<{ rule_type: string; start_date: string; timezone: string; days_of_week: number[] }>;
     expect(retainedRules.length).toBeGreaterThan(0);
-    expect(Number(retainedRules[0].capacity)).toBe(10);
+    expect(retainedRules[0]).toMatchObject({ rule_type: 'recurring', timezone: 'Europe/Rome' });
+    expect(retainedRules[0].start_date.slice(0, 10)).toBe(ruleStart);
     expect(retainedRules[0].days_of_week).toContain(1);
     const retainedEn = ownedEnRow(retained.json);
     expect(retainedEn.title).toBe(title);
