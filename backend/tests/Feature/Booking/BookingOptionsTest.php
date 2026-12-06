@@ -381,12 +381,13 @@ it('captures purchased meeting details before payment and protects them across c
     $effectsBefore = FinancialEffect::count();
     $notificationsBefore = BookingNotificationIntent::count();
     Carbon::setTestNow('2026-06-16 00:00:00');
+    $completionToken = $this->tour->partner->user->createToken('completion witness')->plainTextToken;
     app('auth')->forgetGuards();
     $this->patchJson($partnerDetail . '/' . $reference . '/status', [
         'status' => 'completed',
         'departure_snapshot' => ['meeting' => ['meeting_point' => 'Forged through completion']],
         'tour_option_pickup_instructions' => 'Forged through completion',
-    ], ['Authorization' => 'Bearer ' . $owner])->assertOk();
+    ], ['Authorization' => 'Bearer ' . $completionToken])->assertOk();
 
     expect(FinancialEffect::count())->toBe($effectsBefore)
         ->and(BookingNotificationIntent::count())->toBe($notificationsBefore);
