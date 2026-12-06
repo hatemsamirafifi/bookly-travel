@@ -190,3 +190,8 @@ jest.mock('next-intl', () => ({
     has: (key: string) => Object.hasOwn(messages, namespace ? `${namespace}.${key}` : key),
   }),
 }));
+
+// Match the Next.js test environment's next-intl mock without loading ESM routing.
+jest.mock('next-intl/routing', () => ({
+  defineRouting: (config: unknown) => config,
+}));
