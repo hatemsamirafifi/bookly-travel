@@ -61,3 +61,29 @@ test('only the negotiated root redirect uses the new cache policy', async ({ req
   expect(login.status()).toBe(307);
   expect(new URL(login.headers().location, login.url()).pathname).toBe('/es/auth/login');
 });
+
+test('localized URLs are directly discoverable and private pages are not indexable', async ({ page, request, baseURL }) => {
+  const root = new URL('/', baseURL);
+  for (const locale of ['en', 'es', 'it']) {
+    const url = new URL(locale, root);
+    const response = await request.get(url.href, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toMatch(new RegExp('rel="canonical"[^>]*href="[^"]*/' + locale + '"'));
+    for (const language of ['en', 'es', 'it', 'x-default']) {
+      expect(html).toContain(`hrefLang="${language}"`);
+    }
+  }
+  expect((await request.get('/sitemap.xml')).status()).toBe(200);
+  expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap:');
+  expect((await request.get('/en/my-bookings')).headers()['x-robots-tag']).toContain('noindex');
+  expect((await request.get('/en/partner')).headers()['x-robots-tag']).toContain('noindex');
+  const voucher = await request.get('/v/BKO-PHASEB02', { maxRedirects: 0 });
+  expect(voucher.status()).toBe(410);
+
+  await page.goto('/en', { waitUntil: 'domcontentloaded' });
+  await page.locator('footer select').selectOption('it');
+  await expect(page).toHaveURL(new URL('it', root).href);
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page).toHaveURL(new URL('it', root).href);
+});
