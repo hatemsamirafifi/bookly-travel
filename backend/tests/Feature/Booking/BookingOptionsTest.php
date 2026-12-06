@@ -1,6 +1,8 @@
 <?php
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\BookingNotificationIntent;
+use App\Domains\Payment\Models\FinancialEffect;
 use App\Domains\Payment\Services\StripeService;
 use App\Models\Category;
 use App\Models\Tour;
@@ -375,6 +377,19 @@ it('captures purchased meeting details before payment and protects them across c
     $read($travelerDetail, User::factory()->traveler()->create()->createToken('neighbor')->plainTextToken)->assertForbidden();
     app('auth')->forgetGuards();
     $this->getJson($travelerDetail . '/' . $reference)->assertUnauthorized();
+
+    $effectsBefore = FinancialEffect::count();
+    $notificationsBefore = BookingNotificationIntent::count();
+    Carbon::setTestNow('2026-06-16 00:00:00');
+    app('auth')->forgetGuards();
+    $this->patchJson($partnerDetail . '/' . $reference . '/status', [
+        'status' => 'completed',
+        'departure_snapshot' => ['meeting' => ['meeting_point' => 'Forged through completion']],
+        'tour_option_pickup_instructions' => 'Forged through completion',
+    ], ['Authorization' => 'Bearer ' . $owner])->assertOk();
+
+    expect(FinancialEffect::count())->toBe($effectsBefore)
+        ->and(BookingNotificationIntent::count())->toBe($notificationsBefore);
     expect($booking->refresh()->only(array_keys($original)))->toEqual($original)
         ->and($this->tour->refresh()->availability_enabled)->toBeTrue();
 });

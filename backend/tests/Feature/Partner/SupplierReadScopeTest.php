@@ -3,6 +3,7 @@
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\BookingAuditLog;
 use App\Domains\Booking\Models\BookingNotificationIntent;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Partner\Support\PartnerReadAccess;
 use App\Models\TourDeparture;
 use App\Models\User;
@@ -219,4 +220,30 @@ it('exposes authoritative confirmation intent and runs within bounded query budg
             fwrite(STDERR, sprintf("%s %d queries %d bytes %.1f ms\n", $path, $count, strlen($response->getContent()), (hrtime(true) - $started) / 1e6));
         }
     }
+});
+
+it('keeps manual dashboard availability in parity with public scheduling cutoffs and local dates', function (): void {
+    $tour = $this->tour;
+    $tour->forceFill(['availability_enabled' => true])->save();
+    $zone = 'America/New_York';
+    $date = TourDeparture::create([
+        'tour_id' => $tour->id,
+        'starts_at' => '2026-12-07T01:30:00+00:00',
+        'local_date' => '2026-12-06',
+        'local_time' => '20:30:00',
+        'timezone' => $zone,
+        'booking_cutoff_hours' => 0,
+        'status' => TourDeparture::STATUS_ACTIVE,
+        'authored_manually' => true,
+    ]);
+
+    $schedules = app(TourDepartureService::class);
+    $withSchedule = fn () => $tour->fresh(['options', 'availabilityRules', 'availabilityExceptions', 'scheduleDepartureProjection']);
+
+    expect($schedules->hasProjectedDate($withSchedule(), 90))->toBeTrue()
+        ->and($schedules->projectedDates($withSchedule(), 90, 1))->toBe(['2026-12-06']);
+
+    $date->update(['booking_cutoff_hours' => 1]);
+    expect($schedules->hasProjectedDate($withSchedule(), 90))->toBeFalse()
+        ->and($schedules->projectedDates($withSchedule(), 90, 1))->toBe([]);
 });
