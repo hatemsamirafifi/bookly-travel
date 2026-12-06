@@ -208,8 +208,8 @@ test.describe('Booking Flow', () => {
     expect(response.ok()).toBeTruthy();
     const { data } = await response.json();
     const offered: string[] = data.availability.available_dates;
-    expect(offered.length).toBeGreaterThan(31);
-    const unofferedDate = offered[31];
+    expect(offered.length).toBeGreaterThan(0);
+    const unofferedDate = offered[offered.length - 1];
 
     // The summary has a bounded window and does not prove later dates are
     // unoffered. Close one known date on the disposable tour through the
@@ -240,8 +240,15 @@ test.describe('Booking Flow', () => {
         if (route.request().method() === 'POST') postCount += 1;
         await route.continue();
       });
-      const checkoutDepartures = page.waitForResponse((response) =>
-        new URL(response.url()).pathname === departuresPath && response.ok());
+      const checkoutDepartures = page.waitForResponse((response) => {
+        const url = new URL(response.url());
+        return response.request().method() === 'GET'
+          && response.ok()
+          && url.pathname === departuresPath
+          && url.searchParams.get('date_from') === unofferedDate
+          && url.searchParams.get('date_to') === unofferedDate
+          && url.searchParams.get('participants') === '2';
+      });
       await page.goto(`/en/booking?tour=${TOUR}&date=${unofferedDate}&participants=2`);
       const departureBody = await (await checkoutDepartures).json();
       expect(departureBody.data.filter((occurrence: { is_bookable: boolean }) => occurrence.is_bookable)).toEqual([]);

@@ -75,6 +75,8 @@ test.describe('Partner Action Center', () => {
     const main = page.getByRole('main');
     const format = new Intl.NumberFormat('en');
     await expect(main.getByRole('heading', { level: 1, name: 'Action center' })).toBeVisible();
+    await expect(main.getByText('Total Bookings', { exact: true })).toHaveCount(0);
+    await expect(main.getByRole('heading', { name: 'Bookings Over Time', exact: true })).toHaveCount(0);
     for (const [label, value] of [
       ['Today’s bookings', data.bookings.today],
       ['Upcoming confirmed', data.bookings.upcoming_confirmed],

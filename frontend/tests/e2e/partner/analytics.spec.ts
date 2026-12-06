@@ -85,6 +85,8 @@ test.describe('Partner Analytics Summary & Charts', () => {
     // Recharts uses SVG path elements for lines
     const chartPaths = page.locator('.recharts-line-curve');
     await expect(chartPaths).toHaveCount(2);
+    await expect(chartPaths.first()).toBeVisible();
+    await expect(chartPaths.last()).toBeVisible();
   });
 
   test('should show correct currency format in revenue card', async ({ page }) => {
