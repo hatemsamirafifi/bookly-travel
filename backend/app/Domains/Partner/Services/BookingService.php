@@ -70,8 +70,13 @@ class BookingService
     public function getForPartner(string $reference, int $partnerId, bool $canContact = true, bool $canAudit = true): ?Booking
     {
         $booking = Booking::forSupplier($partnerId)
-            ->with(['tour.translations', 'supplierCharge', 'departure'])
-            ->when($canContact, fn ($query) => $query->with(['traveler', 'guestIdentity']))
+            ->with([
+                'tour:id,slug,cover_image_url,source_locale',
+                'tour.translations:id,tour_id,locale,title',
+                'supplierCharge:payments.id,payments.booking_id,payments.status',
+                'departure:id,tour_id,tour_option_id,local_date,local_time,timezone,starts_at',
+            ])
+            ->when($canContact, fn ($query) => $query->with(['traveler:id,name,email,phone', 'guestIdentity:id,name,email,phone']))
             ->where('reference', $reference)
             ->first();
 
@@ -80,7 +85,8 @@ class BookingService
         }
 
         if ($canAudit) {
-            $booking->setRelation('auditLogs', $booking->auditLogs()->latest('created_at')->latest('id')->limit(31)->get());
+            $booking->setRelation('auditLogs', $booking->auditLogs()->latest('created_at')->latest('id')->limit(31)
+                ->get(['id', 'actor_type', 'action', 'before_state', 'after_state', 'created_at']));
         }
 
         $intent = BookingNotificationIntent::query()
@@ -88,7 +94,7 @@ class BookingService
             ->where('purpose', BookingNotificationIntent::CONFIRMATION)
             ->where('recipient_kind', BookingNotificationIntent::TRAVELER)
             ->latest('id')
-            ->first();
+            ->first(['id', 'sent_at', 'skipped_at', 'ambiguous_at']);
 
         $booking->setRelation('partnerConfirmationIntent', $intent);
 

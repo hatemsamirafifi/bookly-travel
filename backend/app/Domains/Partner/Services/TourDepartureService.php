@@ -572,6 +572,32 @@ class TourDepartureService
         return $ambiguous;
     }
 
+    public function hasProjectedDate(Tour $tour, int $horizonDays): bool
+    {
+        if (! $tour->acceptsNewBookings() || $horizonDays <= 0) {
+            return false;
+        }
+
+        if ($tour->availabilityRules->isNotEmpty()) {
+            return $this->projectedDates($tour, $horizonDays, 1) !== [];
+        }
+
+        // Manual-only catalogs already have the complete candidate set in the
+        // projection relation. Check each record instead of walking empty days.
+        $optionIds = $tour->hasOptionsConfigured() ? $tour->activeOptions()->pluck('id')->all() : [null];
+        $from = Carbon::yesterday('UTC')->toDateString();
+        $until = Carbon::today('UTC')->addDays($horizonDays - 1)->toDateString();
+
+        return $tour->scheduleDepartureProjection->contains(fn (TourDeparture $departure): bool => (
+            $departure->local_date >= $from
+            && $departure->local_date <= $until
+            && in_array($departure->tour_option_id, $optionIds, true)
+            && $departure->recurrence_rule_id === null
+            && $departure->isBookable()
+            && $this->matchesSchedule($tour, $departure)
+        ));
+    }
+
     public function projectedDates(Tour $tour, int $horizonDays, int $limit, ?TourOption $selectedOption = null): array
     {
         if (! $tour->acceptsNewBookings() || $limit <= 0) {

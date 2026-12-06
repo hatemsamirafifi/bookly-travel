@@ -137,7 +137,7 @@ class ActionCenterService
         }
         if (! $hasSchedule) {
             $issues[] = 'missing_schedule';
-        } elseif ($tour->acceptsNewBookings() && $hasValidContent && $this->schedule->projectedDates($tour, 90, 1) === []) {
+        } elseif ($tour->acceptsNewBookings() && $hasValidContent && ! $this->schedule->hasProjectedDate($tour, 90)) {
             $issues[] = 'no_eligible_dates';
         }
 
