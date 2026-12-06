@@ -1,5 +1,4 @@
 import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
 import createMiddleware from 'next-intl/middleware';
 import { routing } from './i18n/routing';
 
@@ -8,20 +7,9 @@ const handleI18nRouting = createMiddleware(routing);
 export default function middleware(request: NextRequest) {
   const response = handleI18nRouting(request);
 
-  if (response.status === 307 && (request.nextUrl.pathname === '/' || request.nextUrl.pathname === '')) {
-    const location = response.headers.get('location');
-    if (location) {
-      const redirectResponse = NextResponse.redirect(new URL(location, request.url), 301);
-      response.headers.forEach((value, key) => {
-        if (key.toLowerCase() !== 'location') {
-          redirectResponse.headers.set(key, value);
-        }
-      });
-      // The permanent root redirect is negotiated per request.
-      redirectResponse.headers.set('cache-control', 'private, no-store');
-      redirectResponse.headers.append('vary', 'Cookie, Accept-Language');
-      return redirectResponse;
-    }
+  if (response.status === 307 && request.nextUrl.pathname === '/') {
+    response.headers.set('cache-control', 'private, no-store');
+    response.headers.append('vary', 'Cookie, Accept-Language');
   }
 
   return response;

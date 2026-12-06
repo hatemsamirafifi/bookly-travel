@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('root 301 negotiates changed locale preferences in a warm browser', async ({ context, baseURL }) => {
+test('root 307 negotiates changed locale preferences in a warm browser', async ({ context, baseURL }) => {
   const root = new URL('/', baseURL).href;
 
   async function checkNavigation(locale: string, preference: 'cookie' | 'header') {
@@ -18,7 +18,7 @@ test('root 301 negotiates changed locale preferences in a warm browser', async (
       const request = page.waitForRequest((event) => event.url() === root && event.isNavigationRequest());
       const redirects: string[] = [];
       page.on('response', (response) => {
-        if (response.url() === root && response.status() === 301) {
+        if (response.url() === root && response.status() === 307) {
           redirects.push(response.headers()['cache-control'] ?? '');
         }
       });
@@ -52,7 +52,7 @@ test('root 301 negotiates changed locale preferences in a warm browser', async (
 
 test('only the negotiated root redirect uses the new cache policy', async ({ request }) => {
   const root = await request.get('/', { maxRedirects: 0, headers: { 'Accept-Language': 'it' } });
-  expect(root.status()).toBe(301);
+  expect(root.status()).toBe(307);
   expect(new URL(root.headers().location, root.url()).pathname).toBe('/it');
   expect(root.headers()['cache-control']).toBe('private, no-store');
   expect(root.headers().vary.toLowerCase().split(/,\s*/)).toEqual(expect.arrayContaining(['cookie', 'accept-language']));
