@@ -1,4 +1,4 @@
-# B3 — Immutable Meeting & Pickup Information
+# B3 — Immutable Meeting & Pickup Information (B2 Extension)
 
 Owner decision, December 7, 2026. This replaces the proposed booking-specific instruction edits, versioning, notifications and permissions. Spec 012 owns the supplier read experience. Spec 007 owns the booking acceptance snapshot. Existing reviewed tour configuration and content governance supply future purchased text. Decisions 01–06 and the release gates apply.
 
@@ -15,10 +15,10 @@ Every eligible new booking resolves a concrete TourDeparture before insertion, i
 | Anonymous, wrong tenant, revoked token or ineligible supplier | Existing denial semantics with no logistics payload |
 | Public tour visitor | Published catalog content only |
 
-The additive top-level `meeting` block contains recorded `meeting_point`, `content_locale`, `instructions`, `pickup_instructions`, `pickup_content_locale` and `timezone`. The endpoint omits booking-specific logistics from lists and the public catalog. A historically missing snapshot remains unknown instead of joining mutable catalog content. Implementation is limited to the opted-in protected detail surfaces and the established authorized booking response.
+The additive top-level `meeting` block contains recorded `meeting_point`, `content_locale`, `instructions`, `pickup_instructions`, `pickup_content_locale` and `timezone`. The endpoint omits booking-specific logistics from lists and the public catalog. A historically missing snapshot remains unknown instead of joining mutable catalog content. Implementation is limited to the opted-in protected detail surfaces only.
 
 ## Acceptance and verification
 
-1. Capture approved localized facts at acceptance. Tour changes affect only future eligible bookings, including option-less and historical paths. New booking references, dates, prices, financial bindings, deadlines, cancellation and availability remain under existing contracts.
+1. Capture approved localized facts at acceptance. Tour changes affect only future eligible bookings, including option-less paths. Existing historical bookings retain the evidence actually recorded. New booking references, dates, prices, financial bindings, deadlines, cancellation and availability remain under existing contracts.
 2. A purchased snapshot survives replay and lifecycle changes. Foreign, anonymous, revoked, suspended and direct write requests cannot read or alter the data outside existing detail authorization. Missing historical facts remain unavailable.
 3. Both details render read-only logistics in EN/ES/IT on desktop and mobile. Use PostgreSQL behavioral coverage and scoped independent review. The existing immutable confirmation and notification architecture stays in use without a new meeting-change notification.

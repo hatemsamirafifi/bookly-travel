@@ -196,3 +196,7 @@ Every booking status change is recorded in an immutable audit log. Administrator
 - A human-readable booking reference is generated per booking using a short, unique format suitable for customer-facing communication (e.g., "BKO-XXXXXX").
 - Partner-facing booking management is part of the partner dashboard (spec 002) and consumes the same backend API as other partner operations.
 - Localization of the booking UI follows the same locale-prefixed URL pattern (`/en/`, `/es/`, `/it/`) and i18n infrastructure established in spec 006. Booking notification emails are also localized.
+
+## Purchased meeting information
+
+The [December 7 owner decision and B3 detail extension](../012-partner-dashboard/phase-b3/spec.md) capture approved meeting text at booking acceptance. Accepted pending and confirmed bookings retain purchased logistics. Historical records use recorded facts only. Existing deadlines, pricing, availability and payment effects retain their original contracts.

@@ -2,7 +2,7 @@
 
 Owner approved this development-only exception on December 7, 2026 after reviewing the December 6 development continuation plan. Base `fc2ca26da1e31d48905a088c61cc0f8bf0ba088b`, reviewed main `a83bb45fe4bb39d48d3ae061ec1934893ade717a`, pending draft PR #45. Gate A remains NO-GO. S2 is owner-accepted. All genuine provider acceptance is **DEFERRED — FUTURE UK STRIPE PLATFORM REQUIRED**. Intended future direction is a UK limited company and owner-controlled platform, with account and supplier-country eligibility, Express onboarding, destination charges and genuine signed recovery to be verified. The current platform architecture, commercial holds, Decisions 01–06 and release criteria apply.
 
-Spec 012 owns B1/B2. Spec 013 governs publication review and suspension. The permission contract is the minimum design for reserved Spec 031 (E); no reservation is assigned or renumbered. Spec 007 governs purchased booking data, Spec 014 notification intent and retention, and Spec 017 current cached Connect readiness. Deferred B3–B6, full E and phases C/D/F/G retain their roadmap dependencies.
+Spec 012 owns B1/B2. Spec 013 governs publication review and suspension. The permission contract is the minimum design for reserved Spec 031 (E); no reservation is assigned or renumbered. Spec 007 governs purchased booking data, Spec 014 notification intent and retention, and Spec 017 current cached Connect readiness. The [read-only B3 extension](../phase-b3/spec.md) preserves purchased meeting information. Deferred B4–B6, full E and phases C/D/F/G retain their roadmap dependencies.
 
 ## Acceptance
 
