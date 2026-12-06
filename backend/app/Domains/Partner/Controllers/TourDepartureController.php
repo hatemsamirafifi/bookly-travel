@@ -40,7 +40,7 @@ class TourDepartureController extends Controller
             'tour_option_id' => 'sometimes|nullable|integer|min:1',
             'date_from' => 'sometimes|nullable|date_format:Y-m-d',
             'date_to' => 'sometimes|nullable|date_format:Y-m-d|after_or_equal:date_from',
-            'status' => 'sometimes|nullable|string|in:active,cancelled,completed',
+            'status' => 'sometimes|nullable|string|in:active,withdrawing,cancelled,completed',
         ]);
 
         $departures = $this->departureService->listForTour($tour, $filters);
@@ -51,7 +51,6 @@ class TourDepartureController extends Controller
                 'title' => (string) $option->title,
                 'start_time' => $option->startTimeString(),
                 'group_size_max' => $option->group_size_max,
-                'effective_capacity' => $option->effectiveCapacity($tour),
             ])
             ->all();
 
@@ -70,26 +69,23 @@ class TourDepartureController extends Controller
         $tour = $this->getOwnedTour($request, $tourId);
 
         $validated = $request->validate([
-            'tour_option_id' => 'required|integer|min:1',
+            'tour_option_id' => 'nullable|integer|min:1',
             'local_date' => 'required|date_format:Y-m-d',
             'local_time' => ['required', 'string', 'regex:/^([01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/'],
             'timezone' => 'required|string|timezone:all',
-            'capacity' => 'required|integer|min:1|max:1000',
+            'capacity' => 'prohibited',
             'booking_cutoff_hours' => 'sometimes|nullable|integer|min:0|max:8760',
+            'calendar_days' => 'sometimes|nullable|integer|between:1,365',
         ]);
 
-        $option = TourOption::where('tour_id', $tour->id)
-            ->where('id', (int) $validated['tour_option_id'])
-            ->first();
-
-        if (! $option) {
-            abort(404, 'Tour option not found for this tour.');
-        }
+        $option = isset($validated['tour_option_id'])
+            ? $tour->options()->whereKey($validated['tour_option_id'])->firstOrFail()
+            : null;
 
         $departure = $this->departureService->createDeparture($tour, $option, $validated);
 
         return response()->json([
-            'data' => $this->departureService->serializeDeparture($departure, 0),
+            'data' => $this->departureService->serializeDeparture($departure),
             'message' => 'Departure created successfully.',
         ], 201);
     }
@@ -126,15 +122,8 @@ class TourDepartureController extends Controller
             $optionId
         );
 
-        $ids = $generated->pluck('id')->map(fn ($id): int => (int) $id)->all();
-        $reservedMap = $this->departureService->batchedReservedSeatsMap($ids);
-        $serialized = $generated
-            ->map(fn (TourDeparture $dep): array => $this->departureService->serializeDeparture(
-                $dep,
-                $reservedMap[(int) $dep->id] ?? 0
-            ))
-            ->values()
-            ->all();
+        $serialized = $generated->map(fn (TourDeparture $departure): array => $this->departureService->serializeDeparture($departure)
+        )->values()->all();
 
         return response()->json([
             'data' => $serialized,
@@ -154,17 +143,11 @@ class TourDepartureController extends Controller
             ->firstOrFail();
 
         $validated = $request->validate([
-            'capacity' => 'sometimes|required|integer|min:1|max:1000',
-            'booking_cutoff_hours' => 'sometimes|required|integer|min:0|max:8760',
+            'capacity' => 'prohibited',
+            'booking_cutoff_hours' => 'required|integer|min:0|max:8760',
         ]);
 
-        if ($validated === []) {
-            throw ValidationException::withMessages([
-                'capacity' => ['Provide capacity or booking cutoff hours to update.'],
-            ]);
-        }
-
-        $updated = $this->departureService->updateDeparture($departure, $validated);
+        $updated = $this->departureService->updateDeparture($departure, $validated, $tour);
 
         return response()->json([
             'data' => $this->departureService->serializeDeparture($updated),
@@ -186,12 +169,13 @@ class TourDepartureController extends Controller
 
         $cancelled = $this->departureService->cancelDeparture(
             $departure,
-            (bool) ($validated['confirm_booked_cancellation'] ?? false)
+            (bool) ($validated['confirm_booked_cancellation'] ?? false),
+            $tour,
         );
 
         return response()->json([
             'data' => $this->departureService->serializeDeparture($cancelled),
-            'message' => 'Departure cancelled successfully.',
+            'message' => 'Date withdrawn from new bookings.',
         ]);
     }
 }

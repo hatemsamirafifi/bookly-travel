@@ -151,7 +151,7 @@ it('contains real generation failures when the enclosing transaction commits', f
 it('contains a real search projection dispatch failure after commit', function (string $operation) {
     $tour = spec019CreateOuterCommitTour($this);
     if ($operation === 'published-save') {
-        Tour::withoutEvents(fn () => $tour->update(['status' => 'published', 'price_amount' => 5000]));
+        Tour::withoutEvents(fn () => $tour->forceFill(['status' => 'published', 'price_amount' => 5000, 'availability_enabled' => true])->save());
         addAvailabilityRule($tour);
         $tour = $tour->fresh();
         expect($tour->shouldBeSearchable())->toBeTrue();
@@ -176,7 +176,7 @@ it('contains a real search projection dispatch failure after commit', function (
 
 it('keeps a committed public source write successful when Scouts queue push fails', function (string $operation) {
     $tour = spec019CreateOuterCommitTour($this);
-    Tour::withoutEvents(fn () => $tour->update(['status' => 'published', 'price_amount' => 5000]));
+    Tour::withoutEvents(fn () => $tour->forceFill(['status' => 'published', 'price_amount' => 5000, 'availability_enabled' => true])->save());
     addAvailabilityRule($tour);
     $tour = $tour->fresh();
     expect($tour->shouldBeSearchable())->toBeTrue();

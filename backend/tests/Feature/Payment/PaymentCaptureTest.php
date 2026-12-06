@@ -22,7 +22,7 @@ it('creates booking in pending_payment status with client_secret', function () {
     $partner = makePartner();
     $traveler = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => $partner->id,
         'category_id' => $category->id,
         'slug' => 'payment-capture-' . uniqid(),
@@ -33,6 +33,7 @@ it('creates booking in pending_payment status with client_secret', function () {
         'group_size_max' => 8,
         'price_amount' => 7500,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour);
@@ -67,16 +68,18 @@ it('creates booking in pending_payment status with client_secret', function () {
     expect($booking->stripe_payment_intent_id)->toBe('pi_test_123');
 });
 
-it('returns 409 when tour is sold out', function () {
+it('starts payment for an independent booking on an already booked date', function () {
+    $this->mock(StripeService::class)->shouldReceive('createPaymentIntent')->once()
+        ->andReturn('pi_test_independent_secret_abc');
     $category = Category::firstOrCreate(['slug' => 'test2'], ['name' => 'Test 2']);
     $partner = makePartner();
     $traveler1 = User::factory()->traveler()->create();
     $traveler2 = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => $partner->id,
         'category_id' => $category->id,
-        'slug' => 'sold-out-' . uniqid(),
+        'slug' => 'independent-payment-' . uniqid(),
         'location' => 'Milan, Italy',
         'duration_minutes' => 120,
         'duration_label' => '2 hours',
@@ -84,11 +87,12 @@ it('returns 409 when tour is sold out', function () {
         'group_size_max' => 2,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour);
 
-    // Book all spots with confirmed booking
+    // A confirmed party at its own size limit already uses this date.
     Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $traveler1->id,
@@ -113,7 +117,8 @@ it('returns 409 when tour is sold out', function () {
             'page_load_price' => 5000,
         ]);
 
-    $response->assertStatus(409);
+    $response->assertCreated()->assertJsonPath('data.status', Booking::STATUS_PENDING_PAYMENT);
+    expect($tour->fresh()->acceptsNewBookings())->toBeTrue();
 });
 
 it('returns existing booking for duplicate idempotency key', function () {
@@ -121,7 +126,7 @@ it('returns existing booking for duplicate idempotency key', function () {
     $partner = makePartner();
     $traveler = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => $partner->id,
         'category_id' => $category->id,
         'slug' => 'idem-dup-' . uniqid(),
@@ -132,6 +137,7 @@ it('returns existing booking for duplicate idempotency key', function () {
         'group_size_max' => 10,
         'price_amount' => 4000,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour);
@@ -177,7 +183,7 @@ it('maintains price at booking time when partner changes tour price', function (
     $partner = makePartner();
     $traveler = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => $partner->id,
         'category_id' => $category->id,
         'slug' => 'price-immut-' . uniqid(),
@@ -188,6 +194,7 @@ it('maintains price at booking time when partner changes tour price', function (
         'group_size_max' => 6,
         'price_amount' => 12000,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour);

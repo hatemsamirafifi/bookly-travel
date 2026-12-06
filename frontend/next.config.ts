@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
     // remotePatterns still bound WHICH hosts may be fetched.
     dangerouslyAllowLocalIP: process.env.ALLOW_PRIVATE_IMAGE_UPSTREAM === 'true',
   },
+  async headers() {
+    return [{
+      source: '/:locale(en|es|it)/:section(partner|my-bookings|my-reviews|profile|wishlist|booking)/:path*',
+      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+    }];
+  },
   async rewrites() {
     return [
       {

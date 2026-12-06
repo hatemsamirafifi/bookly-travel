@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useBookingDetail } from '@/hooks/useBookingDetail';
 import { useCancelBooking } from '@/hooks/useCancelBooking';
+import PurchasedMeeting from '@/components/bookings/PurchasedMeeting';
 import BookingDetailView from '@/components/bookings/BookingDetailView';
 import PaymentReceipt from '@/components/bookings/PaymentReceipt';
 import BookingStatusTimeline from '@/components/bookings/BookingStatusTimeline';
@@ -12,7 +13,6 @@ import ReviewForm from '@/components/reviews/ReviewForm';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingSkeleton from '@/components/ui/LoadingSkeleton';
 import { submitReview } from '@/lib/reviews/review-api';
-import { downloadTravelerBookingVoucher } from '@/lib/api/traveler';
 
 interface Props {
   reference: string;
@@ -24,19 +24,6 @@ export default function BookingDetailClient({ reference, locale }: Props) {
   const detailT = useTranslations('traveler.bookingDetail');
   const { data: booking, isLoading, error, refetch } = useBookingDetail(reference);
   const cancelMutation = useCancelBooking(reference, locale);
-  const [isDownloading, setIsDownloading] = useState(false);
-
-  const handleDownloadVoucher = async () => {
-    setIsDownloading(true);
-    try {
-      await downloadTravelerBookingVoucher(reference);
-    } catch (err) {
-      console.error(err);
-      alert('Failed to download voucher. Please try again.');
-    } finally {
-      setIsDownloading(false);
-    }
-  };
 
   const timeline = useMemo(() => {
     if (!booking) return [];
@@ -73,23 +60,16 @@ export default function BookingDetailClient({ reference, locale }: Props) {
       <section className="space-y-6">
         <BookingDetailView booking={booking} locale={locale} />
 
-        <div className="rounded-lg border border-gray-200 bg-white p-5">
-          <h2 className="mb-4 text-lg font-semibold text-gray-900">{detailT('tripDetails')}</h2>
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm text-gray-500">{detailT('meetingPoint')}</p>
-              <p className="text-sm text-gray-900">{booking.tour.meeting_point || detailT('meetingPointFallback')}</p>
-            </div>
-            {booking.tour.inclusions && booking.tour.inclusions.length > 0 && (
-              <div>
-                <p className="text-sm text-gray-500">{detailT('included')}</p>
-                <ul className="list-inside list-disc text-sm text-gray-700">
-                  {booking.tour.inclusions.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              </div>
-            )}
+        <PurchasedMeeting meeting={booking.meeting} option={booking.option} />
+
+        {booking.tour.inclusions && booking.tour.inclusions.length > 0 && (
+          <div className="rounded-lg border border-gray-200 bg-white p-5">
+            <h2 className="font-semibold text-gray-900">{detailT('included')}</h2>
+            <ul className="mt-2 list-inside list-disc text-sm text-gray-700">
+              {booking.tour.inclusions.map((item) => <li key={item}>{item}</li>)}
+            </ul>
           </div>
-        </div>
+        )}
 
         <BookingStatusTimeline items={timeline} />
 
@@ -114,22 +94,6 @@ export default function BookingDetailClient({ reference, locale }: Props) {
 
       <aside className="space-y-6">
         <PaymentReceipt payment={booking.payment} />
-
-        {booking.status === 'confirmed' && (
-          <div className="rounded-lg border border-blue-100 bg-blue-50 p-4">
-            <h3 className="mb-2 font-semibold text-blue-900">Your Ticket & Voucher</h3>
-            <p className="mb-4 text-sm text-blue-700">
-              Download your PDF voucher and ticket details here.
-            </p>
-            <button
-              onClick={() => handleDownloadVoucher()}
-              disabled={isDownloading}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0A2540] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#FFB800] hover:text-[#0A2540] transition-colors disabled:opacity-50"
-            >
-              {isDownloading ? 'Downloading...' : 'Download PDF Voucher'}
-            </button>
-          </div>
-        )}
 
         <div className="rounded-lg bg-gray-50 p-4">
           <p className="mb-4 text-sm text-gray-600">

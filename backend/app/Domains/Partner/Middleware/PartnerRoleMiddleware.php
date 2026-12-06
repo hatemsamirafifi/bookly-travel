@@ -2,6 +2,7 @@
 
 namespace App\Domains\Partner\Middleware;
 
+use App\Domains\Partner\Support\PartnerReadAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,6 +22,9 @@ class PartnerRoleMiddleware
         if (! $partner) {
             abort(404);
         }
+
+        PartnerReadAccess::authorizeRoute($request, $user);
+        $request->attributes->set('partner_context', $partner);
 
         // Inject partner_id into request attributes for convenience
         $request->attributes->set('partner_id', $partner->id);

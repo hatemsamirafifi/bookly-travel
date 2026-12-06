@@ -19,7 +19,7 @@ beforeEach(function () {
     $this->owner = makePartner();
     $this->traveler = User::factory()->traveler()->create();
     $category = Category::create(['slug' => 'owner-bookings', 'name' => 'Owner bookings']);
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => $this->owner->id,
         'category_id' => $category->id,
         'slug' => 'owner-booking-' . bin2hex(random_bytes(6)),
@@ -31,6 +31,7 @@ beforeEach(function () {
         'group_size_max' => 10,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     addAvailabilityRule($this->tour);
     addTranslation($this->tour, 'en', 'Approved booking tour');
@@ -140,10 +141,11 @@ it('serializes a new booking behind concurrent owner eligibility or identity cha
         $ownerUser = $owner->user;
         $traveler = User::factory()->traveler()->create();
         $category = Category::create(['slug' => 'booking-owner-race-' . uniqid(), 'name' => 'Booking owner race']);
-        $tour = Tour::create([
+        $tour = Tour::forceCreate([
             'partner_id' => $owner->id, 'category_id' => $category->id,
             'slug' => 'booking-owner-race-' . uniqid(), 'source_locale' => 'en',
-            'status' => 'published', 'price_amount' => 5000,
+            'status' => 'published',
+            'availability_enabled' => true, 'price_amount' => 5000,
             'location' => 'Rome, Italy', 'duration_minutes' => 120,
             'duration_label' => '2 hours', 'group_size_min' => 1, 'group_size_max' => 10,
         ]);
@@ -151,6 +153,8 @@ it('serializes a new booking behind concurrent owner eligibility or identity cha
             'locale' => 'en', 'title' => 'Booking race source', 'description' => 'Booking race source description.',
         ]);
         AvailabilityRule::create([
+            'timezone' => 'UTC',
+            'start_time' => '09:00:00',
             'tour_id' => $tour->id, 'rule_type' => 'recurring',
             'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
         ]);

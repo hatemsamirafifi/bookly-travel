@@ -9,10 +9,9 @@ use App\Domains\Payment\Actions\WebhookHandlers\HandleInvoiceFinalized;
 use App\Domains\Payment\Actions\WebhookHandlers\HandleInvoicePaid;
 use App\Domains\Payment\Actions\WebhookHandlers\HandleInvoicePaymentFailed;
 use App\Domains\Payment\Actions\WebhookHandlers\HandlePaymentFailed;
-use App\Domains\Payment\Actions\WebhookHandlers\HandlePaymentSucceeded;
-use App\Domains\Payment\Actions\WebhookHandlers\HandleRefunded;
 use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
+use App\Domains\Payment\Services\StripeFinancialEvidence;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Event;
@@ -21,9 +20,8 @@ use Stripe\Webhook;
 class ProcessStripeWebhookAction
 {
     public function __construct(
-        private readonly HandlePaymentSucceeded $handlePaymentSucceeded,
+        private readonly ReconcileStripeFinancialEvents $financialEvents,
         private readonly HandlePaymentFailed $handlePaymentFailed,
-        private readonly HandleRefunded $handleRefunded,
         private readonly HandleDisputeCreated $handleDisputeCreated,
         private readonly HandleDisputeClosed $handleDisputeClosed,
         private readonly HandleAccountUpdated $handleAccountUpdated,
@@ -45,42 +43,54 @@ class ProcessStripeWebhookAction
             config('services.stripe.webhook_secret'),
         );
 
-        $toDispatch = DB::transaction(function () use ($event, $payload) {
-            $hash = hash('sha256', $payload);
+        $financial = in_array($event->type, StripeFinancialEvidence::EVENT_TYPES, true);
+        DB::transaction(function () use ($event, $payload, $financial): void {
+            $facts = $financial ? StripeFinancialEvidence::fromEvent($event->toArray()) : null;
 
             $inserted = StripeWebhookEvent::insertOrIgnore([
                 'stripe_event_id' => $event->id,
                 'event_type' => $event->type,
                 'processing_status' => 'received',
-                'payload_hash' => $hash,
-                'raw_payload' => $payload,
+                'payload_hash' => hash('sha256', $payload),
+                'raw_payload' => $financial || $event->type === 'payment_intent.payment_failed' ? null : $payload,
+                'financial_facts' => $financial ? json_encode($facts, JSON_THROW_ON_ERROR) : null,
                 'created_at' => now(),
             ]);
 
-            if (! $inserted) {
-                Log::info('Duplicate webhook event skipped', ['stripe_event_id' => $event->id]);
+            if ($financial) {
+                $work = StripeWebhookEvent::query()->where('stripe_event_id', $event->id)->firstOrFail();
+                if ($inserted && $event->type === 'invoice.paid' && $facts !== null
+                    && StripeFinancialEvidence::scope($facts)
+                    && $facts['account'] === 'platform'
+                    && $facts['livemode'] === ResolveVerifiedChargePayment::configuredLivemode()
+                    && ($invoiceId = StripeFinancialEvidence::id($facts['id'], 'in_')) !== null) {
+                    $invoice = $event->data['object'];
+                    $this->handleInvoicePaid->recordPaidInvoice($invoiceId, $invoice['hosted_invoice_url'] ?? null, $invoice['invoice_pdf'] ?? null);
+                }
 
-                return [];
+                DB::afterCommit(fn () => $this->financialEvents->process($work->id));
+
+                return;
             }
 
-            return $this->handleEvent($event, $event->id);
+            if ($inserted) {
+                $events = $this->handleEvent($event, $event->id);
+                DB::afterCommit(function () use ($events): void {
+                    foreach ($events as $domainEvent) {
+                        event($domainEvent);
+                    }
+                });
+            }
         });
-
-        foreach ($toDispatch as $domainEvent) {
-            event($domainEvent);
-        }
     }
 
     private function handleEvent(Event $event, string $eventId): array
     {
         return match ($event->type) {
-            'payment_intent.succeeded' => $this->handlePaymentSucceeded->execute($event, $eventId),
             'payment_intent.payment_failed' => $this->handlePaymentFailed->execute($event, $eventId),
-            'charge.refunded' => $this->handleRefunded->execute($event, $eventId),
             'charge.dispute.created' => $this->handleDisputeCreated->execute($event, $eventId),
             'charge.dispute.closed' => $this->handleDisputeClosed->execute($event, $eventId),
             'account.updated' => $this->handleAccountUpdated->execute($event, $eventId),
-            'invoice.paid' => $this->handleInvoicePaid->execute($event, $eventId),
             'invoice.payment_failed' => $this->handleInvoicePaymentFailed->execute($event, $eventId),
             'invoice.finalized' => $this->handleInvoiceFinalized->execute($event, $eventId),
             default => $this->handleUnsupportedEvent($event),

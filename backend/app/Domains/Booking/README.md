@@ -4,7 +4,7 @@
 
 ## Overview
 
-Booking creation and ownership, departure capacity, status changes, vouchers, public reference verification, and booking audit history.
+Booking creation and ownership, departure capacity, status changes, retired voucher responses, and booking audit history.
 
 ## Subdirectories & Boundaries
 
@@ -15,7 +15,7 @@ Booking creation and ownership, departure capacity, status changes, vouchers, pu
 - [Middleware](./Middleware/README.md) — Public declarations include `RateLimitBookingMiddleware`.
 - [Models](./Models/README.md) — Public declarations include `Booking`, `BookingAuditLog`.
 - [Resources](./Resources/README.md) — Public declarations include `PartnerBookingResource`.
-- [Services](./Services/README.md) — Public declarations include `AuditService`, `AvailabilityService`, `VoucherService`.
+- [Services](./Services/README.md) — Public declarations include `AuditService`, `AvailabilityService`.
 - [Transformers](./Transformers/README.md) — Public declarations include `VerificationTransformer`.
 
 ## Interface

@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import en from '../../../messages/en.json';
+
+const bookings = en.partner.bookings;
 
 test.describe('Partner Bookings Page', () => {
   test('should display bookings page heading', async ({ page }) => {
@@ -7,12 +10,25 @@ test.describe('Partner Bookings Page', () => {
     await expect(page.getByRole('heading', { name: /bookings/i })).toBeVisible();
   });
 
-  test('should show loading state while fetching bookings', async ({ page }) => {
-    // When the page first loads, it should show a loading indicator
-    // This is hard to test with real data, so we check the component structure
-    await page.goto('/en/partner/bookings');
-    // The page should eventually render content or empty state
-    await page.waitForLoadState('networkidle');
+  test('shows a localized loading state without viewport overflow', async ({ page }) => {
+    let releaseRequest: (() => void) | undefined;
+    const responsePending = new Promise<void>((resolve) => { releaseRequest = resolve; });
+    await page.route('**/api/partner/bookings?**', async (route) => {
+      await responsePending;
+      await route.continue();
+    });
+
+    try {
+      await page.setViewportSize({ width: 768, height: 900 });
+      await page.goto('/en/partner/bookings', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('status', { name: bookings.loading })).toBeVisible();
+      for (const width of [390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    } finally {
+      releaseRequest?.();
+    }
   });
 
   test('should show empty state when no bookings exist', async ({ page }) => {
@@ -30,7 +46,7 @@ test.describe('Partner Bookings Page', () => {
     await expect(page.getByRole('heading', { name: /no bookings/i })).toBeVisible();
   });
 
-  test('should display bookings table when data exists', async ({ page }) => {
+  test('shows bookings with the responsive layout', async ({ page }, testInfo) => {
     // Intercept API to return mock booking data
     await page.route('**/api/partner/bookings**', (route) =>
       route.fulfill({
@@ -42,30 +58,29 @@ test.describe('Partner Bookings Page', () => {
               id: 1,
               reference: 'BK-ABC123',
               status: 'confirmed',
-              tour_id: 1,
+              tour: { id: 1, title: 'Private walking tour', slug: 'private-walking-tour' },
               tour_date: '2026-06-15',
-              participants: [{ tier_id: 1, tier_name: 'Adult', count: 2, price_per_person: 50 }],
               total_participants: 2,
-              total_amount: 100,
-              currency: 'EUR',
+              total_price: { amount: 100 * 100, currency: 'EUR' },
             },
           ],
-          meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 },
+          can_open_details: true,
+          tours: [],
+          meta: { current_page: 1, last_page: 1, per_page: 25, total: 1 },
         }),
       })
     );
     await page.goto('/en/partner/bookings');
 
-    // Table headers should be visible
-    await expect(page.getByRole('columnheader', { name: 'Reference' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Tour' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Date' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Participants' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Total' })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
-
-    // Booking reference should appear
-    await expect(page.getByText('BK-ABC123')).toBeVisible();
+    if (testInfo.project.name.startsWith('mobile')) {
+      await expect(page.getByRole('heading', { name: 'Private walking tour' })).toBeVisible();
+      await expect(page.getByRole('table')).toHaveCount(0);
+    } else {
+      for (const label of ['Reference', 'Tour', 'Date', 'Participants', 'Total', 'Status']) {
+        await expect(page.getByRole('columnheader', { name: label })).toBeVisible();
+      }
+    }
+    await expect(page.getByRole('link', { name: 'BK-ABC123' })).toBeVisible();
   });
 
   test('should display status badges with correct colors', async ({ page }) => {
@@ -79,34 +94,28 @@ test.describe('Partner Bookings Page', () => {
               id: 1,
               reference: 'BK-CONF',
               status: 'confirmed',
-              tour_id: 1,
+              tour: { id: 1, title: 'Private walking tour', slug: 'private-walking-tour' },
               tour_date: '2026-06-15',
-              participants: [],
               total_participants: 1,
-              total_amount: 50,
-              currency: 'EUR',
+              total_price: { amount: 50 * 100, currency: 'EUR' },
             },
             {
               id: 2,
               reference: 'BK-COMP',
               status: 'completed',
-              tour_id: 1,
+              tour: { id: 1, title: 'Private walking tour', slug: 'private-walking-tour' },
               tour_date: '2026-05-01',
-              participants: [],
               total_participants: 2,
-              total_amount: 100,
-              currency: 'EUR',
+              total_price: { amount: 100 * 100, currency: 'EUR' },
             },
             {
               id: 3,
               reference: 'BK-CANC',
               status: 'cancelled',
-              tour_id: 1,
+              tour: { id: 1, title: 'Private walking tour', slug: 'private-walking-tour' },
               tour_date: '2026-04-01',
-              participants: [],
               total_participants: 1,
-              total_amount: 0,
-              currency: 'EUR',
+              total_price: { amount: 0 * 100, currency: 'EUR' },
             },
           ],
           meta: { current_page: 1, last_page: 1, per_page: 20, total: 3 },
@@ -116,9 +125,9 @@ test.describe('Partner Bookings Page', () => {
     await page.goto('/en/partner/bookings');
 
     // Status badges should display status text
-    await expect(page.getByText(/confirmed/i)).toBeVisible();
-    await expect(page.getByText(/completed/i)).toBeVisible();
-    await expect(page.getByText(/cancelled/i)).toBeVisible();
+    await expect(page.getByText('Confirmed', { exact: true }).filter({visible: true})).toBeVisible();
+    await expect(page.getByText('Completed', { exact: true }).filter({visible: true})).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).filter({visible: true})).toBeVisible();
   });
 
   test('should show error state when API fails', async ({ page }) => {
@@ -212,11 +221,8 @@ test.describe('Partner Booking Filters', () => {
     );
     await page.goto('/en/partner/bookings');
 
-    // Filter section should show "Filters" heading
-    await expect(page.getByText('Filters')).toBeVisible();
-
-    // Search input should be present
-    await expect(page.getByPlaceholder('Search by reference...')).toBeVisible();
+    await expect(page.getByRole('button', { name: bookings.filters.apply })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: bookings.filters.search })).toBeVisible();
   });
 
   test('should show clear all button when filters are active', async ({ page }) => {
@@ -233,14 +239,14 @@ test.describe('Partner Booking Filters', () => {
     await page.goto('/en/partner/bookings');
 
     // Type in search to activate a filter
-    const searchInput = page.getByPlaceholder('Search by reference...');
+    const searchInput = page.getByRole('searchbox', { name: bookings.filters.search });
     await searchInput.fill('BK-');
 
     // "Clear all" button should appear
-    await expect(page.getByText('Clear all')).toBeVisible();
+    await expect(page.getByRole('button', { name: bookings.filters.clear })).toBeVisible();
 
     // Clicking clear all should reset filters
-    await page.getByText('Clear all').click();
+    await page.getByRole('button', { name: bookings.filters.clear }).click();
     await expect(searchInput).toHaveValue('');
   });
 });

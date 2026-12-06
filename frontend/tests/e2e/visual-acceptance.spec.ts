@@ -125,8 +125,11 @@ for (const locale of locales) {
       await page.setViewportSize({ width, height: 900 });
       await authenticate(page, request, true);
       await page.goto(`/${locale}/partner`);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(messages[locale].partner.dashboard.title);
-      await expect(page.getByText(messages[locale].partner.dashboard.totalBookings, { exact: true })).toBeVisible();
+      const dashboard = messages[locale].partner.dashboard.actionCenter;
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText(dashboard.title);
+      await expect(main.getByText(dashboard.metrics.upcoming_confirmed, { exact: true })).toBeVisible();
+      await expect(main.getByRole('heading', { name: dashboard.departures, exact: true })).toBeVisible();
       await inspectPage(page, `partner-${locale}-${width}`);
       if (width === 390) {
         const menu = page.locator('header button').first();

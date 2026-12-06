@@ -66,9 +66,8 @@ describe('AvailabilityCalendar controlled selector', () => {
     expect(onSelect).toHaveBeenCalledWith(dates[7]);
   });
 
-  it('reports an empty offered list honestly instead of fabricating slots', () => {
+  it('renders no date controls for an empty list', () => {
     renderCalendar({ offeredDates: [], selectedDate: null, nextAvailableDate: null });
     expect(screen.queryByLabelText('Select a Date')).not.toBeInTheDocument();
-    expect(screen.getByText('Currently Unavailable')).toBeInTheDocument();
   });
 });

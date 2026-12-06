@@ -5,7 +5,11 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Payment\Actions\CreatePaymentIntentAction;
 use App\Domains\Payment\Actions\ProcessStripeWebhookAction;
+use App\Domains\Payment\Actions\WebhookHandlers\HandleInvoiceFinalized;
+use App\Domains\Payment\Actions\WebhookHandlers\HandleInvoicePaid;
+use App\Domains\Payment\Actions\WebhookHandlers\HandleInvoicePaymentFailed;
 use App\Domains\Payment\Contracts\PaymentGateway;
+use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
 use App\Domains\Payment\Models\FinancialLedgerEntry;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Services\ApplicationFeeCalculator;
@@ -18,6 +22,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Stripe\ApiRequestor;
+use Stripe\Event;
 use Stripe\HttpClient\ClientInterface;
 
 uses(RefreshDatabase::class);
@@ -85,6 +90,7 @@ it('routes destination charge and retains platform commission when partner has a
         'total_price' => 20000, // 200.00 EUR
         'currency' => 'EUR',
         'status' => Booking::STATUS_PENDING_PAYMENT,
+        'pending_expires_at' => now()->addMinutes(15),
     ]);
 
     $gatewayMock = Mockery::mock(PaymentGateway::class);
@@ -104,7 +110,7 @@ it('routes destination charge and retains platform commission when partner has a
         )
         ->andReturn('pi_destination_test_secret_xyz');
 
-    $action = new CreatePaymentIntentAction($gatewayMock, new ApplicationFeeCalculator);
+    $action = new CreatePaymentIntentAction($gatewayMock, Mockery::mock(PaymentRecoveryGateway::class), new ApplicationFeeCalculator);
     $clientSecret = $action->execute($booking);
 
     expect($clientSecret)->toBe('pi_destination_test_secret_xyz');
@@ -302,7 +308,7 @@ it('conceals Stripe partner endpoints from authenticated travelers', function (s
     'dashboard' => ['GET', '/api/partner/stripe/dashboard'],
 ]);
 
-it('confirms booking and creates ledger charge on invoice.paid webhook', function () {
+it('updates documents only for an already bound invoice without creating a payment or changing booking state', function () {
     $category = Category::firstOrCreate(['slug' => 'tours'], ['name' => 'Tours']);
     $partnerUser = User::factory()->partner()->create();
     $partner = Partner::create(['user_id' => $partnerUser->id]);
@@ -330,10 +336,11 @@ it('confirms booking and creates ledger charge on invoice.paid webhook', functio
         'price_per_person' => 10000,
         'total_price' => 50000,
         'currency' => 'EUR',
-        'status' => Booking::STATUS_PENDING_PAYMENT,
+        'status' => Booking::STATUS_EXPIRED,
+        'stripe_payment_intent_id' => 'pi_original_booking',
     ]);
 
-    $payload = json_encode([
+    $payload = [
         'id' => 'evt_inv_paid_' . uniqid(),
         'type' => 'invoice.paid',
         'data' => [
@@ -349,30 +356,38 @@ it('confirms booking and creates ledger charge on invoice.paid webhook', functio
                 ],
             ],
         ],
-    ]);
+    ];
 
-    config(['services.stripe.webhook_secret' => 'whsec_connect']);
+    $paid = app(HandleInvoicePaid::class);
+    $finalized = app(HandleInvoiceFinalized::class);
+    $failed = app(HandleInvoicePaymentFailed::class);
+    $finalized->execute(Event::constructFrom(array_replace($payload, ['type' => 'invoice.finalized'])), 'evt_unbound_finalized');
+    $failed->execute(Event::constructFrom(array_replace($payload, ['type' => 'invoice.payment_failed'])), 'evt_unbound_failed');
+    $paid->execute(Event::constructFrom($payload), 'evt_unbound_paid');
 
-    $timestamp = time();
-    $signature = hash_hmac('sha256', "{$timestamp}.{$payload}", 'whsec_connect');
+    expect($booking->fresh()->stripe_invoice_id)->toBeNull();
 
-    $action = app(ProcessStripeWebhookAction::class);
-    $action->execute($payload, "t={$timestamp},v1={$signature}");
+    $booking->update(['stripe_invoice_id' => 'in_test_123', 'stripe_invoice_status' => 'open']);
+    $paid->execute(Event::constructFrom($payload + ['account' => 'acct_other_scope']), 'evt_wrong_invoice_account');
+    expect($booking->fresh()->stripe_invoice_status)->toBe('open');
+
+    $paid->execute(Event::constructFrom($payload), $payload['id']);
+    $replayed = Event::constructFrom(array_replace($payload, ['type' => 'invoice.finalized', 'data' => ['object' => [
+        'id' => 'in_test_123',
+        'status' => 'open',
+        'hosted_invoice_url' => 'https://invoice.stripe.com/stale_document',
+    ]]]));
+    $finalized->execute($replayed, 'evt_stale_finalized');
 
     $booking->refresh();
-    expect($booking->status)->toBe(Booking::STATUS_CONFIRMED);
-
-    $payment = Payment::where('booking_id', $booking->id)->first();
-    expect($payment)->not->toBeNull()
-        ->and($payment->status)->toBe('succeeded')
-        ->and($payment->amount)->toBe(50000)
-        ->and($payment->metadata['invoice_id'])->toBe('in_test_123');
-
-    $ledgerEntry = FinancialLedgerEntry::where('booking_id', $booking->id)
-        ->where('entry_type', 'debit')
-        ->first();
-    expect($ledgerEntry)->not->toBeNull()
-        ->and($ledgerEntry->amount)->toBe(50000);
+    expect($booking->status)->toBe(Booking::STATUS_EXPIRED)
+        ->and($booking->stripe_payment_intent_id)->toBe('pi_original_booking')
+        ->and($booking->stripe_invoice_id)->toBe('in_test_123')
+        ->and($booking->stripe_invoice_url)->toBe('https://invoice.stripe.com/test_123')
+        ->and($booking->stripe_invoice_pdf)->toBe('https://invoice.stripe.com/test_123/pdf')
+        ->and($booking->stripe_invoice_status)->toBe('paid')
+        ->and(Payment::where('booking_id', $booking->id)->exists())->toBeFalse()
+        ->and(FinancialLedgerEntry::where('booking_id', $booking->id)->exists())->toBeFalse();
 });
 
 it('provides partner Stripe status via API', function () {

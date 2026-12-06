@@ -3,17 +3,20 @@
 use App\Domains\Booking\Actions\CancelBookingAction;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\BookingAuditLog;
-use App\Domains\Booking\Services\VoucherService;
+use App\Domains\Booking\Models\BookingNotificationIntent;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Payment\Actions\CreatePaymentIntentAction;
 use App\Domains\Payment\Actions\ProcessRefundAction;
 use App\Domains\Payment\Actions\ProcessStripeWebhookAction;
-use App\Domains\Payment\Contracts\PaymentGateway;
+use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\DTOs\ChargeFacts;
+use App\Domains\Payment\DTOs\RefundFacts;
 use App\Domains\Payment\Events\PaymentFailed;
 use App\Domains\Payment\Listeners\NotifyAdminOnPaymentFailure;
 use App\Domains\Payment\Models\FinancialLedgerEntry;
 use App\Domains\Payment\Models\Payment;
-use App\Domains\Payment\Services\ApplicationFeeCalculator;
+use App\Domains\Payment\Models\RefundCommand;
+use App\Domains\Payment\Services\LedgerService;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
 use App\Domains\Payment\Services\StripeService;
 use App\Events\BookingEmailDeliveryFailed;
@@ -24,6 +27,7 @@ use App\Models\Tour;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -50,7 +54,7 @@ use Stripe\HttpClient\ClientInterface;
  *      a body param), enriches intents with metadata for Connect AND
  *      non-Connect charges, and passes Connect refund flags. Plus the
  *      fail-closed staging/production configuration guard, the
- *      deterministic-endpoint environment clamp, and voucher URL propagation.
+ *      and deterministic-endpoint environment clamp.
  *
  * Transaction-level note: RefreshDatabase wraps every test in an ambient
  * transaction, so the ambient level is 1, not 0. "Outside the transaction"
@@ -210,18 +214,32 @@ if (! function_exists('makeHardeningPaidBooking')) {
             'card_brand' => 'visa',
         ]);
 
-        FinancialLedgerEntry::create([
-            'booking_id' => $booking->id,
-            'payment_id' => $payment->id,
-            'entry_type' => 'debit',
-            'amount' => $amount,
-            'currency' => 'EUR',
-            'actor' => 'system',
-            'description' => 'Payment captured for booking ' . $booking->reference,
-        ]);
+        $effect = app(LedgerService::class)->recordVerifiedCharge($payment, new ChargeFacts(
+            'ch_' . $payment->stripe_payment_intent_id, $payment->stripe_payment_intent_id, $amount, 'EUR', 'platform', false,
+        ));
+        $booking->update(['stripe_payment_intent_id' => $payment->stripe_payment_intent_id, 'confirmed_charge_effect_id' => $effect->id]);
 
         return $booking;
     }
+}
+
+function hardeningRefund(ChargeFacts $capture, string $id, ?int $amount = null): RefundFacts
+{
+    return new RefundFacts($id, $capture->id, $capture->paymentIntentId, $amount ?? $capture->amount,
+        $capture->currency, $capture->account, $capture->livemode, 'succeeded');
+}
+
+function hardeningRefundFacts(Booking $booking, string $refundId): RefundFacts
+{
+    $intentId = hardeningChargeIntent($booking);
+
+    return new RefundFacts($refundId, 'ch_' . $intentId, $intentId, $booking->total_price, 'EUR', 'platform', false, 'succeeded');
+}
+
+function recordHardeningCancellation(Booking $booking, ProcessRefundAction $refunds): void
+{
+    $booking->update(['status' => Booking::STATUS_CANCELLED]);
+    $refunds->recordCancellationRefund($booking);
 }
 
 if (! function_exists('hardeningChargeIntent')) {
@@ -253,6 +271,7 @@ if (! function_exists('makeHardeningConnectTourBooking')) {
             'total_price' => 20000,
             'currency' => 'EUR',
             'status' => Booking::STATUS_PENDING_PAYMENT,
+            'pending_expires_at' => now()->addMinutes(15),
             'locale' => 'en',
         ]);
     }
@@ -278,6 +297,7 @@ if (! function_exists('makeHardeningPlainTourBooking')) {
             'total_price' => 20000,
             'currency' => 'EUR',
             'status' => Booking::STATUS_PENDING_PAYMENT,
+            'pending_expires_at' => now()->addMinutes(15),
             'locale' => 'en',
         ]);
     }
@@ -457,18 +477,54 @@ it('never logs the Slack webhook URL when a dispute alert transport exception em
     });
 
     assertNoSlackWebhookLeak($logs);
-    expect(collect($logs)->contains(fn (string $entry) => str_contains($entry, 'Slack admin alert failed')
-        && str_contains($entry, '[REDACTED_WEBHOOK_URL]')))->toBeTrue();
+    expect(BookingNotificationIntent::where('purpose', 'administrator_alert')->where('last_error', 'admin_delivery_uncertain')->exists())->toBeTrue();
     // The dispute still committed despite the Slack transport failure.
     expect(Payment::where('stripe_payment_intent_id', $intentId)->where('status', 'disputed')->exists())->toBeTrue();
 });
 
+it('records dispute outcomes without changing terminal booking states or fabricating a credit', function (string $bookingStatus, string $outcome, string $paymentStatus) {
+    Http::fake();
+    $booking = makeHardeningPaidBooking(makeHardeningTour());
+    $booking->update(['status' => $bookingStatus]);
+    $intentId = hardeningChargeIntent($booking);
+    $dispute = ['id' => 'dp_hardening_terminal', 'payment_intent' => $intentId];
+
+    hardeningSignedWebhook([
+        'id' => 'evt_hardening_dispute_open',
+        'type' => 'charge.dispute.created',
+        'data' => ['object' => $dispute],
+    ]);
+
+    expect($booking->fresh()->status)->toBe($bookingStatus);
+
+    hardeningSignedWebhook([
+        'id' => 'evt_hardening_dispute_closed',
+        'type' => 'charge.dispute.closed',
+        'data' => ['object' => $dispute + ['status' => $outcome]],
+    ]);
+
+    hardeningSignedWebhook([
+        'id' => 'evt_hardening_dispute_open_reordered',
+        'type' => 'charge.dispute.created',
+        'data' => ['object' => $dispute],
+    ]);
+
+    $payment = Payment::where('stripe_payment_intent_id', $intentId)->where('type', 'charge')->firstOrFail();
+    expect($booking->fresh()->status)->toBe($bookingStatus)
+        ->and($payment->status)->toBe($paymentStatus)
+        ->and($payment->metadata['stripe_disputes']['dp_hardening_terminal'])->toBe($outcome)
+        ->and(Payment::where('booking_id', $booking->id)->where('type', 'refund')->exists())->toBeFalse()
+        ->and(FinancialLedgerEntry::where('booking_id', $booking->id)->pluck('entry_type')->all())->toBe(['debit']);
+})->with([
+    'expired and won' => [Booking::STATUS_EXPIRED, 'won', 'succeeded'],
+    'cancelled and won' => [Booking::STATUS_CANCELLED, 'won', 'succeeded'],
+    'completed and lost' => [Booking::STATUS_COMPLETED, 'lost', 'disputed'],
+]);
+
 it('never logs the Slack webhook URL when a refund fails during cancellation and the Slack alert also fails', function () {
     config(['services.slack.admin_webhook_url' => 'https://hooks.slack.com/services/hardening/admin-alert']);
-
     $booking = makeHardeningPaidBooking(makeHardeningTour());
     $ambientLevel = DB::transactionLevel();
-
     $slackLevels = [];
     $logs = hardeningCaptureLogs(function () use ($booking, &$slackLevels): void {
         Http::fake(function () use (&$slackLevels) {
@@ -476,292 +532,181 @@ it('never logs the Slack webhook URL when a refund fails during cancellation and
 
             return Http::response('no service', 500);
         });
-
-        // Stripe fails with a message that embeds a Slack webhook URL — the
-        // ProcessRefundAction failure path must sanitize it everywhere.
-        $this->mock(PaymentGateway::class)
-            ->shouldReceive('refund')
-            ->once()
-            ->andThrow(new RuntimeException(
-                'Stripe refund endpoint unreachable; ops hint https://hooks.slack.com/services/T333/B333/REDACTME'
-            ));
-
-        $result = app(CancelBookingAction::class)->execute($booking->reference, $booking->traveler_id);
-
-        expect($result['status'])->toBe(Booking::STATUS_CANCELLED);
+        $mock = $this->mock(PaymentRecoveryGateway::class);
+        $mock->shouldReceive('refundsForCharge')->andReturn([]);
+        $mock->shouldReceive('requestRefund')->once()->andThrow(new RuntimeException(
+            'Synthetic provider error https://hooks.slack.com/services/T333/B333/REDACTME',
+        ));
+        app(CancelBookingAction::class)->execute($booking->reference, $booking->traveler_id);
     });
 
-    // The cancellation stayed committed through the Stripe failure AND the
-    // Slack 500; the refund row is marked failed for a later retry.
-    expect($booking->fresh()->status)->toBe(Booking::STATUS_CANCELLED);
+    expect($booking->fresh()->status)->toBe(Booking::STATUS_CANCELLED)
+        ->and($slackLevels)->toBe([$ambientLevel])
+        ->and(Payment::where('booking_id', $booking->id)->where('type', 'refund')->count())->toBe(0);
     expect(BookingAuditLog::where('booking_id', $booking->id)->where('action', 'cancelled')->exists())->toBeTrue();
-
-    $refundRow = Payment::where('booking_id', $booking->id)->where('type', 'refund')->firstOrFail();
-    expect($refundRow->status)->toBe('failed')
-        ->and($refundRow->metadata['last_error_class'])->toBe(RuntimeException::class)
-        ->and($refundRow->metadata['failed_at'])->not->toBeNull();
-
-    // The Slack alert ran outside the (already committed) transaction.
-    expect($slackLevels)->toBe([$ambientLevel]);
-
+    $command = RefundCommand::where('booking_id', $booking->id)->firstOrFail();
+    expect($command->status)->toBe(RefundCommand::STATUS_UNRESOLVED)->and($command->next_attempt_at)->not->toBeNull();
+    expect(BookingNotificationIntent::where('subject_type', 'refund_command')->where('subject_id', $command->id)
+        ->whereNull('sent_at')->exists())->toBeTrue();
     assertNoSlackWebhookLeak($logs);
-    $refundAlert = collect($logs)->first(fn (string $entry) => str_contains($entry, 'ADMIN ALERT: Refund failed for booking'));
-    expect($refundAlert)->not->toBeNull()
-        ->and($refundAlert)->toContain('[REDACTED_WEBHOOK_URL]');
-    expect(collect($logs)->contains(fn (string $entry) => str_contains($entry, 'Slack admin alert failed') && str_contains($entry, 'HTTP 500')))->toBeTrue();
 });
-
-/*
- * 2 + 3. Cancellation: refund outside the transaction, emails after commit.
- */
 
 it('executes the Stripe refund outside the cancellation transaction and sends cancellation emails after commit', function () {
     $booking = makeHardeningPaidBooking(makeHardeningTour());
-    $intentId = hardeningChargeIntent($booking);
     $ambientLevel = DB::transactionLevel();
     Mail::fake();
-
     $refundLevels = [];
-    $this->mock(PaymentGateway::class)
-        ->shouldReceive('refund')
-        ->once()
-        ->with($intentId, 'refund_' . $booking->reference)
-        ->andReturnUsing(function () use (&$refundLevels): string {
-            // If the refund ever ran inside the cancellation transaction this
-            // would record ambient + 1 and fail the expectation below.
-            $refundLevels[] = DB::transactionLevel();
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')->once()->andReturnUsing(function (ChargeFacts $capture) use (&$refundLevels): RefundFacts {
+        $refundLevels[] = DB::transactionLevel();
 
-            return 're_hardening_after_commit';
-        });
-
+        return hardeningRefund($capture, 're_hardening_after_commit');
+    });
     $result = app(CancelBookingAction::class)->execute($booking->reference, $booking->traveler_id);
 
-    expect($refundLevels)->toBe([$ambientLevel])
-        ->and($result['status'])->toBe(Booking::STATUS_CANCELLED)
+    expect($refundLevels)->toBe([$ambientLevel])->and($result['status'])->toBe(Booking::STATUS_CANCELLED)
         ->and($result['cancelled_at'])->not->toBeNull();
-
-    // Traveler mail is sent after commit; partner mail is queued after commit.
     Mail::assertSent(BookingCancelledMail::class, fn (BookingCancelledMail $mail) => $mail->booking->reference === $booking->reference);
-    Mail::assertQueued(PartnerBookingCancelledMail::class, fn (PartnerBookingCancelledMail $mail) => $mail->booking->reference === $booking->reference);
-
+    Mail::assertSent(PartnerBookingCancelledMail::class, fn (PartnerBookingCancelledMail $mail) => $mail->booking->reference === $booking->reference);
     $refundRow = Payment::where('booking_id', $booking->id)->where('type', 'refund')->firstOrFail();
-    expect($refundRow->status)->toBe('refunded')
-        ->and($refundRow->stripe_refund_id)->toBe('re_hardening_after_commit')
+    expect($refundRow->status)->toBe('refunded')->and($refundRow->stripe_refund_id)->toBe('re_hardening_after_commit')
         ->and($refundRow->amount)->toBe(10000);
-
     expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(1);
 });
 
 it('keeps the committed cancellation when the cancellation mail fails', function () {
     $booking = makeHardeningPaidBooking(makeHardeningTour());
-
     Mail::shouldReceive('to')->andThrow(new RuntimeException('SMTP transport down'));
-    $this->mock(PaymentGateway::class)
-        ->shouldReceive('refund')
-        ->once()
-        ->andReturn('re_hardening_mail_fail');
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')->once()
+        ->andReturnUsing(fn (ChargeFacts $capture) => hardeningRefund($capture, 're_hardening_mail_fail'));
 
     $result = app(CancelBookingAction::class)->execute($booking->reference, $booking->traveler_id);
-
-    // Mail failure is contained after commit: the cancellation, refund, and
-    // audit all survive.
-    expect($result['status'])->toBe(Booking::STATUS_CANCELLED)
-        ->and($booking->fresh()->status)->toBe(Booking::STATUS_CANCELLED);
+    expect($result['status'])->toBe(Booking::STATUS_CANCELLED)->and($booking->fresh()->status)->toBe(Booking::STATUS_CANCELLED);
     expect(BookingAuditLog::where('booking_id', $booking->id)->where('action', 'cancelled')->exists())->toBeTrue();
     expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->where('status', 'refunded')->count())->toBe(1);
+    expect(BookingNotificationIntent::where('booking_id', $booking->id)->where('purpose', 'cancellation')->whereNull('sent_at')->count())->toBe(2);
 });
-
-/*
- * 4. ProcessRefundAction retry-safe, idempotent refund coordination.
- */
 
 it('refunds exactly once when executed twice after a succeeded refund', function () {
     $booking = makeHardeningPaidBooking(makeHardeningTour());
-    $intentId = hardeningChargeIntent($booking);
-
-    $this->mock(PaymentGateway::class)
-        ->shouldReceive('refund')
-        ->once()
-        ->with($intentId, 'refund_' . $booking->reference)
-        ->andReturn('re_hardening_once');
-
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')->once()->andReturnUsing(fn (ChargeFacts $capture) => hardeningRefund($capture, 're_hardening_once'));
     $action = app(ProcessRefundAction::class);
+    recordHardeningCancellation($booking, $action);
     $action->execute($booking);
     $action->execute($booking);
 
-    expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->count())->toBe(1);
     expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->where('status', 'refunded')->count())->toBe(1);
     expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(1);
 });
 
-it('reuses the same idempotency key and recovers to refunded when a retry follows a failed refund', function () {
+it('reuses the same frozen request when a retry follows an ambiguous provider response', function () {
     $booking = makeHardeningPaidBooking(makeHardeningTour());
-    $intentId = hardeningChargeIntent($booking);
+    $requests = [];
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')->twice()->andReturnUsing(function (ChargeFacts $capture, ...$params) use (&$requests): RefundFacts {
+        $requests[] = [$capture->id, $params];
+        if (count($requests) === 1) {
+            throw new RuntimeException('Synthetic ambiguous provider result');
+        }
 
-    $idempotencyKeys = [];
-    $this->mock(PaymentGateway::class)
-        ->shouldReceive('refund')
-        ->twice()
-        ->andReturnUsing(function (string $paymentIntentId, ?string $idempotencyKey = null) use (&$idempotencyKeys): string {
-            $idempotencyKeys[] = $idempotencyKey;
-
-            if (count($idempotencyKeys) === 1) {
-                throw new RuntimeException('Stripe outage during refund');
-            }
-
-            return 're_hardening_recovered';
-        });
-
+        return hardeningRefund($capture, 're_hardening_recovered');
+    });
     $action = app(ProcessRefundAction::class);
+    recordHardeningCancellation($booking, $action);
     $action->execute($booking);
+    $command = RefundCommand::where('booking_id', $booking->id)->firstOrFail();
+    expect($command->status)->toBe(RefundCommand::STATUS_UNRESOLVED);
+    expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(0);
 
-    // First attempt failed cleanly: claimed row marked failed, no rethrow.
-    $failedRow = Payment::where('booking_id', $booking->id)->where('type', 'refund')->firstOrFail();
-    expect($failedRow->status)->toBe('failed')
-        ->and($failedRow->metadata['last_error_class'])->toBe(RuntimeException::class);
-
+    $this->travelTo(Carbon::parse($command->next_attempt_at)->addSecond());
     $action->execute($booking);
-
-    expect($idempotencyKeys)->toBe(['refund_' . $booking->reference, 'refund_' . $booking->reference]);
-
-    // Exactly one refund row and one credit ledger entry after the retry.
-    expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->count())->toBe(1);
-    expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->where('status', 'refunded')->count())->toBe(1)
-        ->and(Payment::where('booking_id', $booking->id)->where('type', 'refund')->value('stripe_refund_id'))->toBe('re_hardening_recovered');
+    expect($requests[0])->toBe($requests[1])
+        ->and($command->fresh()->status)->toBe(RefundCommand::STATUS_COMPLETE);
+    expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->value('stripe_refund_id'))->toBe('re_hardening_recovered');
     expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(1);
 });
 
-it('reconciles a pending refund row to refunded when the charge.refunded webhook arrives first', function () {
+it('reconciles a pending refund row when the charge.refunded webhook arrives first', function () {
     $booking = makeHardeningPaidBooking(makeHardeningTour());
-    $intentId = hardeningChargeIntent($booking);
-
-    // ProcessRefundAction has claimed the refund (pending row created) and is
-    // mid-flight when the authoritative Stripe webhook arrives.
+    $facts = hardeningRefundFacts($booking, 're_hardening_webhook');
     Payment::create([
-        'booking_id' => $booking->id,
-        'stripe_payment_intent_id' => $intentId,
-        'stripe_refund_id' => null,
-        'type' => 'refund',
-        'amount' => 10000,
-        'currency' => 'EUR',
-        'status' => 'pending',
+        'booking_id' => $booking->id, 'stripe_payment_intent_id' => $facts->paymentIntentId,
+        'type' => 'refund', 'amount' => 10000, 'currency' => 'EUR', 'status' => 'pending',
     ]);
-
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->once()->with($facts->chargeId, 'platform', false)->andReturn([$facts]);
+    $mock->shouldNotReceive('requestRefund');
     hardeningSignedWebhook([
-        'id' => 'evt_hard_refunded_1',
-        'type' => 'charge.refunded',
-        'data' => ['object' => [
-            'id' => 'ch_hardening_1',
-            'payment_intent' => $intentId,
-            'currency' => 'eur',
-            'refunds' => ['data' => [['id' => 're_hardening_webhook', 'amount' => 10000]]],
-        ]],
+        'id' => 'evt_hard_refunded_1', 'type' => 'charge.refunded', 'livemode' => false,
+        'data' => ['object' => ['id' => $facts->chargeId, 'payment_intent' => $facts->paymentIntentId, 'currency' => 'eur']],
     ]);
-
-    // The pending row was reconciled in place — no duplicate row, no
-    // duplicate credit — with the Stripe refund id backfilled from the event.
-    expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->count())->toBe(1);
-    $refundRow = Payment::where('booking_id', $booking->id)->where('type', 'refund')->firstOrFail();
-    expect($refundRow->status)->toBe('refunded')
-        ->and($refundRow->stripe_refund_id)->toBe('re_hardening_webhook');
-    expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(1);
-
-    // A late ProcessRefundAction retry recognizes the reconciled state and
-    // never calls Stripe again.
-    $this->mock(PaymentGateway::class)->shouldReceive('refund')->never();
+    $refund = Payment::where('booking_id', $booking->id)->where('type', 'refund')->where('stripe_refund_id', $facts->id)->sole();
+    expect($refund->status)->toBe('refunded');
     app(ProcessRefundAction::class)->execute($booking);
-
-    expect(Payment::where('booking_id', $booking->id)->where('type', 'refund')->count())->toBe(1);
     expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(1);
 });
 
-it('skips Stripe when a fresh in-flight pending refund exists and re-claims a stale pending refund older than 5 minutes', function () {
+it('honors the fresh legacy refund claim and reuses its exact request after the claim ages', function () {
     $booking = makeHardeningPaidBooking(makeHardeningTour());
     $intentId = hardeningChargeIntent($booking);
-
-    $pendingRefund = Payment::create([
-        'booking_id' => $booking->id,
-        'stripe_payment_intent_id' => $intentId,
-        'stripe_refund_id' => null,
-        'type' => 'refund',
-        'amount' => 10000,
-        'currency' => 'EUR',
-        'status' => 'pending',
+    Payment::create([
+        'booking_id' => $booking->id, 'stripe_payment_intent_id' => $intentId,
+        'type' => 'refund', 'amount' => 10000, 'currency' => 'EUR', 'status' => 'pending',
     ]);
+    $mock = $this->mock(PaymentRecoveryGateway::class);
+    $mock->shouldReceive('refundsForCharge')->andReturn([]);
+    $mock->shouldReceive('requestRefund')->once()
+        ->withArgs(fn (ChargeFacts $capture, string $key, ?int $amount, bool $reverse, bool $fee, bool $legacy) => $capture->paymentIntentId === $intentId && $key === 'refund_' . $booking->reference && $amount === null && $legacy)
+        ->andReturnUsing(fn (ChargeFacts $capture) => hardeningRefund($capture, 're_hardening_stale_recovered'));
+    $action = app(ProcessRefundAction::class);
+    recordHardeningCancellation($booking, $action);
+    $action->execute($booking);
+    expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(0);
 
-    // 1) Fresh in-flight pending row (< 5 min old): must skip Stripe call.
-    $this->mock(PaymentGateway::class)->shouldReceive('refund')->never();
-    app(ProcessRefundAction::class)->execute($booking);
-    expect($pendingRefund->fresh()->status)->toBe('pending');
-
-    // 2) Stale pending row (> 5 min old): re-claims, bumps updated_at, and completes refund.
-    $staleTimestamp = now()->subMinutes(10);
-    $pendingRefund->forceFill(['updated_at' => $staleTimestamp])->save();
-
-    $this->mock(PaymentGateway::class)
-        ->shouldReceive('refund')
-        ->once()
-        ->with($intentId, 'refund_' . $booking->reference)
-        ->andReturn('re_hardening_stale_recovered');
-
-    app(ProcessRefundAction::class)->execute($booking);
-
-    $recovered = $pendingRefund->fresh();
-    expect($recovered->status)->toBe('refunded')
-        ->and($recovered->stripe_refund_id)->toBe('re_hardening_stale_recovered')
-        ->and($recovered->updated_at->gt($staleTimestamp))->toBeTrue();
+    $this->travel(6)->minutes();
+    $action->execute($booking);
+    expect(Payment::where('booking_id', $booking->id)->where('stripe_refund_id', 're_hardening_stale_recovered')->value('status'))->toBe('refunded');
     expect(FinancialLedgerEntry::where('booking_id', $booking->id)->where('entry_type', 'credit')->count())->toBe(1);
 });
 
-it('omits refund_application_fee on a Connect refund when application_fee_amount is 0 and reconciles a failed refund via webhook', function () {
+it('omits the zero Connect application fee and reconciles a verified refund for a failed claim', function () {
     $tour = makeHardeningTour();
-    $zeroFeeBooking = makeHardeningPaidBooking($tour, [
-        'destination_account_id' => 'acct_hardening_123',
-        'application_fee_amount' => 0,
-    ]);
-
-    $client = new HardeningStripeHttpClient([
-        ['id' => 're_hard_zero_fee', 'object' => 'refund'],
-    ]);
+    $zeroFeeBooking = makeHardeningPaidBooking($tour, ['destination_account_id' => 'acct_hardening_123', 'application_fee_amount' => 0]);
+    $zeroFee = hardeningRefundFacts($zeroFeeBooking, 're_hard_zero_fee');
+    $capture = new ChargeFacts($zeroFee->chargeId, $zeroFee->paymentIntentId, $zeroFee->amount, 'EUR', 'platform', false);
+    $client = new HardeningStripeHttpClient([[
+        'id' => $zeroFee->id, 'object' => 'refund', 'charge' => $zeroFee->chargeId, 'payment_intent' => $zeroFee->paymentIntentId,
+        'amount' => $zeroFee->amount, 'currency' => 'eur', 'status' => 'succeeded',
+    ]]);
     ApiRequestor::setHttpClient($client);
-
     try {
-        app(ProcessRefundAction::class)->execute($zeroFeeBooking);
+        $result = app(StripeService::class)->requestRefund($capture, 'synthetic-zero-fee', $capture->amount, true, false);
     } finally {
         ApiRequestor::setHttpClient(null);
     }
+    [$request] = $client->requests;
+    expect($request['params']['reverse_transfer'])->toBe('true')
+        ->and(array_key_exists('refund_application_fee', $request['params']))->toBeFalse()->and($result->id)->toBe($zeroFee->id);
 
-    [$req] = $client->requests;
-    expect($req['params']['reverse_transfer'])->toBe('true')
-        ->and(array_key_exists('refund_application_fee', $req['params']))->toBeFalse();
-
-    // Also verify HandleRefunded reconciles a previously failed refund row.
     $failedBooking = makeHardeningPaidBooking($tour);
-    $failedIntent = hardeningChargeIntent($failedBooking);
+    $facts = hardeningRefundFacts($failedBooking, 're_hardening_from_failed');
     Payment::create([
-        'booking_id' => $failedBooking->id,
-        'stripe_payment_intent_id' => $failedIntent,
-        'stripe_refund_id' => null,
-        'type' => 'refund',
-        'amount' => 10000,
-        'currency' => 'EUR',
-        'status' => 'failed',
+        'booking_id' => $failedBooking->id, 'stripe_payment_intent_id' => $facts->paymentIntentId,
+        'type' => 'refund', 'amount' => 10000, 'currency' => 'EUR', 'status' => 'failed',
     ]);
-
     hardeningSignedWebhook([
-        'id' => 'evt_hard_refunded_from_failed',
-        'type' => 'charge.refunded',
-        'data' => ['object' => [
-            'id' => 'ch_hardening_failed_rec',
-            'payment_intent' => $failedIntent,
-            'currency' => 'eur',
-            'refunds' => ['data' => [['id' => 're_hardening_from_failed', 'amount' => 10000]]],
-        ]],
+        'id' => 'evt_hard_refunded_from_failed', 'type' => 'refund.updated', 'livemode' => false,
+        'data' => ['object' => ['id' => $facts->id, 'charge' => $facts->chargeId, 'payment_intent' => $facts->paymentIntentId,
+            'amount' => $facts->amount, 'currency' => 'eur', 'status' => 'succeeded']],
     ]);
-
-    $reconciled = Payment::where('booking_id', $failedBooking->id)->where('type', 'refund')->firstOrFail();
-    expect($reconciled->status)->toBe('refunded')
-        ->and($reconciled->stripe_refund_id)->toBe('re_hardening_from_failed');
+    expect(Payment::where('booking_id', $failedBooking->id)->where('stripe_refund_id', $facts->id)->value('status'))->toBe('refunded');
+    expect(FinancialLedgerEntry::where('booking_id', $failedBooking->id)->where('entry_type', 'credit')->count())->toBe(1);
 });
 
 /*
@@ -808,7 +753,7 @@ it('attaches booking metadata to PaymentIntents for both Connect and non-Connect
     ApiRequestor::setHttpClient($client);
 
     try {
-        $action = new CreatePaymentIntentAction(app(StripeService::class), new ApplicationFeeCalculator);
+        $action = app(CreatePaymentIntentAction::class);
         $action->execute($connectBooking);
         $action->execute($plainBooking);
     } finally {
@@ -832,46 +777,44 @@ it('attaches booking metadata to PaymentIntents for both Connect and non-Connect
         ->and(collect($plainRequest['headers']))->toContain('Idempotency-Key: ' . $plainBooking->idempotency_key);
 });
 
-it('passes reverse_transfer and refund_application_fee for Connect charges and neither for plain charges', function () {
+it('passes the Connect refund flags and omits them for a plain charge on the verified Stripe wire path', function () {
     $tour = makeHardeningTour();
-    $connectBooking = makeHardeningPaidBooking($tour, [
-        'destination_account_id' => 'acct_hardening_123',
-        'application_fee_amount' => 3000,
-    ]);
+    $connectBooking = makeHardeningPaidBooking($tour, ['destination_account_id' => 'acct_hardening_123', 'application_fee_amount' => 3000]);
     $plainBooking = makeHardeningPaidBooking($tour);
-
-    $client = new HardeningStripeHttpClient([
-        ['id' => 're_hard_connect', 'object' => 'refund'],
-        ['id' => 're_hard_plain', 'object' => 'refund'],
-    ]);
+    $connect = hardeningRefundFacts($connectBooking, 're_hard_connect');
+    $plain = hardeningRefundFacts($plainBooking, 're_hard_plain');
+    $response = fn (RefundFacts $facts): array => [
+        'id' => $facts->id, 'object' => 'refund', 'charge' => $facts->chargeId, 'payment_intent' => $facts->paymentIntentId,
+        'amount' => $facts->amount, 'currency' => 'eur', 'status' => 'succeeded',
+    ];
+    $listing = ['object' => 'list', 'data' => [], 'has_more' => false];
+    $client = new HardeningStripeHttpClient([$listing, $response($connect), $listing, $response($plain)]);
     ApiRequestor::setHttpClient($client);
-
     try {
         $action = app(ProcessRefundAction::class);
+        recordHardeningCancellation($connectBooking, $action);
+        recordHardeningCancellation($plainBooking, $action);
         $action->execute($connectBooking);
         $action->execute($plainBooking);
     } finally {
         ApiRequestor::setHttpClient(null);
     }
 
-    [$connectRequest, $plainRequest] = $client->requests;
-
-    // stripe-php form-encodes booleans as the strings 'true'/'false'.
-    expect($connectRequest['params']['payment_intent'])->toBe(hardeningChargeIntent($connectBooking))
+    [$connectRequest, $plainRequest] = array_values(array_filter($client->requests, fn (array $request) => strtolower($request['method']) === 'post'));
+    $connectCommand = RefundCommand::where('booking_id', $connectBooking->id)->firstOrFail();
+    $plainCommand = RefundCommand::where('booking_id', $plainBooking->id)->firstOrFail();
+    expect($connectRequest['params']['charge'])->toBe($connect->chargeId)
         ->and($connectRequest['params']['reverse_transfer'])->toBe('true')
         ->and($connectRequest['params']['refund_application_fee'])->toBe('true')
         ->and(array_key_exists('idempotency_key', $connectRequest['params']))->toBeFalse()
-        ->and(collect($connectRequest['headers']))->toContain('Idempotency-Key: refund_' . $connectBooking->reference);
-
-    expect($plainRequest['params']['payment_intent'])->toBe(hardeningChargeIntent($plainBooking))
+        ->and(collect($connectRequest['headers']))->toContain('Idempotency-Key: ' . $connectCommand->idempotency_key);
+    expect($plainRequest['params']['charge'])->toBe($plain->chargeId)
         ->and(array_key_exists('reverse_transfer', $plainRequest['params']))->toBeFalse()
         ->and(array_key_exists('refund_application_fee', $plainRequest['params']))->toBeFalse()
         ->and(array_key_exists('idempotency_key', $plainRequest['params']))->toBeFalse()
-        ->and(collect($plainRequest['headers']))->toContain('Idempotency-Key: refund_' . $plainBooking->reference);
-
-    // Both refunds landed in the database exactly once.
-    expect(Payment::where('booking_id', $connectBooking->id)->where('type', 'refund')->where('status', 'refunded')->where('stripe_refund_id', 're_hard_connect')->count())->toBe(1)
-        ->and(Payment::where('booking_id', $plainBooking->id)->where('type', 'refund')->where('status', 'refunded')->where('stripe_refund_id', 're_hard_plain')->count())->toBe(1);
+        ->and(collect($plainRequest['headers']))->toContain('Idempotency-Key: ' . $plainCommand->idempotency_key);
+    expect(Payment::where('booking_id', $connectBooking->id)->where('type', 'refund')->where('status', 'refunded')->where('stripe_refund_id', $connect->id)->count())->toBe(1)
+        ->and(Payment::where('booking_id', $plainBooking->id)->where('type', 'refund')->where('status', 'refunded')->where('stripe_refund_id', $plain->id)->count())->toBe(1);
 });
 
 /*
@@ -995,21 +938,3 @@ it('returns 404 for the deterministic payment endpoint when the app environment 
         ])
         ->assertNotFound();
 })->with(['staging', 'production']);
-
-/*
- * 8. Voucher public base URL propagation.
- */
-
-it('propagates the configured voucher public base URL into VoucherService', function () {
-    expect(config('services.voucher.public_base_url'))->toBeString()->not->toBe('');
-
-    config(['services.voucher.public_base_url' => 'https://staging.bookly.travel']);
-
-    expect(config('services.voucher.public_base_url'))->toBe('https://staging.bookly.travel')
-        ->and(app(VoucherService::class)->verificationUrl('BKO-AA22BB'))->toBe('https://staging.bookly.travel/v/BKO-AA22BB');
-
-    // A trailing slash in the override never leaks into the QR target.
-    config(['services.voucher.public_base_url' => 'https://bookly.travel/']);
-
-    expect(app(VoucherService::class)->verificationUrl('BKO-AA22BB'))->toBe('https://bookly.travel/v/BKO-AA22BB');
-});

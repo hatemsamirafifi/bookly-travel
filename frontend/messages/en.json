@@ -83,7 +83,7 @@
       "showPassword": "Show password",
       "hidePassword": "Hide password",
       "metaTitle": "Sign In | Bookly",
-      "metaDescription": "Sign in to your Bookly traveler account to manage bookings, download vouchers, and leave reviews."
+      "metaDescription": "Sign in to your Bookly traveler account to manage bookings and leave reviews."
     },
     "errors": {
       "invalidCredentials": "Invalid email or password.",
@@ -172,6 +172,18 @@
     "destinationDescription": "Discover and book tours in {name} on Bookly."
   },
   "tour": {
+    "datesPrices": {
+      "title": "Dates & Prices",
+      "month": "Travel month",
+      "travelers": "Travelers",
+      "loading": "Loading offered dates…",
+      "error": "Dates and prices could not be loaded.",
+      "empty": "There are no offered dates for this month.",
+      "total": "{amount} total",
+      "select": "Select date",
+      "unavailable": "Unavailable",
+      "more": "Show more dates"
+    },
     "home": "Home",
     "breadcrumbs": "Breadcrumbs",
     "sectionNavigation": "Tour sections",
@@ -251,6 +263,7 @@
     "booking": {
       "estimatedTotal": "Estimated total",
       "invalidDate": "Select an offered date to continue.",
+      "noFutureDates": "This picker only lists dates after today (UTC). Check Dates & Prices for eligible departures.",
       "invalidCount": "Enter a whole number from {min} to {max}.",
       "dateChanged": "Available dates changed since the page loaded. Select a date again.",
       "invalidPricing": "The tour price is unavailable. Booking cannot continue.",
@@ -378,7 +391,9 @@
     "retry": "Retry",
     "errors": {
       "loadFailed": "Failed to load tour details.",
-      "soldOut": "This tour date is sold out. Please select a different date.",
+      "tourUnavailable": "This tour is not accepting new bookings right now.",
+      "dateUnavailable": "This tour date is no longer available. Please select a different date.",
+      "bookingConflict": "The booking could not be completed. Please review your selection and try again.",
       "invalidDetails": "Invalid booking details. Please check your selection.",
       "rateLimit": "Too many booking attempts. Please wait a moment and try again.",
       "generic": "Something went wrong. Please try again.",
@@ -395,7 +410,8 @@
       "cancel": "Cancel"
     },
     "departures": {
-      "heading": "Select departure time",
+      "available": "Available",
+      "heading": "Dates & Prices",
       "loading": "Checking available departure times...",
       "spotsLeft": "{count} spots left",
       "soldOut": "Sold out",
@@ -755,9 +771,98 @@
         "notVerifiedDescription": "Some features are limited until an administrator verifies your account."
       },
       "upcomingBookings": "Upcoming Bookings",
-      "reviewCount": "Reviews"
+      "reviewCount": "Reviews",
+      "actionCenter": {
+        "title": "Action center",
+        "denied": "Supplier operations are restricted for this account.",
+        "metrics": {
+          "today": "Today’s bookings",
+          "upcoming_confirmed": "Upcoming confirmed",
+          "participants": "Participants on upcoming bookings"
+        },
+        "departures": "Today and upcoming departures",
+        "openBookings": "View upcoming bookings",
+        "noDepartures": "No booked departures to show.",
+        "party": "{count, plural, one {# participant} other {# participants}}",
+        "pickupMissing": "Pickup instructions are missing.",
+        "pickupCount": "{count, plural, one {# upcoming booking needs pickup instructions} other {# upcoming bookings need pickup instructions}}",
+        "unknownTiming": "{count, plural, one {# confirmed booking has no recorded departure instant} other {# confirmed bookings have no recorded departure instant}}",
+        "cancellations": "{count, plural, one {# cancellation request} other {# cancellation requests}}",
+        "products": "Tours needing attention",
+        "openTours": "View tours",
+        "noWarnings": "No product warnings.",
+        "untitledTour": "Tour {id}",
+        "account": "Account and payments",
+        "approved": "Approved",
+        "stripe": {
+          "ready": "Connected and ready",
+          "incomplete": "Setup incomplete",
+          "not_connected": "Not connected",
+          "unavailable": "Unavailable"
+        },
+        "financeUnavailable": "Earnings and payout balances are unavailable here.",
+        "issues": {
+          "review_requested": "Changes requested",
+          "content_incomplete": "Title or pricing incomplete",
+          "closed_sales": "Sales closed",
+          "missing_schedule": "Schedule incomplete",
+          "no_eligible_dates": "No eligible dates in the next {days} days"
+        },
+        "connect": "Stripe Connect"
+      }
     },
     "tours": {
+      "schedule": {
+        "back": "Back to tours",
+        "title": "Tour Dates & Schedule",
+        "commercial": "Accept new bookings",
+        "resourceNote": "You arrange guides, vehicles and other resources for each private booking. Bookly does not allocate them.",
+        "available": "Available",
+        "unavailable": "Unavailable",
+        "loadError": "The schedule could not be loaded.",
+        "saveError": "The schedule could not be saved.",
+        "saved": "Saved.",
+        "addDates": "Add dates",
+        "mode": "Schedule mode",
+        "specific": "Specific dates",
+        "date_range": "Date range",
+        "entire_month": "Entire month",
+        "ongoing": "Every day / ongoing",
+        "option": "Booking option",
+        "month": "Month",
+        "date": "Date",
+        "startDate": "Start date",
+        "endDate": "End date",
+        "time": "Start time",
+        "timezone": "IANA timezone",
+        "cutoff": "Booking cutoff (hours)",
+        "weekdays": "Weekdays (optional)",
+        "save": "Save",
+        "offeredDates": "Offered dates",
+        "preview": "Preview dates",
+        "previewTitle": "Schedule preview",
+        "previewEmpty": "No dates match this schedule.",
+        "previewError": "The schedule could not be previewed. Check the dates, start time and timezone.",
+        "schedule_collision": "This start overlaps another date with different schedule details.",
+        "existing_unavailable_departure": "A withdrawn or historical departure already uses this start.",
+        "generate": "Generate dates for this month",
+        "empty": "No dates in this month.",
+        "active": "Offered",
+        "withdrawing": "Withdrawal pending",
+        "cancelled": "Withdrawn",
+        "completed": "Completed",
+        "withdraw": "Withdraw",
+        "rules": "Recurring schedules",
+        "exceptions": "Date exceptions",
+        "block": "Block date",
+        "priceAdjustment": "Price adjustment",
+        "blocked": "Blocked",
+        "remove": "Remove",
+        "loading": "Loading schedule…",
+        "withdrawNotice": "Withdrawal immediately stops new bookings. Confirmed bookings stay in place and accepted payments keep their original deadline.",
+        "keep": "Keep date",
+        "calendarDays": "Calendar days (optional)"
+      },
       "metaTitle": "My Tours | Bookly",
       "metaDescription": "Create, edit, and manage your tour listings.",
       "title": "My Tours",
@@ -1331,7 +1436,15 @@
         "confirmed": "Confirmed",
         "completed": "Completed",
         "cancelled": "Cancelled",
-        "cancellation_requested": "Cancellation Requested"
+        "cancellation_requested": "Cancellation Requested",
+        "search": "Search bookings",
+        "allTours": "All tours",
+        "allStatuses": "All statuses",
+        "from": "From date",
+        "to": "To date",
+        "apply": "Apply filters",
+        "clear": "Clear filters",
+        "period": "Booking period"
       },
       "searchByReference": "Search by reference",
       "filterByDate": "Filter by date",
@@ -1347,18 +1460,26 @@
         "total": "Total",
         "status": "Status",
         "specialRequests": "Special Requests",
-        "paymentStatus": "Payment Status",
+        "paymentStatus": "Payment status",
         "markCompleted": "Mark as Completed",
         "requestCancellation": "Request Cancellation",
         "cancellationReason": "Cancellation Reason",
         "cancellationReasonPlaceholder": "Explain why you are requesting cancellation...",
-        "submitCancellation": "Submit Cancellation Request",
+        "submitCancellation": "Submit request",
         "promptCancellationReason": "Please provide a reason for requesting cancellation:",
         "marking": "Marking...",
         "requesting": "Requesting...",
         "departureTime": "Departure time",
         "option": "Option",
-        "appliedTier": "Applied tier"
+        "appliedTier": "Applied tier",
+        "endDate": "End date",
+        "confirmation": "Confirmation email",
+        "unavailable": "Unavailable",
+        "audit": "Booking history",
+        "auditEmpty": "No events recorded.",
+        "auditOther": "Booking updated",
+        "auditMore": "Showing the 30 most recent events.",
+        "actionFailed": "The booking update failed. Check the booking status and try again."
       },
       "status": {
         "confirmed": "Confirmed",
@@ -1373,7 +1494,50 @@
         "backToBookings": "Back to bookings",
         "notFound": "Booking not found.",
         "loadError": "Could not load this booking.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "denied": "You don’t have access to these bookings."
+      },
+      "period": {
+        "all": "All bookings",
+        "upcoming": "Upcoming",
+        "history": "History"
+      },
+      "denied": "You don’t have access to these bookings.",
+      "resultsLabel": "Booking results",
+      "results": "{count, plural, one {# booking} other {# bookings}}",
+      "pagination": {
+        "label": "Booking pages",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page} of {pages}"
+      },
+      "delivery": {
+        "sent": "Sent",
+        "skipped": "Skipped",
+        "uncertain": "Delivery uncertain",
+        "pending": "Pending"
+      },
+      "payment": {
+        "succeeded": "Payment confirmed",
+        "pending": "Payment pending",
+        "failed": "Payment failed",
+        "refunded": "Refunded",
+        "partially_refunded": "Partially refunded",
+        "cancelled": "Payment cancelled",
+        "paid": "Payment confirmed",
+        "canceled": "Payment cancelled"
+      },
+      "auditActions": {
+        "create": "Booking created",
+        "confirm": "Booking confirmed",
+        "mark_completed": "Tour completed",
+        "request_cancellation": "Cancellation requested",
+        "cancel": "Booking cancelled",
+        "expire": "Booking expired",
+        "mark_no_show": "Historical no-show recorded",
+        "payment_confirmed": "Booking confirmed",
+        "completed": "Tour completed",
+        "cancelled": "Booking cancelled"
       }
     },
     "reviews": {
@@ -1551,46 +1715,6 @@
       "next": "Next"
     }
   },
-  "verification": {
-    "metaTitle": "Voucher Verification — {reference}",
-    "metaDescription": "Verify the authenticity of a Bookly tour booking voucher.",
-    "brand": "Bookly",
-    "heading": "Voucher Verification",
-    "subtitle": "Public, read-only confirmation of a Bookly booking.",
-    "notFound": {
-      "title": "Voucher not found",
-      "description": "We couldn't find a booking for this reference. The reference may be incomplete, mistyped, or no booking exists. No personal information is exposed."
-    },
-    "rateLimited": {
-      "title": "Too many checks",
-      "description": "Please wait a minute and try again."
-    },
-    "error": {
-      "title": "Unable to verify",
-      "description": "We couldn't reach the verification service. Please try again later."
-    },
-    "fields": {
-      "reference": "Booking reference",
-      "tourTitle": "Tour",
-      "tourDate": "Tour date",
-      "participants": "Participants",
-      "createdAt": "Booked on",
-      "voucherGeneratedAt": "Voucher issued"
-    },
-    "statusLabels": {
-      "VALID": "Valid",
-      "CANCELLED": "Cancelled",
-      "PENDING": "Pending payment",
-      "EXPIRED": "Expired"
-    },
-    "statusDescriptions": {
-      "VALID": "This booking is confirmed and genuine.",
-      "CANCELLED": "This booking has been cancelled.",
-      "PENDING": "This booking is awaiting payment.",
-      "EXPIRED": "This booking is no longer valid."
-    },
-    "legalNote": "This page is read-only and exposes no personal information."
-  },
   "partnerOnboarding": {
     "register": {
       "title": "Become a Bookly Partner",
@@ -1745,5 +1869,13 @@
       "next": "Next",
       "pageOf": "Page {current} of {total}"
     }
+  },
+  "purchasedMeeting": {
+    "title": "Meeting and pickup",
+    "point": "Meeting point",
+    "pickup": "Pickup instructions",
+    "timezone": "Booked timezone",
+    "instructions": "Traveler instructions",
+    "unavailable": "Meeting and pickup information was not recorded for this booking."
   }
 }

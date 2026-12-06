@@ -1,0 +1,316 @@
+BEGIN
+SET
+SET
+SET
+SET
+bookly_u7_legacy|bookly_test|15.20|on|2026-11-30 19:34:46.142296+00
+=== Columns, defaults and NOT NULL flags ===
+availability_exceptions|id|bigint|t|nextval('availability_exceptions_id_seq'::regclass)
+availability_exceptions|tour_id|bigint|t|
+availability_exceptions|exception_type|character varying(20)|t|
+availability_exceptions|date|date|t|
+availability_exceptions|start_time|time(0) without time zone|f|
+availability_exceptions|capacity|smallint|f|
+availability_exceptions|price_multiplier|numeric(3,2)|t|1.00
+availability_exceptions|note|character varying(255)|f|
+availability_exceptions|created_at|timestamp(0) without time zone|t|
+availability_rules|id|bigint|t|nextval('availability_rules_id_seq'::regclass)
+availability_rules|tour_id|bigint|t|
+availability_rules|rule_type|character varying(20)|t|
+availability_rules|days_of_week|jsonb|f|
+availability_rules|start_time|time(0) without time zone|f|
+availability_rules|start_date|date|f|
+availability_rules|end_date|date|f|
+availability_rules|capacity|smallint|t|
+availability_rules|created_at|timestamp(0) without time zone|f|
+availability_rules|updated_at|timestamp(0) without time zone|f|
+booking_audit_logs|id|bigint|t|nextval('booking_audit_logs_id_seq'::regclass)
+booking_audit_logs|booking_id|bigint|t|
+booking_audit_logs|actor_type|character varying(20)|t|
+booking_audit_logs|actor_id|bigint|f|
+booking_audit_logs|action|character varying(30)|t|
+booking_audit_logs|before_state|character varying(32)|f|
+booking_audit_logs|after_state|character varying(32)|t|
+booking_audit_logs|metadata|jsonb|f|
+booking_audit_logs|created_at|timestamp(0) without time zone|t|
+bookings|id|bigint|t|nextval('bookings_id_seq'::regclass)
+bookings|reference|character varying(12)|t|
+bookings|traveler_id|bigint|f|
+bookings|tour_id|bigint|t|
+bookings|tour_date|date|t|
+bookings|participant_count|integer|t|
+bookings|price_per_person|integer|t|
+bookings|total_price|integer|t|
+bookings|currency|character varying(3)|t|'EUR'::character varying
+bookings|status|character varying(32)|t|'confirmed'::character varying
+bookings|idempotency_key|character varying(36)|t|
+bookings|cancellation_policy|text|f|
+bookings|cancellation_window_hours|integer|f|
+bookings|cancelled_at|timestamp(0) without time zone|f|
+bookings|cancellation_reason|text|f|
+bookings|confirmation_email_sent_at|timestamp(0) without time zone|f|
+bookings|locale|character varying(2)|t|'en'::character varying
+bookings|created_at|timestamp(0) without time zone|f|
+bookings|updated_at|timestamp(0) without time zone|f|
+bookings|anonymized_at|timestamp(0) without time zone|f|
+bookings|stripe_payment_intent_id|character varying(255)|f|
+bookings|payment_confirmed_at|timestamp(0) without time zone|f|
+bookings|pending_expires_at|timestamp(0) without time zone|f|
+bookings|guest_identity_id|bigint|f|
+bookings|voucher_generated_at|timestamp(0) without time zone|f|
+bookings|voucher_content_hash|character varying(64)|f|
+bookings|start_time|time(0) without time zone|f|
+bookings|stripe_invoice_id|character varying(255)|f|
+bookings|stripe_invoice_url|text|f|
+bookings|stripe_invoice_pdf|text|f|
+bookings|stripe_invoice_status|character varying(30)|f|
+bookings|tour_option_id|bigint|f|
+bookings|tour_option_title|character varying(255)|f|
+bookings|tour_option_pickup_instructions|text|f|
+bookings|tour_option_content_locale|character varying(2)|f|
+bookings|tour_departure_id|bigint|f|
+bookings|pricing_tier_id|bigint|f|
+bookings|pricing_snapshot|jsonb|f|
+financial_ledger_entries|id|bigint|t|nextval('financial_ledger_entries_id_seq'::regclass)
+financial_ledger_entries|booking_id|bigint|t|
+financial_ledger_entries|payment_id|bigint|t|
+financial_ledger_entries|entry_type|character varying(10)|t|
+financial_ledger_entries|amount|integer|t|
+financial_ledger_entries|currency|character varying(3)|t|'EUR'::character varying
+financial_ledger_entries|actor|character varying(20)|t|
+financial_ledger_entries|description|character varying(500)|t|
+financial_ledger_entries|created_at|timestamp(0) without time zone|t|CURRENT_TIMESTAMP
+payments|id|bigint|t|nextval('payments_id_seq'::regclass)
+payments|booking_id|bigint|t|
+payments|stripe_payment_intent_id|character varying(255)|t|
+payments|stripe_refund_id|character varying(255)|f|
+payments|type|character varying(20)|t|
+payments|amount|integer|t|
+payments|currency|character varying(3)|t|'EUR'::character varying
+payments|status|character varying(20)|t|'pending'::character varying
+payments|card_last_four|character varying(4)|f|
+payments|card_brand|character varying(20)|f|
+payments|metadata|jsonb|f|
+payments|created_at|timestamp(0) without time zone|f|
+payments|updated_at|timestamp(0) without time zone|f|
+pricing_tiers|id|bigint|t|nextval('pricing_tiers_id_seq'::regclass)
+pricing_tiers|tour_id|bigint|t|
+pricing_tiers|name|character varying(255)|t|
+pricing_tiers|price|numeric(10,2)|t|
+pricing_tiers|min_participants|smallint|t|'1'::smallint
+pricing_tiers|max_participants|smallint|f|
+pricing_tiers|created_at|timestamp(0) without time zone|f|
+pricing_tiers|updated_at|timestamp(0) without time zone|f|
+pricing_tiers|tour_option_id|bigint|f|
+pricing_tiers|price_amount|integer|f|
+pricing_tiers|currency|character varying(3)|t|'EUR'::character varying
+pricing_tiers|sort_order|integer|t|0
+stripe_webhook_events|id|bigint|t|nextval('stripe_webhook_events_id_seq'::regclass)
+stripe_webhook_events|stripe_event_id|character varying(255)|t|
+stripe_webhook_events|event_type|character varying(100)|t|
+stripe_webhook_events|processing_status|character varying(20)|t|'received'::character varying
+stripe_webhook_events|payload_hash|character varying(64)|t|
+stripe_webhook_events|raw_payload|text|f|
+stripe_webhook_events|processed_at|timestamp(0) without time zone|f|
+stripe_webhook_events|created_at|timestamp(0) without time zone|t|CURRENT_TIMESTAMP
+tour_departures|id|bigint|t|nextval('tour_departures_id_seq'::regclass)
+tour_departures|tour_id|bigint|t|
+tour_departures|tour_option_id|bigint|t|
+tour_departures|starts_at|timestamp(0) with time zone|t|
+tour_departures|timezone|character varying(64)|t|'UTC'::character varying
+tour_departures|local_date|date|t|
+tour_departures|local_time|time(0) without time zone|t|
+tour_departures|capacity|integer|t|
+tour_departures|booking_cutoff_hours|integer|t|2
+tour_departures|status|character varying(32)|t|'active'::character varying
+tour_departures|recurrence_rule_id|bigint|f|
+tour_departures|created_at|timestamp(0) without time zone|f|
+tour_departures|updated_at|timestamp(0) without time zone|f|
+tour_options|id|bigint|t|nextval('tour_options_id_seq'::regclass)
+tour_options|tour_id|bigint|t|
+tour_options|title|character varying(255)|t|
+tour_options|pickup_instructions|text|f|
+tour_options|guide_languages|jsonb|f|
+tour_options|price_amount|integer|t|
+tour_options|group_size_max|smallint|f|
+tour_options|start_time|time(0) without time zone|f|
+tour_options|weekdays|jsonb|f|
+tour_options|status|character varying(20)|t|'active'::character varying
+tour_options|retired_at|timestamp(0) without time zone|f|
+tour_options|created_at|timestamp(0) without time zone|f|
+tour_options|updated_at|timestamp(0) without time zone|f|
+tour_options|sort_order|integer|t|0
+tours|id|bigint|t|nextval('tours_id_seq'::regclass)
+tours|partner_id|bigint|t|
+tours|category_id|bigint|t|
+tours|slug|character varying(255)|t|
+tours|location|character varying(255)|t|
+tours|location_slug|character varying(255)|f|
+tours|duration_minutes|integer|t|
+tours|duration_label|character varying(255)|t|
+tours|group_size_min|integer|t|1
+tours|group_size_max|integer|t|10
+tours|price_amount|integer|t|
+tours|status|character varying(255)|t|'draft'::character varying
+tours|cover_image_url|character varying(255)|f|
+tours|is_featured|boolean|t|false
+tours|created_at|timestamp(0) without time zone|f|
+tours|updated_at|timestamp(0) without time zone|f|
+tours|average_rating|numeric(3,2)|f|
+tours|review_count|integer|t|0
+tours|difficulty_level|character varying(20)|f|
+tours|itinerary|jsonb|f|
+tours|inclusions|jsonb|f|
+tours|meeting_point|character varying(255)|f|
+tours|active_draft_id|bigint|f|
+tours|price_from|numeric(10,2)|f|
+tours|currency|character varying(3)|t|'EUR'::character varying
+tours|submitted_at|timestamp(0) without time zone|f|
+tours|published_at|timestamp(0) without time zone|f|
+tours|archived_at|timestamp(0) without time zone|f|
+tours|guide_languages|jsonb|f|
+tours|source_locale|character varying(2)|t|'en'::character varying
+tours|published_revision_id|bigint|f|
+tours|generation_epoch|integer|t|0
+tours|content_version|integer|t|0
+tours|availability_enabled|boolean|f|
+=== CHECKs, all keys, and incoming foreign keys ===
+availability_exceptions|availability_exceptions_pkey|p|t|PRIMARY KEY (id)
+availability_exceptions|availability_exceptions_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+availability_rules|availability_rules_pkey|p|t|PRIMARY KEY (id)
+availability_rules|availability_rules_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+blog_post_tours|blog_post_tours_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+booking_audit_logs|booking_audit_logs_booking_id_foreign|f|t|FOREIGN KEY (booking_id) REFERENCES bookings(id)
+booking_audit_logs|booking_audit_logs_pkey|p|t|PRIMARY KEY (id)
+bookings|bookings_guest_identity_id_foreign|f|t|FOREIGN KEY (guest_identity_id) REFERENCES guest_identities(id) ON DELETE SET NULL
+bookings|bookings_idempotency_key_unique|u|t|UNIQUE (idempotency_key)
+bookings|bookings_pkey|p|t|PRIMARY KEY (id)
+bookings|bookings_pricing_tier_id_foreign|f|t|FOREIGN KEY (pricing_tier_id) REFERENCES pricing_tiers(id) ON DELETE SET NULL
+bookings|bookings_reference_unique|u|t|UNIQUE (reference)
+bookings|bookings_stripe_invoice_id_unique|u|t|UNIQUE (stripe_invoice_id)
+bookings|bookings_tour_departure_id_foreign|f|t|FOREIGN KEY (tour_departure_id) REFERENCES tour_departures(id) ON DELETE SET NULL
+bookings|bookings_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id)
+bookings|bookings_tour_option_id_foreign|f|t|FOREIGN KEY (tour_option_id) REFERENCES tour_options(id) ON DELETE SET NULL
+bookings|bookings_traveler_id_foreign|f|t|FOREIGN KEY (traveler_id) REFERENCES users(id) ON DELETE SET NULL
+financial_ledger_entries|financial_ledger_entries_booking_id_foreign|f|t|FOREIGN KEY (booking_id) REFERENCES bookings(id)
+financial_ledger_entries|financial_ledger_entries_payment_id_foreign|f|t|FOREIGN KEY (payment_id) REFERENCES payments(id)
+financial_ledger_entries|financial_ledger_entries_pkey|p|t|PRIMARY KEY (id)
+payments|payments_booking_id_foreign|f|t|FOREIGN KEY (booking_id) REFERENCES bookings(id)
+payments|payments_intent_type_unique|u|t|UNIQUE (stripe_payment_intent_id, type)
+payments|payments_pkey|p|t|PRIMARY KEY (id)
+pricing_tiers|pricing_tiers_pkey|p|t|PRIMARY KEY (id)
+pricing_tiers|pricing_tiers_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+pricing_tiers|pricing_tiers_tour_option_id_foreign|f|t|FOREIGN KEY (tour_option_id) REFERENCES tour_options(id) ON DELETE CASCADE
+reviews|reviews_booking_id_foreign|f|t|FOREIGN KEY (booking_id) REFERENCES bookings(id)
+reviews|reviews_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id)
+stripe_webhook_events|stripe_webhook_events_pkey|p|t|PRIMARY KEY (id)
+stripe_webhook_events|stripe_webhook_events_stripe_event_id_unique|u|t|UNIQUE (stripe_event_id)
+tour_content_revisions|tour_content_revisions_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_departures|tour_departures_capacity_check|c|t|CHECK (capacity >= 1)
+tour_departures|tour_departures_pkey|p|t|PRIMARY KEY (id)
+tour_departures|tour_departures_recurrence_rule_id_foreign|f|t|FOREIGN KEY (recurrence_rule_id) REFERENCES availability_rules(id) ON DELETE SET NULL
+tour_departures|tour_departures_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_departures|tour_departures_tour_option_id_foreign|f|t|FOREIGN KEY (tour_option_id) REFERENCES tour_options(id) ON DELETE CASCADE
+tour_departures|tour_departures_tour_option_id_starts_at_unique|u|t|UNIQUE (tour_option_id, starts_at)
+tour_drafts|tour_drafts_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_media|tour_media_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_option_translations|tour_option_translations_tour_option_id_foreign|f|t|FOREIGN KEY (tour_option_id) REFERENCES tour_options(id) ON DELETE CASCADE
+tour_options|tour_options_pkey|p|t|PRIMARY KEY (id)
+tour_options|tour_options_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_revision_requests|tour_revision_requests_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_translation_states|tour_translation_states_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tour_translations|tour_translations_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+tours|tours_active_draft_id_foreign|f|t|FOREIGN KEY (active_draft_id) REFERENCES tour_drafts(id) ON DELETE SET NULL
+tours|tours_category_id_foreign|f|t|FOREIGN KEY (category_id) REFERENCES categories(id)
+tours|tours_partner_id_foreign|f|t|FOREIGN KEY (partner_id) REFERENCES partners(id)
+tours|tours_pkey|p|t|PRIMARY KEY (id)
+tours|tours_slug_unique|u|t|UNIQUE (slug)
+wishlists|wishlists_tour_id_foreign|f|t|FOREIGN KEY (tour_id) REFERENCES tours(id) ON DELETE CASCADE
+=== Indexes, including partial uniqueness and validity ===
+availability_exceptions|availability_exceptions_pkey|t|f|t|t|CREATE UNIQUE INDEX availability_exceptions_pkey ON public.availability_exceptions USING btree (id)
+availability_rules|availability_rules_pkey|t|f|t|t|CREATE UNIQUE INDEX availability_rules_pkey ON public.availability_rules USING btree (id)
+booking_audit_logs|booking_audit_logs_actor_type_actor_id_idx|f|f|t|t|CREATE INDEX booking_audit_logs_actor_type_actor_id_idx ON public.booking_audit_logs USING btree (actor_type, actor_id)
+booking_audit_logs|booking_audit_logs_booking_id_created_at_idx|f|f|t|t|CREATE INDEX booking_audit_logs_booking_id_created_at_idx ON public.booking_audit_logs USING btree (booking_id, created_at)
+booking_audit_logs|booking_audit_logs_pkey|t|f|t|t|CREATE UNIQUE INDEX booking_audit_logs_pkey ON public.booking_audit_logs USING btree (id)
+bookings|bookings_anonymized_at_idx|f|f|t|t|CREATE INDEX bookings_anonymized_at_idx ON public.bookings USING btree (anonymized_at)
+bookings|bookings_departure_status_expiry_idx|f|f|t|t|CREATE INDEX bookings_departure_status_expiry_idx ON public.bookings USING btree (tour_departure_id, status, pending_expires_at) WHERE (tour_departure_id IS NOT NULL)
+bookings|bookings_guest_identity_id_idx|f|f|t|t|CREATE INDEX bookings_guest_identity_id_idx ON public.bookings USING btree (guest_identity_id)
+bookings|bookings_idempotency_key_unique|t|f|t|t|CREATE UNIQUE INDEX bookings_idempotency_key_unique ON public.bookings USING btree (idempotency_key)
+bookings|bookings_pending_expires_at_index|f|f|t|t|CREATE INDEX bookings_pending_expires_at_index ON public.bookings USING btree (pending_expires_at)
+bookings|bookings_pkey|t|f|t|t|CREATE UNIQUE INDEX bookings_pkey ON public.bookings USING btree (id)
+bookings|bookings_reference_unique|t|f|t|t|CREATE UNIQUE INDEX bookings_reference_unique ON public.bookings USING btree (reference)
+bookings|bookings_status_idx|f|f|t|t|CREATE INDEX bookings_status_idx ON public.bookings USING btree (status)
+bookings|bookings_stripe_invoice_id_unique|t|f|t|t|CREATE UNIQUE INDEX bookings_stripe_invoice_id_unique ON public.bookings USING btree (stripe_invoice_id)
+bookings|bookings_stripe_payment_intent_id_index|f|f|t|t|CREATE INDEX bookings_stripe_payment_intent_id_index ON public.bookings USING btree (stripe_payment_intent_id)
+bookings|bookings_tour_id_tour_date_idx|f|f|t|t|CREATE INDEX bookings_tour_id_tour_date_idx ON public.bookings USING btree (tour_id, tour_date)
+bookings|bookings_traveler_id_created_at_idx|f|f|t|t|CREATE INDEX bookings_traveler_id_created_at_idx ON public.bookings USING btree (traveler_id, created_at)
+financial_ledger_entries|financial_ledger_entries_booking_id_created_at_index|f|f|t|t|CREATE INDEX financial_ledger_entries_booking_id_created_at_index ON public.financial_ledger_entries USING btree (booking_id, created_at)
+financial_ledger_entries|financial_ledger_entries_entry_type_created_at_index|f|f|t|t|CREATE INDEX financial_ledger_entries_entry_type_created_at_index ON public.financial_ledger_entries USING btree (entry_type, created_at)
+financial_ledger_entries|financial_ledger_entries_payment_id_index|f|f|t|t|CREATE INDEX financial_ledger_entries_payment_id_index ON public.financial_ledger_entries USING btree (payment_id)
+financial_ledger_entries|financial_ledger_entries_pkey|t|f|t|t|CREATE UNIQUE INDEX financial_ledger_entries_pkey ON public.financial_ledger_entries USING btree (id)
+payments|payments_booking_id_index|f|f|t|t|CREATE INDEX payments_booking_id_index ON public.payments USING btree (booking_id)
+payments|payments_intent_id_idx|f|f|t|t|CREATE INDEX payments_intent_id_idx ON public.payments USING btree (stripe_payment_intent_id)
+payments|payments_intent_type_unique|t|f|t|t|CREATE UNIQUE INDEX payments_intent_type_unique ON public.payments USING btree (stripe_payment_intent_id, type)
+payments|payments_pkey|t|f|t|t|CREATE UNIQUE INDEX payments_pkey ON public.payments USING btree (id)
+payments|payments_status_created_at_index|f|f|t|t|CREATE INDEX payments_status_created_at_index ON public.payments USING btree (status, created_at)
+payments|payments_stripe_refund_id_index|f|f|t|t|CREATE INDEX payments_stripe_refund_id_index ON public.payments USING btree (stripe_refund_id)
+pricing_tiers|pricing_tiers_pkey|t|f|t|t|CREATE UNIQUE INDEX pricing_tiers_pkey ON public.pricing_tiers USING btree (id)
+pricing_tiers|pricing_tiers_tour_option_id_min_participants_max_participants_|f|f|t|t|CREATE INDEX pricing_tiers_tour_option_id_min_participants_max_participants_ ON public.pricing_tiers USING btree (tour_option_id, min_participants, max_participants)
+stripe_webhook_events|stripe_webhook_events_created_at_index|f|f|t|t|CREATE INDEX stripe_webhook_events_created_at_index ON public.stripe_webhook_events USING btree (created_at)
+stripe_webhook_events|stripe_webhook_events_event_type_index|f|f|t|t|CREATE INDEX stripe_webhook_events_event_type_index ON public.stripe_webhook_events USING btree (event_type)
+stripe_webhook_events|stripe_webhook_events_event_type_processing_status_index|f|f|t|t|CREATE INDEX stripe_webhook_events_event_type_processing_status_index ON public.stripe_webhook_events USING btree (event_type, processing_status)
+stripe_webhook_events|stripe_webhook_events_pkey|t|f|t|t|CREATE UNIQUE INDEX stripe_webhook_events_pkey ON public.stripe_webhook_events USING btree (id)
+stripe_webhook_events|stripe_webhook_events_stripe_event_id_unique|t|f|t|t|CREATE UNIQUE INDEX stripe_webhook_events_stripe_event_id_unique ON public.stripe_webhook_events USING btree (stripe_event_id)
+tour_departures|tour_departures_pkey|t|f|t|t|CREATE UNIQUE INDEX tour_departures_pkey ON public.tour_departures USING btree (id)
+tour_departures|tour_departures_starts_at_index|f|f|t|t|CREATE INDEX tour_departures_starts_at_index ON public.tour_departures USING btree (starts_at)
+tour_departures|tour_departures_tour_id_tour_option_id_local_date_status_index|f|f|t|t|CREATE INDEX tour_departures_tour_id_tour_option_id_local_date_status_index ON public.tour_departures USING btree (tour_id, tour_option_id, local_date, status)
+tour_departures|tour_departures_tour_option_id_starts_at_unique|t|f|t|t|CREATE UNIQUE INDEX tour_departures_tour_option_id_starts_at_unique ON public.tour_departures USING btree (tour_option_id, starts_at)
+tour_options|tour_options_pkey|t|f|t|t|CREATE UNIQUE INDEX tour_options_pkey ON public.tour_options USING btree (id)
+tour_options|tour_options_tour_id_status_index|f|f|t|t|CREATE INDEX tour_options_tour_id_status_index ON public.tour_options USING btree (tour_id, status)
+tours|tours_category_id_index|f|f|t|t|CREATE INDEX tours_category_id_index ON public.tours USING btree (category_id)
+tours|tours_partner_id_index|f|f|t|t|CREATE INDEX tours_partner_id_index ON public.tours USING btree (partner_id)
+tours|tours_partner_id_status_index|f|f|t|t|CREATE INDEX tours_partner_id_status_index ON public.tours USING btree (partner_id, status)
+tours|tours_pkey|t|f|t|t|CREATE UNIQUE INDEX tours_pkey ON public.tours USING btree (id)
+tours|tours_slug_unique|t|f|t|t|CREATE UNIQUE INDEX tours_slug_unique ON public.tours USING btree (slug)
+tours|tours_status_is_featured_index|f|f|t|t|CREATE INDEX tours_status_is_featured_index ON public.tours USING btree (status, is_featured)
+=== Tours by lifecycle/switch and option coverage ===
+draft||1|1|0
+published||3|1|1
+=== Mapping worksheet inputs ===
+71001|71001|published||t|approved|1|1|1|1
+71002|71001|published||t|approved|0|0|2|0
+71003|71001|published||t|approved|1|0|0|0
+71004|71002|draft||f|suspended|0|0|0|0
+active|1|1
+retired|1|1
+=== Departures and proposed identity conflicts ===
+active|f|1|2026-12-30 10:00:00+00|2026-12-30 10:00:00+00|0|0
+cancelled|f|1|2026-10-31 10:00:00+00|2026-10-31 10:00:00+00|0|0
+=== Recurrence and exceptions, including legacy capacity-only rows ===
+recurring|2|1|0|2|0|2026-11-30|2027-01-29
+specific_date|1|0|0|0|0|2026-12-30|2026-12-30
+block|1|0|0|2026-12-12|2026-12-12
+capacity_override|1|1|1|2026-12-30|2026-12-30
+price_multiplier|1|0|1|2026-12-30|2026-12-30
+=== Booking lifecycle, deadlines and historical missing relationships ===
+cancelled|1|2026-10-31|2026-10-31|0|0|0|0|1
+completed|1|2026-11-20|2026-11-20|1|0|1|1|0
+confirmed|1|2026-12-30|2026-12-30|0|0|0|0|1
+no_show|1|2026-11-15|2026-11-15|1|0|1|0|1
+pending_payment|3|2026-12-30|2026-12-30|2|0|2|0|1
+due_or_elapsed|1|2026-11-30 19:19:44|2026-11-30 19:19:44|1|1
+missing|1|||1|1
+unexpired|1|2026-11-30 19:49:44|2026-11-30 19:49:44|0|0
+1|1
+=== Pricing dependencies ===
+f|EUR|1|0|0|0|1
+t|EUR|1|1|1|0|1
+=== Synthetic or authorized payment and ledger aggregates ===
+charge|pending|EUR|1|9000|1
+charge|succeeded|EUR|2|36000|0
+refund|succeeded|EUR|1|9000|0
+charge|EUR|2|36000|0
+refund|EUR|1|-9000|0
+charge.refunded|received|1
+payment_intent.succeeded|processed|1
+COMMIT

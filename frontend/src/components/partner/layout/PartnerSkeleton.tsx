@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 export function PartnerAnalyticsSkeleton() {
   return (
     <div className="space-y-6">
@@ -55,33 +57,17 @@ export function PartnerTourListSkeleton() {
 }
 
 export function PartnerBookingListSkeleton() {
+  const t = useTranslations('partner.bookings');
+
   return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 border-b border-gray-200">
-            <tr>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <th key={i} scope="col" className="px-4 py-3">
-                  <span className="sr-only">Column {i + 1}</span>
-                  <div className="h-4 w-20 rounded bg-gray-100 animate-pulse" />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <tr key={i}>
-                {Array.from({ length: 6 }).map((_, j) => (
-                  <td key={j} className="px-4 py-3">
-                    <div className="h-4 w-full max-w-[8rem] rounded bg-gray-100 animate-pulse" />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div role="status" aria-label={t('loading')} className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+      {Array.from({ length: 5 }, (_, row) => (
+        <div key={row} aria-hidden="true" className="grid grid-cols-2 gap-4 p-4 lg:grid-cols-6">
+          {Array.from({ length: 6 }, (_, column) => (
+            <div key={column} className="h-4 w-full max-w-24 animate-pulse rounded bg-gray-100" />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

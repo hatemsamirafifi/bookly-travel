@@ -92,7 +92,12 @@ class BookingResponseDTO
         $data['option'] = $booking->bookingOption();
 
         // EGM-005 D3, D5: Concrete departure and pricing snapshot
-        if ($booking->tour_departure_id) {
+        /** @var array<string, mixed>|null $snapshot */
+        $snapshot = $booking->getAttribute('departure_snapshot');
+        if ($snapshot !== null) {
+            unset($snapshot['requested_departure_id'], $snapshot['meeting']);
+            $data['departure'] = $snapshot;
+        } elseif ($booking->tour_departure_id) {
             /** @var TourDeparture|null $departure */
             $departure = $booking->relationLoaded('departure') ? $booking->departure : $booking->departure()->first();
             $data['departure'] = $departure ? [

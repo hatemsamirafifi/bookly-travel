@@ -1,0 +1,7 @@
+# Owner correction to SEO-01
+
+The December 7, 2026 owner decision replaces the mandatory HTTP 301 at the unlocalized root with the next-intl HTTP 307. Selection follows explicit locale URL, saved preference, Accept-Language, then the established default. Root redirects are private and no-store, varying by Cookie and Accept-Language. Existing localized homepages advertise self canonicals, reciprocal EN/ES/IT links and the negotiating root as x-default. Protected frontend route families carry a noindex header. The earlier Phase A evidence remains historical. Gate A and designated S8 acceptance remain open.
+
+A client may serve its old 301 locally before contacting the origin. Navigate directly to /en, /es or /it or use the visible language switch to reach the intended locale. An old redirect cached at exactly / can still affect later root visits. Clear cached files for this site if the browser supports that scope, or clear cached files using the browser's cache controls while retaining cookies and sign-in data. During eventual authorized deployment, purge only the shared-cache entry for / and its variants and verify an origin fetch. That shared purge cannot remove a redirect in an individual browser.
+
+[Managing multilingual sites](https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites) · [Localized versions and x-default](https://developers.google.com/search/docs/specialty/international/localized-versions) · [Handling temporary redirects](https://developers.google.com/search/docs/crawling-indexing/301-redirects)

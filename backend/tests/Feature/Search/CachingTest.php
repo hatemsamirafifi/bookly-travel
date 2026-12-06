@@ -19,7 +19,7 @@ function createCachingTour(array $attributes = []): Tour
         ['name' => 'Test Category', 'is_active' => true]
     )->id;
 
-    $tour = Tour::create(array_merge([
+    $tour = Tour::forceCreate(array_merge([
         'partner_id' => $partnerId,
         'category_id' => $categoryId,
         'slug' => 'test-tour-' . uniqid(),
@@ -30,6 +30,7 @@ function createCachingTour(array $attributes = []): Tour
         'group_size_max' => 10,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
     ], $attributes));
 
     if (! $tour->translations()->where('locale', 'en')->exists()) {
@@ -46,6 +47,8 @@ function createCachingTour(array $attributes = []): Tour
     // genuinely discoverable by the search endpoint.
     if (! $tour->availabilityRules()->exists()) {
         $tour->availabilityRules()->create([
+            'timezone' => 'UTC',
+            'start_time' => '09:00:00',
             'rule_type' => 'specific_date',
             'start_date' => now()->addDays(7)->toDateString(),
             'capacity' => 10,
@@ -65,6 +68,7 @@ it('caches search results for identical queries', function () {
         'slug' => 'search-tour-' . uniqid(),
         'location' => 'Rome, Italy',
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     $response = $this->getJson('/api/public/search/tours?locale=en&q=rome');
@@ -104,6 +108,7 @@ it('caches destination listing', function () {
             'partner_id' => $partner->id,
             'location' => 'Rome, Italy',
             'status' => 'published',
+            'availability_enabled' => true,
         ]);
     }
 
@@ -125,6 +130,7 @@ it('caches homepage data', function () {
             'partner_id' => $partner->id,
             'category_id' => $category->id,
             'status' => 'published',
+            'availability_enabled' => true,
         ]);
     }
 
@@ -144,6 +150,7 @@ it('caches tour detail by slug and locale', function () {
         'category_id' => $category->id,
         'slug' => 'cached-tour-detail',
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     $response = $this->getJson('/api/public/tours/cached-tour-detail?locale=en');
@@ -164,6 +171,7 @@ it('invalidates cache on tour update', function () {
         'category_id' => $category->id,
         'slug' => 'invalidate-tour',
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     // First request - populate cache

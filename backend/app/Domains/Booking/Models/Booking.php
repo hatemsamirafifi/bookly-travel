@@ -10,15 +10,18 @@ use App\Models\Tour;
 use App\Models\TourDeparture;
 use App\Models\TourOption;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * @property array<string, mixed>|null $pricing_snapshot
+ * @property array<string, mixed>|null $departure_snapshot
  * @property-read TourDeparture|null $departure
  * @property-read PricingTier|null $pricingTier
  */
@@ -29,6 +32,12 @@ class Booking extends Model
         static::creating(function (Booking $booking) {
             if (empty($booking->idempotency_key)) {
                 $booking->idempotency_key = Str::uuid()->toString();
+            }
+        });
+
+        static::updating(function (Booking $booking): void {
+            if ($booking->isDirty(['departure_snapshot', 'tour_option_pickup_instructions', 'tour_option_content_locale'])) {
+                throw new LogicException('Purchased meeting and pickup terms are immutable.');
             }
         });
     }
@@ -58,6 +67,8 @@ class Booking extends Model
         'traveler_id',
         'guest_identity_id',
         'tour_id',
+        'accepted_partner_id',
+        'confirmed_charge_effect_id',
         'tour_option_id',
         'tour_option_title',
         'tour_option_pickup_instructions',
@@ -89,6 +100,7 @@ class Booking extends Model
         'tour_departure_id',
         'pricing_tier_id',
         'pricing_snapshot',
+        'departure_snapshot',
     ];
 
     protected function casts(): array
@@ -110,7 +122,77 @@ class Booking extends Model
             'tour_departure_id' => 'integer',
             'pricing_tier_id' => 'integer',
             'pricing_snapshot' => 'array',
+            'departure_snapshot' => 'array',
         ];
+    }
+
+    /** @param Builder<Booking> $query */
+    public function scopeForSupplier(Builder $query, int $partnerId): void
+    {
+        $query->whereRelation('tour', 'partner_id', $partnerId)
+            ->where(fn (Builder $query) => $query->whereNull('accepted_partner_id')
+                ->orWhere('accepted_partner_id', $partnerId));
+    }
+
+    /** @return array<string, mixed>|null */
+    public function purchasedDeparture(): ?array
+    {
+        $snapshot = $this->getAttribute('departure_snapshot');
+        if (is_array($snapshot)) {
+            return array_intersect_key($snapshot, array_flip([
+                'id', 'starts_at', 'local_date', 'local_time', 'timezone', 'utc_offset',
+                'experience_end_date', 'experience_ends_at', 'duration_minutes',
+            ]));
+        }
+
+        $departure = $this->relationLoaded('departure') ? $this->departure : null;
+        if ($departure === null || $departure->tour_id !== $this->tour_id
+            || $departure->local_date !== $this->tour_date->toDateString()
+            || $departure->tour_option_id !== $this->tour_option_id) {
+            return null;
+        }
+
+        return [
+            'id' => $departure->id,
+            'starts_at' => $departure->starts_at->toIso8601String(),
+            'timezone' => $departure->timezone,
+            'local_date' => $departure->local_date,
+            'local_time' => $departure->local_time,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function purchasedMeeting(): ?array
+    {
+        $departure = $this->getAttribute('departure_snapshot');
+        $meeting = is_array($departure) && is_array($departure['meeting'] ?? null)
+            ? $departure['meeting'] : [];
+        $point = $meeting['meeting_point'] ?? null;
+        $instructions = $meeting['instructions'] ?? [];
+        $pickup = $this->tour_option_pickup_instructions;
+
+        if (blank($point) && $instructions === [] && blank($pickup)) {
+            return null;
+        }
+
+        return [
+            'meeting_point' => $point,
+            'instructions' => $instructions,
+            'content_locale' => $meeting['content_locale'] ?? null,
+            'pickup_instructions' => $pickup,
+            'pickup_content_locale' => $this->tour_option_content_locale,
+            'timezone' => $departure['timezone'] ?? null,
+        ];
+    }
+
+    public function supplierTourTitle(): string
+    {
+        $translations = $this->tour->translations;
+
+        return $translations->firstWhere('locale', $this->locale)->title
+            ?? $this->tour->sourceTranslation()->title
+            ?? $translations->firstWhere('locale', 'en')->title
+            ?? '';
     }
 
     public function traveler(): BelongsTo
@@ -203,6 +285,12 @@ class Booking extends Model
         return $this->hasOne(Payment::class);
     }
 
+    /** @return HasOne<Payment, $this> */
+    public function supplierCharge(): HasOne
+    {
+        return $this->hasOne(Payment::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('type', 'charge'));
+    }
+
     /**
      * All financial events for this booking — a charge plus any refund(s).
      * The audit endpoint exposes these as `linked_financial_events` (a list,
@@ -239,6 +327,13 @@ class Booking extends Model
      */
     public function startDateTime(): Carbon
     {
+        /** @var array<string, mixed>|null $snapshot */
+        $snapshot = $this->getAttribute('departure_snapshot');
+        $purchasedStart = $snapshot['starts_at'] ?? null;
+        if (is_string($purchasedStart)) {
+            return Carbon::parse($purchasedStart)->utc();
+        }
+
         if ($this->tour_departure_id !== null) {
             /** @var TourDeparture|null $departure */
             $departure = $this->relationLoaded('departure') ? $this->departure : $this->departure()->first();
@@ -282,14 +377,15 @@ class Booking extends Model
      * (confirmed → cancellation_requested|cancelled) are allowed here — the
      * TransitionBookingStatusAction delegates the refund to Spec 008 and only
      * logs the booking.transition audit entry; this guard does NOT execute
-     * the refund.
+     * the refund. Phase A6 (D05): new attendance marks are retired —
+     * `no_show` is no longer an allowed outgoing target of `confirmed`.
+     * Historical `no_show` rows and their reads are preserved unchanged.
      */
     public function canTransitionTo(string $to): bool
     {
         $allowed = [
             self::STATUS_CONFIRMED => [
                 self::STATUS_COMPLETED,
-                self::STATUS_NO_SHOW,
                 self::STATUS_CANCELLATION_REQUESTED,
                 self::STATUS_CANCELLED,
             ],

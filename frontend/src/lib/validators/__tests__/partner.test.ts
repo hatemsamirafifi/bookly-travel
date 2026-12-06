@@ -498,7 +498,7 @@ describe('availabilityRuleSchema', () => {
     days_of_week: [1],
     start_time: '09:00',
     start_date: '2026-01-01',
-    capacity: 10,
+    timezone: 'Europe/Rome',
   };
 
   it('accepts a valid rule', () => {
@@ -517,10 +517,9 @@ describe('availabilityRuleSchema', () => {
     ).toBe(false);
   });
 
-  it('rejects capacity below 1', () => {
-    expect(
-      availabilityRuleSchema.safeParse({ ...validRule, capacity: 0 }).success
-    ).toBe(false);
+  it('accepts a recovered legacy rule without consulting its historical capacity', () => {
+    const rule = availabilityRuleSchema.parse({ ...validRule, capacity: 0 });
+    expect(rule).toEqual(validRule);
   });
 });
 

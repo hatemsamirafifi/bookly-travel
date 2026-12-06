@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {
   apiGet,
   apiPost,
+  apiPut,
   buildOrderedMedia,
   createIsolatedTravelerContext,
   LONG_DESCRIPTION,
@@ -14,7 +15,7 @@ import {
  *
  * Tests fullstack flow across Next.js partner pricing UI, Laravel integer-cents tiered pricing
  * API, public tour detail dynamic pricing table, traveler checkout departure selection,
- * zero false price drift, real price-drift modal + POST /decline seat release, and deterministic confirmation.
+ * zero false price drift, the real price-drift approval flow, and deterministic confirmation.
  */
 test.describe.configure({ mode: 'serial', timeout: 150000 });
 
@@ -143,8 +144,8 @@ async function createPublishedTieredTour(
     days_of_week: [0, 1, 2, 3, 4, 5, 6],
     start_time: '10:00',
     start_date: addDaysIso(1),
-    end_date: addDaysIso(160),
-    capacity: 6,
+    end_date: addDaysIso(10),
+    timezone: 'Europe/Rome',
   });
   expect(ruleRes.status).toBe(201);
 
@@ -162,11 +163,12 @@ async function createPublishedTieredTour(
     local_date: targetDate,
     local_time: '10:00',
     timezone: 'Europe/Rome',
-    capacity: 6,
     booking_cutoff_hours: 2,
   });
   expect(depRes.status).toBe(201);
   const departureId = (depRes.json as { data: { id: number } }).data.id;
+  const sales = await apiPut(partnerPage, `/api/partner/tours/${tourId}/availability`, { availability_enabled: true });
+  expect(sales.status).toBe(200);
 
   return { tourId, slug, optionId, departureId };
 }
@@ -178,6 +180,7 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
 
   test('configures per-person option tiers, quotes live public tiers, books cleanly, and handles real price drift decline + accept', async ({
     browser,
+    isMobile,
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -203,8 +206,10 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
     );
 
     const createdRefs: string[] = [];
-    const travelerContext = await createIsolatedTravelerContext(browser, {
+    const travelerContext = await createIsolatedTravelerContext(browser, 'tiered-pricing', {
       viewport: page.viewportSize() ?? { width: 1280, height: 800 },
+      isMobile,
+      hasTouch: isMobile,
     });
 
     try {
@@ -295,7 +300,7 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
       const depFieldset = travelerPage.getByTestId('booking-departures');
       await expect(depFieldset).toBeVisible();
       await expect(depFieldset).toContainText('10:00 (Europe/Rome)');
-      await expect(depFieldset).toContainText('6 spots left');
+      await expect(depFieldset.getByTestId(`departure-radio-${departureId}`)).toBeChecked();
       await expect(depFieldset).toContainText('Small Group');
       await expect(travelerPage.getByText('€60.00 / person')).toBeVisible();
       await expect(travelerPage.getByText('€180.00').first()).toBeVisible();
@@ -327,18 +332,20 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
       await travelerPage.getByRole('button', { name: 'Complete test payment' }).click();
       await travelerPage.waitForURL(`**/booking/confirmation?ref=${bookingJson.data.reference}`);
 
-      // Verify remaining spots dropped from 6 to 3
+      // A completed private booking leaves the same start bookable for another party.
       const afterFirstDep = await travelerPage.request.get(
         `/api/public/tours/${slug}/departures?date_from=${targetDate}&date_to=${targetDate}&option_id=${optionId}&participants=1`,
       );
       expect(afterFirstDep.status()).toBe(200);
       const afterFirstJson = (await afterFirstDep.json()) as {
-        data: Array<{ id: number; available_spots: number }>;
+        data: Array<{ id: number; is_bookable: boolean }>;
       };
-      expect(afterFirstJson.data.find((d) => d.id === departureId)?.available_spots).toBe(3);
+      const stillOffered = afterFirstJson.data.find((d) => d.id === departureId);
+      expect(stillOffered).toMatchObject({ is_bookable: true });
+      expect(stillOffered).not.toHaveProperty('available_spots');
 
       // 4) Real price drift flow: load at €80.00 for 2 participants, partner raises bracket 1-2 to €95.00,
-      //    submit -> modal displays €80.00 -> €95.00 -> Decline via POST /decline releases pending seats
+      //    submit -> modal displays €80.00 -> €95.00 -> Decline expires only the pending booking.
       await travelerPage.goto(
         `/en/booking?tour=${slug}&option=${optionId}&participants=2&date=${targetDate}`,
       );
@@ -380,10 +387,10 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
       await driftDialog1.getByRole('button', { name: 'Cancel' }).click();
       const declineResp = await declinePromise;
       expect(declineResp.status()).toBe(200);
+      expect((await declineResp.json()).data).toMatchObject({ reference: driftJson1.data.reference, status: 'expired' });
       await expect(driftDialog1).toBeHidden();
 
-      // Pending seats released back to 3 and fresh quote now shows €95.00
-      await expect(travelerPage.getByText('3 spots left').first()).toBeVisible();
+      await expect(travelerPage.getByTestId(`departure-radio-${departureId}`)).toBeEnabled();
       await expect(travelerPage.getByText('€95.00 / person')).toBeVisible();
 
       // Second drift: partner bumps €95.00 -> €105.00; traveler accepts & completes deterministic payment
@@ -407,6 +414,7 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
         data: { reference: string; pricing_snapshot?: { total_price_cents: number } };
       };
       expect(driftJson2.price_changed).toBe(true);
+      expect(driftJson2.data.reference).not.toBe(bookingJson.data.reference);
       expect(driftJson2.data.pricing_snapshot?.total_price_cents).toBe(21000);
       createdRefs.push(driftJson2.data.reference);
 
@@ -417,6 +425,11 @@ test.describe('EGM-005 Wave 3D — Tiered Pricing, Explicit Departure Checkout &
 
       await travelerPage.getByRole('button', { name: 'Complete test payment' }).click();
       await travelerPage.waitForURL(`**/booking/confirmation?ref=${driftJson2.data.reference}`);
+      const firstBooking = await apiGet(travelerPage, `/api/public/traveler/bookings/${bookingJson.data.reference}`);
+      expect(firstBooking.status).toBe(200);
+      expect(firstBooking.json).toMatchObject({
+        data: { status: 'confirmed', pricing_snapshot: bookingJson.data.pricing_snapshot },
+      });
 
       expect(dialogCount).toBe(0);
       expect(consoleErrors).toEqual([]);

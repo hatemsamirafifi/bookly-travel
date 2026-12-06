@@ -1,88 +1,77 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ApiError } from '@/lib/api/client';
+import { getPartnerActionCenter } from '@/lib/api/partner';
+import type { PartnerActionCenter } from '@/types/partner';
 import PartnerDashboardPage from '../page';
-import type { AnalyticsSummary as AnalyticsSummaryData } from '@/types/partner';
 
-const usePartnerAnalyticsMock = jest.fn();
-const refetch = jest.fn();
-
-jest.mock('@/hooks/usePartnerAnalytics', () => ({
-  usePartnerAnalytics: () => usePartnerAnalyticsMock(),
+jest.mock('@/lib/hooks/useAuth', () => ({
+  useAuth: () => ({ user: { id: 1 } }),
 }));
 
 jest.mock('@/lib/api/partner', () => ({
-  getProfile: jest.fn().mockResolvedValue({ data: null }),
+  getPartnerActionCenter: jest.fn(),
   getOnboardingStatus: jest.fn().mockResolvedValue({ data: null }),
-}));
-
-jest.mock('@/components/partner/analytics/BookingsChart', () => ({
-  BookingsChart: ({ data }: { data: unknown[] }) => (
-    <div data-testid="bookings-chart" data-count={data.length} />
-  ),
 }));
 
 jest.mock('@/components/partner/layout/PartnerSkeleton', () => ({
   PartnerAnalyticsSkeleton: () => <div data-testid="analytics-skeleton" />,
 }));
 
-const summary: AnalyticsSummaryData = {
-  total_bookings: 9,
-  total_revenue: 1800,
-  average_rating: 4.1,
-  conversion_rate: 2.5,
-  conversion_rate_available: true,
+const getDashboard = jest.mocked(getPartnerActionCenter);
+
+const data: PartnerActionCenter = {
+  bookings: {
+    today: 1, upcoming_confirmed: 9, participants: 25,
+    missing_pickup: 0, timing_unknown: 0, cancellation_requests: 0,
+    departures: [{
+      reference: 'BKO-TEST02', title: 'Rome private tour', status: 'confirmed',
+      participants: 2, date: '2026-12-07', time: '14:00', timezone: 'Europe/Rome', missing_pickup: false,
+    }],
+  },
+  products: { counts: {}, warnings: [], horizon_days: 90 },
+  account: { approval: 'approved', stripe: 'ready' },
+  navigation: { bookings: true, details: true, products: true },
 };
 
-describe('PartnerDashboardPage', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    refetch.mockReset();
-  });
+function renderPage() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PartnerDashboardPage />
+    </QueryClientProvider>,
+  );
+}
 
-  it('shows the loading skeleton while analytics load', () => {
-    usePartnerAnalyticsMock.mockReturnValue({
-      summary: null,
-      chartData: [],
-      loading: true,
-      error: null,
-      refetch,
-    });
+beforeEach(() => {
+  getDashboard.mockReset();
+});
 
-    render(<PartnerDashboardPage />);
+it('shows the loading skeleton while the action center loads', () => {
+  getDashboard.mockReturnValue(new Promise(() => {}));
+  renderPage();
+  expect(screen.getByTestId('analytics-skeleton')).toBeInTheDocument();
+});
 
-    expect(screen.getByTestId('analytics-skeleton')).toBeInTheDocument();
-  });
+it('shows recorded counts and links to an authorized owned booking', async () => {
+  getDashboard.mockResolvedValue({ data });
+  renderPage();
+  expect(await screen.findByText('9')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'BKO-TEST02' })).toHaveAttribute('href', '/en/partner/bookings/BKO-TEST02');
+  expect(screen.getByText('14:00 · Europe/Rome')).toBeInTheDocument();
+});
 
-  it('renders the summary and chart on success', async () => {
-    usePartnerAnalyticsMock.mockReturnValue({
-      summary,
-      chartData: [{ date: '2026-06-01', bookings: 1, revenue: 100 }],
-      loading: false,
-      error: null,
-      refetch,
-    });
+it('shows an error with a retry that reloads the dashboard', async () => {
+  getDashboard.mockRejectedValueOnce(new ApiError('Unavailable', 503)).mockResolvedValue({ data });
+  renderPage();
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('retry'));
+  await waitFor(() => expect(getDashboard).toHaveBeenCalledTimes(2));
+  expect(await screen.findByText('9')).toBeInTheDocument();
+});
 
-    render(<PartnerDashboardPage />);
-
-    expect(screen.getByText('9')).toBeInTheDocument();
-    expect(screen.getByTestId('bookings-chart')).toHaveAttribute('data-count', '1');
-  });
-
-  it('shows an error state with a retry button on failure', async () => {
-    usePartnerAnalyticsMock.mockReturnValue({
-      summary: null,
-      chartData: [],
-      loading: false,
-      error: 'boom',
-      refetch,
-    });
-
-    render(<PartnerDashboardPage />);
-
-    const alert = screen.getByRole('alert');
-    expect(alert).toBeInTheDocument();
-    expect(screen.getByText('loadError')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('retry'));
-    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-  });
+it('shows an access denied state without loading booking information', async () => {
+  getDashboard.mockRejectedValue(new ApiError('Forbidden', 403));
+  renderPage();
+  expect(await screen.findByText('actionCenter.denied')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'BKO-TEST02' })).not.toBeInTheDocument();
 });

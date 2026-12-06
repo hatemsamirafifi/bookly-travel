@@ -22,8 +22,6 @@
         @endif
     </table>
 
-    <p>Riceverai un voucher PDF con i dettagli della prenotazione e un codice QR in un'email separata. Presentalo il giorno del tour.</p>
-
     <p style="text-align: center;">
         <a href="{{ config('app.url') }}/it/my-bookings/{{ $booking->reference }}" class="cta-button">
             Visualizza Dettagli Prenotazione

@@ -6,27 +6,30 @@ use App\Domains\Booking\DTOs\BookingResponseDTO;
 use App\Domains\Booking\DTOs\CreateBookingDTO;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Services\AuditService;
-use App\Domains\Booking\Services\AvailabilityService;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Services\PricingTierService;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Partner\Services\TourTranslationService;
 use App\Domains\Payment\Actions\CreatePaymentIntentAction;
 use App\Models\Tour;
 use App\Models\TourDeparture;
 use App\Models\TourOption;
+use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class CreateBookingAction
 {
     public function __construct(
-        private readonly AvailabilityService $availability,
+        private readonly TourDepartureService $departures,
         private readonly AuditService $audit,
         private readonly CreatePaymentIntentAction $createPaymentIntent,
         private readonly TourTranslationService $translations,
@@ -42,28 +45,25 @@ class CreateBookingAction
             throw new NotFoundHttpException('Tour not found.');
         }
 
-        if ($dto->tourDepartureId === null && $dto->tourDate <= now()->toDateString()) {
-            throw ValidationException::withMessages([
-                'tour_date' => ['Tour date must be in the future.'],
-            ]);
-        }
-
         $observedPartnerId = (int) $tour->partner_id;
-        $date = Carbon::parse($dto->tourDate);
+        $date = Carbon::parse($dto->tourDate, 'UTC')->startOfDay();
 
         // Phase 1 — DB transaction ONLY (no Stripe I/O). Creates the booking,
-        // reserves availability, and writes the `created` audit entry. The
+        // and writes the `created` audit entry. The
         // PaymentIntent is created after this commits (Phase 2) so a Stripe
         // outage can never leave an open DB transaction or an orphan intent
         // tied to an uncommitted booking.
         [$booking, $priceChanged, $isRetry] = DB::transaction(function () use ($dto, $tour, $date, $observedPartnerId) {
+            $traveler = User::find($dto->travelerId);
+            abort_unless($traveler?->role === 'traveler' && $traveler->hasVerifiedEmail(), 403, 'A verified traveler account is required.');
+
             // Match publication/suspension's owner-first order. Missing owners
             // remain nullable until the authorized idempotent retry branch.
             $lockedPartner = Partner::query()->whereKey($observedPartnerId)->sharedLock()->first();
 
             // F1 + F4: lock + refresh the tour row inside the txn. Concurrent
             // booking transactions for the same tour serialize on this row
-            // (fixing the overbooking race), and price/capacity are read fresh
+            // alongside supplier edits, and prices and dates are read fresh
             // (fixing the stale-value window). Rules/exceptions are eager-loaded
             // (read-only) for the operating-schedule + start-time decisions.
             $tour = Tour::with(['availabilityRules', 'availabilityExceptions', 'translations', 'translationStates'])
@@ -73,7 +73,7 @@ class CreateBookingAction
 
             // F3: idempotency re-check inside the txn (after the tour lock). A
             // concurrent request may have just committed this booking; if so,
-            // return it as a retry instead of re-reserving capacity or
+            // return it as a retry instead of re-authorizing the date or
             // inserting. (A plain read, not lockForUpdate — the unique index
             // + the savepoint catch below close the true concurrent race.)
             $existing = Booking::where('idempotency_key', $dto->idempotencyKey)->first();
@@ -95,17 +95,13 @@ class CreateBookingAction
                 throw new NotFoundHttpException('Tour not found.');
             }
 
-            // F9: legacy date-only bookings must operate on the requested date.
-            if ($dto->tourDepartureId === null && ! $tour->operatesOnDate($date)) {
-                throw ValidationException::withMessages([
-                    'tour_date' => ['This tour does not operate on the selected date.'],
-                ]);
+            if (! $tour->acceptsNewBookings()) {
+                throw new ConflictHttpException('TOUR_SALES_DISABLED');
             }
 
-            // Authoritative option re-read after the tour lock: price, capacity,
-            // status and weekday availability must be current at confirmation
-            // time, not whatever the page loaded.
             $option = $this->resolveOption($tour, $dto->tourOptionId);
+            $this->validateParticipantCount($tour, $option, $dto->participantCount);
+            $departure = $this->resolveDeparture($tour, $option, $date, $dto->tourDepartureId);
 
             // Snapshot the option EXACTLY as currently served in the requested
             // booking locale: the derivative texts when that derivative is
@@ -121,79 +117,6 @@ class CreateBookingAction
                     'pickup_instructions' => $text['pickup_instructions'],
                     'content_locale' => $text['content_locale'],
                 ];
-            }
-
-            // EGM-005 D3, D4: Explicit departure validation and independent capacity
-            $departure = null;
-            if ($dto->tourDepartureId !== null) {
-                $departure = TourDeparture::query()
-                    ->where('id', $dto->tourDepartureId)
-                    ->where('tour_id', $tour->id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $departure) {
-                    throw ValidationException::withMessages([
-                        'tour_departure_id' => ['The selected departure is not available for this tour.'],
-                    ]);
-                }
-
-                if ($option !== null && $departure->tour_option_id !== $option->id) {
-                    throw ValidationException::withMessages([
-                        'tour_departure_id' => ['The selected departure does not belong to the selected option.'],
-                    ]);
-                }
-
-                if ($departure->status !== TourDeparture::STATUS_ACTIVE) {
-                    throw ValidationException::withMessages([
-                        'tour_departure_id' => ['The selected departure is no longer available.'],
-                    ]);
-                }
-
-                if ($dto->tourDate !== $departure->local_date) {
-                    throw ValidationException::withMessages([
-                        'tour_date' => ['The selected tour date does not match the chosen departure date.'],
-                    ]);
-                }
-
-                $this->validateParticipantCount($tour, $option, $dto->participantCount, (int) $departure->capacity);
-
-                if (! now()->addHours($departure->booking_cutoff_hours)->lt($departure->starts_at)) {
-                    throw new ConflictHttpException('The booking cutoff window for this departure has passed.');
-                }
-
-                // D4: Independent capacity on departure
-                $remaining = $departure->remainingCapacity();
-                if ($remaining < $dto->participantCount) {
-                    throw new ConflictHttpException(
-                        "Only {$remaining} spots remaining for this departure."
-                    );
-                }
-            } else {
-                if ($option !== null && TourDeparture::query()
-                    ->where('tour_option_id', $option->id)
-                    ->where('status', TourDeparture::STATUS_ACTIVE)
-                    ->exists()) {
-                    throw ValidationException::withMessages([
-                        'tour_departure_id' => ['Please select a departure for this option.'],
-                    ]);
-                }
-
-                $this->validateParticipantCount($tour, $option, $dto->participantCount);
-
-                if ($option !== null && ! $option->coversWeekday($date)) {
-                    throw ValidationException::withMessages([
-                        'tour_option_id' => ['The selected option does not operate on the selected date.'],
-                    ]);
-                }
-
-                $availability = $this->availability->checkAndReserve($tour, $dto->tourDate, $dto->participantCount, $option);
-
-                if (! $availability['available']) {
-                    throw new ConflictHttpException(
-                        "Only {$availability['remaining']} spots remaining for this date."
-                    );
-                }
             }
 
             // EGM-005 D5: Participant-count tiered pricing
@@ -212,12 +135,17 @@ class CreateBookingAction
             // FR-027: detect price drift between page load and confirmation time
             $priceChanged = $dto->pageLoadPrice !== null && $dto->pageLoadPrice !== $pricePerPerson;
 
-            // F5: snapshot the start time — explicit departure local time wins,
-            // otherwise the selected option's own start time, otherwise the operating
-            // availability rule's earliest start (or the configured default).
-            $startTime = $departure !== null
-                ? $departure->local_time
-                : ($option?->startTimeString() ?? $tour->startTimeForDate($date) ?? config('bookings.default_start_time', '09:00'));
+            $departureSnapshot = $departure->timingSnapshot($tour) + [
+                'requested_departure_id' => $dto->tourDepartureId,
+            ];
+            $content = $this->translations->currentTranslation($tour, $dto->locale) ?? $tour->sourceTranslation();
+            if ($content !== null) {
+                $departureSnapshot['meeting'] = [
+                    'meeting_point' => $content->meeting_point,
+                    'instructions' => $content->important_information ?? [],
+                    'content_locale' => $content->locale,
+                ];
+            }
 
             // F3 + F8: rely on the unique indexes (idempotency_key, reference)
             // as the source of truth for the concurrent same-key race. The
@@ -234,8 +162,10 @@ class CreateBookingAction
                         'reference' => Booking::generateReference(),
                         'traveler_id' => $dto->travelerId,
                         'tour_id' => $tour->id,
+                        'accepted_partner_id' => $currentPartnerId,
                         'tour_option_id' => $optionData['id'] ?? null,
-                        'tour_departure_id' => $departure?->id,
+                        'tour_departure_id' => $departure->id,
+                        'departure_snapshot' => $departureSnapshot,
                         'pricing_tier_id' => $pricingTierId,
                         'pricing_snapshot' => $pricingSnapshot,
                         // Snapshot: a later rename/retire/regeneration of the
@@ -243,8 +173,8 @@ class CreateBookingAction
                         'tour_option_title' => $optionData['title'] ?? null,
                         'tour_option_pickup_instructions' => $optionData['pickup_instructions'] ?? null,
                         'tour_option_content_locale' => $optionData['content_locale'] ?? null,
-                        'tour_date' => $departure ? $departure->local_date : $dto->tourDate,
-                        'start_time' => $startTime,
+                        'tour_date' => $departure->local_date,
+                        'start_time' => $departure->local_time,
                         'participant_count' => $dto->participantCount,
                         'price_per_person' => $pricePerPerson,
                         'total_price' => $totalPrice,
@@ -316,14 +246,13 @@ class CreateBookingAction
         // completed) pending_payment booking hits Stripe.
         try {
             $clientSecret = $this->createPaymentIntent->execute($booking);
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Throwable $e) {
-            Log::error('PaymentIntent creation failed; marking booking expired', [
+            Log::warning('PaymentIntent initialization requires recovery', [
                 'booking_id' => $booking->id,
-                'booking_reference' => $booking->reference,
-                'error' => $e->getMessage(),
+                'error_class' => $e::class,
             ]);
-
-            $this->markExpiredAfterPaymentFailure($booking);
 
             throw new HttpException(503, 'Payment service temporarily unavailable. Please try again.');
         }
@@ -383,10 +312,49 @@ class CreateBookingAction
         return null;
     }
 
-    private function validateParticipantCount(Tour $tour, ?TourOption $option, int $count, ?int $maxOverride = null): void
+    private function resolveDeparture(Tour $tour, ?TourOption $option, Carbon $date, ?int $departureId): TourDeparture
+    {
+        if ($departureId === null) {
+            $this->departures->generateDate($tour, $option, $date);
+        }
+
+        $candidates = $tour->departures()
+            ->with('tourOption')
+            ->where('tour_option_id', $option?->id)
+            ->when(
+                $departureId !== null,
+                fn ($query) => $query->whereKey($departureId),
+                fn ($query) => $query->where('local_date', $date->toDateString()),
+            )
+            ->active()
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $candidates = $candidates->filter(fn (TourDeparture $departure) => $departure->isBookable()
+            && $this->departures->matchesSchedule($tour, $departure));
+
+        $supplied = $candidates->first();
+        if ($departureId !== null && $supplied !== null && $supplied->local_date !== $date->toDateString()) {
+            throw ValidationException::withMessages(['tour_date' => ['Select the local date of the offered departure.']]);
+        }
+
+        if ($candidates->count() > 1) {
+            $message = 'Select a departure time for this date.';
+            throw new HttpResponseException(response()->json([
+                'code' => 'DEPARTURE_REQUIRED_FOR_DATE',
+                'message' => $message,
+                'errors' => ['tour_departure_id' => [$message]],
+            ], 422));
+        }
+
+        return $supplied ?? throw new ConflictHttpException('SCHEDULE_UNAVAILABLE');
+    }
+
+    private function validateParticipantCount(Tour $tour, ?TourOption $option, int $count): void
     {
         $min = max(1, (int) ($tour->group_size_min ?? 1));
-        $max = $maxOverride ?? ($option?->effectiveCapacity($tour) ?? (int) ($tour->group_size_max ?? 10));
+        $max = (int) ($option->group_size_max ?? $tour->group_size_max ?? 10);
 
         if ($count < $min || $count > $max) {
             throw ValidationException::withMessages([
@@ -400,39 +368,10 @@ class CreateBookingAction
         if ((int) $booking->traveler_id !== $dto->travelerId
             || (int) $booking->tour_id !== $tour->id
             || $booking->tour_option_id !== $dto->tourOptionId
-            || $booking->tour_departure_id !== $dto->tourDepartureId
+            || data_get($booking->departure_snapshot, 'requested_departure_id', $booking->tour_departure_id) !== $dto->tourDepartureId
             || $booking->tour_date->toDateString() !== $dto->tourDate
             || $booking->participant_count !== $dto->participantCount) {
             throw new ConflictHttpException('This Idempotency-Key is already in use.');
         }
-    }
-
-    /**
-     * Mark a pending_payment booking expired after PaymentIntent creation
-     * failed. Moving the status out of the counted set
-     * (pending_payment|confirmed|completed) releases the reserved availability
-     * immediately, and the audit entry records why.
-     */
-    private function markExpiredAfterPaymentFailure(Booking $booking): void
-    {
-        DB::transaction(function () use ($booking): void {
-            $locked = Booking::lockForUpdate()->find($booking->id);
-            if (! $locked || $locked->status !== Booking::STATUS_PENDING_PAYMENT) {
-                return;
-            }
-
-            $beforeState = $locked->status;
-            $locked->update(['status' => Booking::STATUS_EXPIRED]);
-
-            $this->audit->log(
-                $locked,
-                'system',
-                null,
-                'payment_initialization_failed',
-                $beforeState,
-                Booking::STATUS_EXPIRED,
-                ['reason' => 'payment_intent_creation_failed'],
-            );
-        });
     }
 }

@@ -13,19 +13,17 @@ use function Pest\Laravel\postJson;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    // Booking creation calls Stripe; mock it so overbooking logic is what's
-    // under test, not the payment service.
     $this->mock(StripeService::class)
         ->shouldReceive('createPaymentIntent')
-        ->andReturn('pi_test_123_secret_abc');
+        ->andReturnUsing(fn () => testPaymentIntentId() . '_secret_test');
 });
 
-it('prevents overbooking when concurrent requests compete for last spot', function () {
+it('accepts two independent parties at the private-party maximum', function () {
     $category = Category::firstOrCreate(['slug' => 'exclusive'], ['name' => 'Exclusive']);
     $traveler1 = User::factory()->traveler()->create();
     $traveler2 = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => makePartner()->id,
         'category_id' => $category->id,
         'slug' => 'exclusive-tour-' . uniqid(),
@@ -36,6 +34,7 @@ it('prevents overbooking when concurrent requests compete for last spot', functi
         'group_size_max' => 2,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour); // F9
@@ -65,24 +64,16 @@ it('prevents overbooking when concurrent requests compete for last spot', functi
         }
     }
 
-    expect($results)->toContain(201);
-    expect($results)->toContain(409);
-    expect(Booking::count())->toBe(1);
+    expect($results)->toBe([201, 201]);
+    expect(Booking::count())->toBe(2);
 });
 
-/**
- * Scenario 2 (SC-002 / FR-023): Multi-spot race condition.
- *
- * Tour has capacity 5, 1 spot already booked (4 remaining).
- * Both travelers request 3 spots simultaneously → only one can win.
- * Total confirmed participant count must never exceed capacity.
- */
-it('prevents overbooking when both concurrent requests exceed remaining capacity', function () {
+it('accepts independent parties alongside a previously confirmed booking', function () {
     $category = Category::firstOrCreate(['slug' => 'exclusive'], ['name' => 'Exclusive']);
     $traveler1 = User::factory()->traveler()->create();
     $traveler2 = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => makePartner()->id,
         'category_id' => $category->id,
         'slug' => 'capacity-tour-' . uniqid(),
@@ -93,6 +84,7 @@ it('prevents overbooking when both concurrent requests exceed remaining capacity
         'group_size_max' => 5,
         'price_amount' => 8900,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour); // F9
@@ -118,7 +110,6 @@ it('prevents overbooking when both concurrent requests exceed remaining capacity
     $idempotencyKeyA = Str::uuid()->toString();
     $idempotencyKeyB = Str::uuid()->toString();
 
-    // Both request 3 spots (1 + 3 + 3 = 7 > capacity 5 → only one can succeed)
     $responseA = postJson('/api/public/bookings', [
         'tour_slug' => $tour->slug,
         'tour_date' => $tourDate,
@@ -142,19 +133,8 @@ it('prevents overbooking when both concurrent requests exceed remaining capacity
     $statuses = [$responseA->status(), $responseB->status()];
     sort($statuses);
 
-    // Exactly one success, one conflict
-    expect($statuses)->toBe([201, 409]);
-
-    // Total confirmed participant count must not exceed tour capacity
-    $totalConfirmed = Booking::where('tour_id', $tour->id)
-        ->where('tour_date', $tourDate)
-        ->whereIn('status', [Booking::STATUS_CONFIRMED, 'completed'])
-        ->sum('participant_count');
-
-    expect($totalConfirmed)->toBeLessThanOrEqual(
-        $tour->group_size_max,
-        'Availability must not go negative — zero overbooking invariant violated.'
-    );
+    expect($statuses)->toBe([201, 201]);
+    expect(Booking::where('tour_id', $tour->id)->where('tour_date', $tourDate)->count())->toBe(3);
 });
 
 /**
@@ -167,7 +147,7 @@ it('returns the existing booking when the same idempotency key is reused', funct
     $category = Category::firstOrCreate(['slug' => 'exclusive'], ['name' => 'Exclusive']);
     $traveler = User::factory()->traveler()->create();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => makePartner()->id,
         'category_id' => $category->id,
         'slug' => 'same-key-tour-' . uniqid(),
@@ -178,6 +158,7 @@ it('returns the existing booking when the same idempotency key is reused', funct
         'group_size_max' => 5,
         'price_amount' => 8900,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour);

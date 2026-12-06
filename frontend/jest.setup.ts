@@ -163,7 +163,7 @@ const messages: Record<string, string> = {
 jest.mock('next-intl', () => ({
   NextIntlClientProvider: ({ children }: { children: React.ReactNode }) => children,
   useLocale: () => 'en',
-  useTranslations: (namespace?: string) => (key: string, values?: Record<string, unknown>) => {
+  useTranslations: (namespace?: string) => Object.assign((key: string, values?: Record<string, unknown>) => {
     if (key === 'review_count') {
       const count = values?.count ?? 0;
       return `${count} ${count === 1 ? 'review' : 'reviews'}`;
@@ -186,5 +186,12 @@ jest.mock('next-intl', () => ({
       formatted = formatted.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
     }
     return formatted;
-  },
+  }, {
+    has: (key: string) => Object.hasOwn(messages, namespace ? `${namespace}.${key}` : key),
+  }),
+}));
+
+// Match the Next.js test environment's next-intl mock without loading ESM routing.
+jest.mock('next-intl/routing', () => ({
+  defineRouting: (config: unknown) => config,
 }));

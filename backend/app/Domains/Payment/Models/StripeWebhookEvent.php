@@ -14,7 +14,14 @@ class StripeWebhookEvent extends Model
         'processing_status',
         'payload_hash',
         'raw_payload',
+        'financial_facts',
         'processed_at',
+        'reconciled_at',
+        'reconcile_due_at',
+        'lease_expires_at',
+        'lease_token',
+        'reconcile_attempts',
+        'unresolved_reason',
         'created_at',
     ];
 
@@ -22,6 +29,11 @@ class StripeWebhookEvent extends Model
     {
         return [
             'processed_at' => 'datetime',
+            'financial_facts' => 'array',
+            'reconciled_at' => 'datetime',
+            'reconcile_due_at' => 'datetime',
+            'lease_expires_at' => 'datetime',
+            'reconcile_attempts' => 'integer',
         ];
     }
 }

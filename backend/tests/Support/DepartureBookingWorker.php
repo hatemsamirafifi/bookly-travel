@@ -109,8 +109,8 @@ try {
         tourDepartureId: (int) $departureId,
     ));
     echo 'booked:' . ($result['data']['reference'] ?? 'unknown');
-} catch (ConflictHttpException) {
-    echo 'conflict:409';
+} catch (ConflictHttpException $exception) {
+    echo 'conflict:409:' . $exception->getMessage();
 } catch (Throwable $e) {
     echo 'error:' . $e::class . ':' . $e->getMessage();
 }

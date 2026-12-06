@@ -1413,30 +1413,112 @@ class TourService
 
     protected function syncAvailabilityRules(Tour $tour, array $rules): void
     {
-        AvailabilityRule::where('tour_id', $tour->id)->delete();
-        foreach ($rules as $rule) {
-            AvailabilityRule::create([
-                'tour_id' => $tour->id,
-                'rule_type' => $rule['rule_type'],
-                'days_of_week' => $rule['days_of_week'] ?? null,
-                'start_time' => $rule['start_time'] ?? null,
-                'start_date' => $rule['start_date'] ?? null,
-                'end_date' => $rule['end_date'] ?? null,
-                'capacity' => $rule['capacity'],
+        $proposals = array_map(fn (array $rule): AvailabilityRule => $tour->availabilityRules()->make([
+            'rule_type' => $rule['rule_type'] === 'specific_date' ? 'specific_date' : 'recurring',
+            'days_of_week' => $rule['days_of_week'] ?? null,
+            'start_time' => ($rule['start_time'] ?? '') ?: null,
+            'start_date' => ($rule['start_date'] ?? '') ?: null,
+            'end_date' => ($rule['end_date'] ?? '') ?: null,
+            'timezone' => $rule['timezone'] ?? null,
+        ] + array_intersect_key($rule, ['calendar_days' => true])), $rules);
+
+        if ($this->matchesAvailabilityRules($tour->availabilityRules()->get(), $proposals)) {
+            return;
+        }
+
+        if ($tour->departures()->exists()) {
+            throw ValidationException::withMessages([
+                'availability_rules' => ['Manage published dates in Tour Dates & Schedule.'],
             ]);
         }
+
+        $tour->availabilityRules()->update(['retired_at' => now()]);
+        $tour->load(['availabilityRules', 'options']);
+        $departures = app(TourDepartureService::class);
+        foreach ($proposals as $proposal) {
+            $departures->assertRuleHasNoConflicts($tour, $proposal);
+            $proposal->save();
+            $tour->availabilityRules->push($proposal);
+        }
+    }
+
+    /**
+     * @param  iterable<AvailabilityRule>  $stored
+     * @param  array<AvailabilityRule>  $proposals
+     */
+    private function matchesAvailabilityRules(iterable $stored, array $proposals): bool
+    {
+        $remaining = [];
+        foreach ($stored as $rule) {
+            $remaining[$this->availabilityRuleKey($rule)][] = $rule->calendar_days;
+        }
+
+        // Match explicit durations first. An omitted legacy value can retain
+        // whichever stored duration remains for the same authored schedule.
+        $omitted = [];
+        foreach ($proposals as $rule) {
+            $key = $this->availabilityRuleKey($rule);
+            if (! array_key_exists('calendar_days', $rule->getAttributes())) {
+                $omitted[$key] = ($omitted[$key] ?? 0) + 1;
+
+                continue;
+            }
+
+            $index = array_search($rule->calendar_days, $remaining[$key] ?? [], true);
+            if ($index === false) {
+                return false;
+            }
+            unset($remaining[$key][$index]);
+        }
+
+        foreach ($remaining as $key => $durations) {
+            if (count($durations) !== ($omitted[$key] ?? 0)) {
+                return false;
+            }
+            unset($omitted[$key]);
+        }
+
+        return $omitted === [];
+    }
+
+    private function availabilityRuleKey(AvailabilityRule $rule): string
+    {
+        $weekdayNumbers = ['sun' => 0, 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6];
+        $days = array_map(static fn ($day) => match (true) {
+            is_string($day) && isset($weekdayNumbers[$day]) => $weekdayNumbers[$day],
+            is_numeric($day) && (int) $day == $day => (int) $day,
+            default => $day,
+        }, $rule->days_of_week ?? []);
+        sort($days);
+        $time = $rule->getAttributes()['start_time'] ?? null;
+
+        return serialize([
+            $rule->rule_type,
+            $days,
+            is_string($time) && strlen($time) === 5 ? "$time:00" : $time,
+            $rule->start_date?->toDateString(),
+            $rule->end_date?->toDateString(),
+            $rule->timezone,
+        ]);
     }
 
     protected function syncAvailabilityExceptions(Tour $tour, array $exceptions): void
     {
-        AvailabilityException::where('tour_id', $tour->id)->delete();
+        AvailabilityException::where('tour_id', $tour->id)->whereIn('exception_type', ['block', 'closed', 'price_multiplier'])->delete();
         foreach ($exceptions as $exception) {
+            $type = match ($exception['exception_type']) {
+                'blackout', 'block', 'closed' => 'block',
+                'specific', 'price_multiplier' => 'price_multiplier',
+                default => null,
+            };
+            if ($type === null) {
+                continue;
+            }
             AvailabilityException::create([
                 'tour_id' => $tour->id,
-                'exception_type' => $exception['exception_type'],
+                'exception_type' => $type,
                 'date' => $exception['date'],
-                'start_time' => $exception['start_time'] ?? null,
-                'capacity' => $exception['capacity'] ?? null,
+                'start_time' => ($exception['start_time'] ?? '') ?: null,
                 'price_multiplier' => $exception['price_multiplier'] ?? '1.00',
                 'note' => $exception['note'] ?? null,
             ]);

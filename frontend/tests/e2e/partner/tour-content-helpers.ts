@@ -48,16 +48,16 @@ export const apiPost = (page: Page, path: string, body: unknown): Promise<ApiRes
 export const apiPut = (page: Page, path: string, body: unknown): Promise<ApiResult> =>
   api(page, 'PUT', path, body);
 
-/**
- * Create an isolated, authenticated traveler browser context backed by a fresh
- * disposable traveler account registered through the real auth API.
- *
- * Isolates each booking-heavy E2E spec into its own per-user `booking.create`
- * rate-limit bucket without raising or weakening the strict production 10/min
- * limiter and without flushing shared Redis state.
- */
+type IsolatedTravelerScenario = 'departures' | 'tiered-pricing' | 'checkout' | 'session-recovery';
+
+export function isolatedTravelerEmail(scenario: IsolatedTravelerScenario, isMobile?: boolean): string {
+  return `e2e-${scenario}-${isMobile ? 'mobile' : 'desktop'}@bookly.test`;
+}
+
+/** Sign in a verified synthetic traveler with its own booking rate-limit bucket. */
 export async function createIsolatedTravelerContext(
   browser: Browser,
+  scenario: IsolatedTravelerScenario,
   options: {
     baseURL?: string;
     viewport?: { width: number; height: number } | null;
@@ -85,33 +85,12 @@ export async function createIsolatedTravelerContext(
   ]);
 
   const page = await context.newPage();
-  const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const email = `e2e-traveler-${suffix}@bookly.test`;
-  const password = 'Password123!';
-
-  const registerResp = await page.request.post('/api/public/auth/register', {
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    data: {
-      name: `E2E Traveler ${suffix}`,
-      email,
-      password,
-      password_confirmation: password,
-      locale: 'en',
-    },
-  });
-
-  if (registerResp.status() !== 201) {
-    const body = await registerResp.text().catch(() => '<unreadable>');
-    await context.close().catch(() => {});
-    throw new Error(
-      `Failed to register isolated E2E traveler (${email}): HTTP ${registerResp.status()} ${body}`,
-    );
-  }
+  const email = isolatedTravelerEmail(scenario, options.isMobile);
 
   await page.goto('/en/auth/login');
   await page.locator('input[name="email"]').waitFor({ state: 'visible', timeout: 30000 });
   await page.fill('input[name="email"]', email);
-  await page.fill('input[name="password"]', password);
+  await page.fill('input[name="password"]', 'Password123!');
 
   const loginRespPromise = page.waitForResponse(
     (resp) => resp.url().includes('/api/public/auth/login'),
