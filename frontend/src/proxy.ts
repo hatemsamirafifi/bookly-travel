@@ -17,6 +17,9 @@ export default function middleware(request: NextRequest) {
           redirectResponse.headers.set(key, value);
         }
       });
+      // The permanent root redirect is negotiated per request.
+      redirectResponse.headers.set('cache-control', 'private, no-store');
+      redirectResponse.headers.append('vary', 'Cookie, Accept-Language');
       return redirectResponse;
     }
   }
