@@ -3,6 +3,7 @@
 namespace App\Domains\Partner\Services;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\BookingNotificationIntent;
 use App\Domains\Booking\Services\AuditService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -66,14 +67,32 @@ class BookingService
      * @param  string  $reference  The booking reference
      * @param  int  $partnerId  The authenticated partner's ID
      */
-    public function getForPartner(string $reference, int $partnerId): ?Booking
+    public function getForPartner(string $reference, int $partnerId, bool $canContact = true, bool $canAudit = true): ?Booking
     {
-        return Booking::with(['tour.translations', 'traveler', 'guestIdentity', 'payment', 'departure'])
+        $booking = Booking::forSupplier($partnerId)
+            ->with(['tour.translations', 'supplierCharge', 'departure'])
+            ->when($canContact, fn ($query) => $query->with(['traveler', 'guestIdentity']))
             ->where('reference', $reference)
-            ->whereHas('tour', function ($q) use ($partnerId) {
-                $q->where('partner_id', $partnerId);
-            })
             ->first();
+
+        if ($booking === null) {
+            return null;
+        }
+
+        if ($canAudit) {
+            $booking->setRelation('auditLogs', $booking->auditLogs()->latest('created_at')->latest('id')->limit(31)->get());
+        }
+
+        $intent = BookingNotificationIntent::query()
+            ->where('booking_id', $booking->id)
+            ->where('purpose', BookingNotificationIntent::CONFIRMATION)
+            ->where('recipient_kind', BookingNotificationIntent::TRAVELER)
+            ->latest('id')
+            ->first();
+
+        $booking->setRelation('partnerConfirmationIntent', $intent);
+
+        return $booking;
     }
 
     /**

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Booking\Controllers\Partner\PartnerBookingController;
+use App\Domains\Partner\Controllers\ActionCenterController;
 use App\Domains\Partner\Controllers\AnalyticsController;
 use App\Domains\Partner\Controllers\AvailabilityController;
 use App\Domains\Partner\Controllers\BookingController;
@@ -101,10 +102,14 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
         });
     });
 
+    Route::get('action-center', ActionCenterController::class)
+        ->name('partner.action-center')
+        ->middleware('throttle:booking.get');
+
     // Bookings (existing routes preserved)
     Route::prefix('bookings')->middleware('throttle:booking.get')->group(function () {
-        Route::get('/', [PartnerBookingController::class, 'index']);
-        Route::get('{reference}', [PartnerBookingController::class, 'show']);
+        Route::get('/', [PartnerBookingController::class, 'index'])->name('partner.bookings.index');
+        Route::get('{reference}', [PartnerBookingController::class, 'show'])->name('partner.bookings.show');
         Route::patch('{reference}/status', [PartnerBookingController::class, 'updateStatus']);
         Route::post('{reference}/cancellation-request', [BookingController::class, 'requestCancellation']);
     });

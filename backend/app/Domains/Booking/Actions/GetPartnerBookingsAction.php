@@ -3,116 +3,109 @@
 namespace App\Domains\Booking\Actions;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Queries\SupplierBookingSchedule;
 use App\Models\Tour;
-use App\Models\User;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 class GetPartnerBookingsAction
 {
-    public function execute(
-        User $partner,
-        ?string $tourSlug = null,
-        ?string $status = null,
-        ?string $dateFrom = null,
-        ?string $dateTo = null,
-        int $page = 1,
-    ): array {
-        $partner->loadMissing('partner');
-        abort_unless($partner->partner !== null, 403, 'You are not authorized to view partner bookings.');
-        $partnerId = $partner->partner->id;
+    /**
+     * @param  array{tour_slug?: string, tour_id?: int, status?: string, date_from?: string, date_to?: string, page?: int, period?: string, search?: string}  $filters
+     */
+    public function execute(int $partnerId, array $filters, bool $canContact): array
+    {
+        $query = Booking::forSupplier($partnerId)
+            ->when(isset($filters['tour_slug']), fn (Builder $query) => $query->whereRelation('tour', 'slug', $filters['tour_slug']))
+            ->when(isset($filters['tour_id']), fn (Builder $query) => $query->where('bookings.tour_id', $filters['tour_id']))
+            ->when(isset($filters['status']), fn (Builder $query) => $query->where('bookings.status', $filters['status']))
+            ->when(isset($filters['date_from']), fn (Builder $query) => $query->where('bookings.tour_date', '>=', $filters['date_from']))
+            ->when(isset($filters['date_to']), fn (Builder $query) => $query->where('bookings.tour_date', '<=', $filters['date_to']));
 
-        $query = Booking::with(['tour.translations', 'traveler', 'departure'])
-            ->whereHas('tour', function ($q) use ($partnerId) {
-                $q->where('partner_id', $partnerId);
-            })
-            ->orderBy('tour_date', 'desc');
+        $period = $filters['period'] ?? null;
+        $now = Carbon::now('UTC');
 
-        if ($tourSlug) {
-            $query->whereHas('tour', function ($q) use ($tourSlug) {
-                $q->where('slug', $tourSlug);
+        if ($period === 'upcoming' || $period === 'history') {
+            $comparison = $period === 'history' ? '<' : '>=';
+            SupplierBookingSchedule::joinLegacyDeparture($query);
+            $start = SupplierBookingSchedule::START;
+            $query->where(fn (Builder $query) => $query
+                ->whereRaw("{$start} {$comparison} ?", [$now->toIso8601String()])
+                ->orWhere(fn (Builder $legacy) => $legacy->whereRaw("{$start} is null")
+                    ->where('bookings.tour_date', $comparison, $now->toDateString())));
+        } elseif ($period === null && ! isset($filters['date_from'])) {
+            $query->where('bookings.tour_date', '>=', now()->toDateString());
+        }
+
+        $search = trim($filters['search'] ?? '');
+        if ($search !== '') {
+            $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $query->where(function (Builder $query) use ($pattern, $canContact): void {
+                $query->whereRaw("reference ILIKE ? ESCAPE '!'", [$pattern]);
+                if ($canContact) {
+                    $query->orWhereHas('traveler', fn (Builder $traveler) => $traveler->whereRaw("name ILIKE ? ESCAPE '!'", [$pattern]));
+                }
             });
         }
 
-        if ($status && in_array($status, ['confirmed', 'completed', 'cancelled', 'no_show'], true)) {
-            $query->where('status', $status);
-        }
+        $counts = (clone $query)->join('tours', 'tours.id', '=', 'bookings.tour_id')
+            ->selectRaw('tours.slug, bookings.status, count(*) as booking_count')
+            ->groupBy('tours.slug', 'bookings.status')
+            ->toBase()->get();
 
-        if ($dateFrom) {
-            $query->where('tour_date', '>=', $dateFrom);
-        } else {
-            $query->where('tour_date', '>=', now()->toDateString());
-        }
+        $total = (int) $counts->sum('booking_count');
+        $byStatus = $counts->groupBy('status')->map(fn ($rows) => $rows->sum('booking_count'));
+        $byTour = $counts->groupBy('slug')->map(fn ($rows) => [
+            'confirmed' => $rows->where('status', Booking::STATUS_CONFIRMED)->sum('booking_count'),
+            'total' => $rows->sum('booking_count'),
+        ]);
 
-        if ($dateTo) {
-            $query->where('tour_date', '<=', $dateTo);
-        }
-
-        /** @var LengthAwarePaginator $paginator */
-        $paginator = $query->paginate(25, ['*'], 'page', $page);
-
-        $data = $paginator->map(function (Booking $booking) {
-            // A booking without a translation in its locale falls back to the tour's authored title.
-            $translations = $booking->tour->translations;
-            $title = $translations->firstWhere('locale', $booking->locale)->title
-                ?? $booking->tour->sourceTranslation()->title
-                ?? $translations->firstWhere('locale', 'en')->title
-                ?? '';
-
-            return [
-                'reference' => $booking->reference,
-                'traveler_name' => optional($booking->traveler)->name ?? '',
-                'tour' => [
-                    'slug' => $booking->tour->slug,
-                    'title' => $title,
-                ],
-                'tour_date' => Carbon::parse($booking->tour_date)->toDateString(),
-                'participant_count' => $booking->participant_count,
-                'total_price' => [
-                    'amount' => $booking->total_price,
-                    'currency' => $booking->currency,
-                    'formatted' => Booking::formatPrice($booking->total_price, $booking->currency),
-                ],
-                'status' => $booking->status,
-                'created_at' => $booking->created_at->toIso8601String(),
-            ];
-        })->values()->all();
-
-        // Compute aggregates
-        $baseQuery = Booking::whereHas('tour', function ($q) use ($partnerId) {
-            $q->where('partner_id', $partnerId);
-        })->where('tour_date', '>=', now()->toDateString());
-
-        $aggregates = [
-            'total_bookings' => $baseQuery->count(),
-            'by_status' => [
-                'confirmed' => (clone $baseQuery)->where('status', 'confirmed')->count(),
-                'completed' => (clone $baseQuery)->where('status', 'completed')->count(),
-                'cancelled' => (clone $baseQuery)->where('status', 'cancelled')->count(),
-                'no_show' => (clone $baseQuery)->where('status', 'no_show')->count(),
-            ],
-            'by_tour' => [],
-        ];
-
-        // Per-tour aggregates — single query approach
-        $tourCounts = (clone $baseQuery)
-            ->selectRaw('tour_id, status, COUNT(*) as count')
-            ->groupBy('tour_id', 'status')
-            ->get();
-        $tours = Tour::whereIn('id', $tourCounts->pluck('tour_id')->unique())->pluck('slug', 'id');
-        foreach ($tourCounts->groupBy('tour_id') as $tourId => $rows) {
-            $slug = $tours[$tourId] ?? null;
-            if ($slug) {
-                $aggregates['by_tour'][$slug] = [
-                    'confirmed' => (int) ($rows->firstWhere('status', 'confirmed')?->getAttribute('count') ?? 0),
-                    'total' => $rows->sum('count'),
-                ];
-            }
-        }
+        $paginator = $query->with(['tour.translations', 'supplierCharge', 'departure'])
+            ->when($canContact, fn (Builder $query) => $query->with('traveler:id,name'))
+            ->orderBy('bookings.tour_date', $period === 'upcoming' ? 'asc' : 'desc')
+            ->orderByRaw('start_time ' . ($period === 'upcoming' ? 'asc' : 'desc') . ' nulls last')
+            ->orderByDesc('bookings.id')
+            ->paginate(25, ['bookings.*'], 'page', (int) ($filters['page'] ?? 1), $total);
 
         return [
-            'data' => $data,
-            'aggregates' => $aggregates,
+            'data' => $paginator->getCollection()->map(function (Booking $booking) use ($canContact): array {
+                $departure = $booking->purchasedDeparture();
+                $option = $booking->bookingOption();
+
+                return [
+                    'id' => $booking->id,
+                    'reference' => $booking->reference,
+                    ...($canContact ? ['traveler_name' => $booking->traveler->name ?? ''] : []),
+                    'tour' => ['id' => $booking->tour_id, 'slug' => $booking->tour->slug, 'title' => $booking->supplierTourTitle()],
+                    'tour_date' => $booking->tour_date->toDateString(),
+                    'tour_time' => isset($departure['local_time']) ? substr($departure['local_time'], 0, 5) : $booking->start_time?->format('H:i'),
+                    'departure' => $departure,
+                    'option' => $option === null ? null : ['id' => $option['id'], 'title' => $option['title']],
+                    'participant_count' => $booking->participant_count,
+                    'total_participants' => $booking->participant_count,
+                    'total_price' => [
+                        'amount' => $booking->total_price,
+                        'currency' => $booking->currency,
+                        'formatted' => Booking::formatPrice($booking->total_price, $booking->currency),
+                    ],
+                    'currency' => $booking->currency,
+                    'status' => $booking->status,
+                    'payment_status' => $booking->supplierCharge?->status,
+                    'created_at' => $booking->created_at->toIso8601String(),
+                ];
+            })->values()->all(),
+            'aggregates' => [
+                'total_bookings' => $paginator->total(),
+                'by_status' => array_replace(array_fill_keys(['confirmed', 'completed', 'cancelled', 'no_show'], 0), $byStatus->all()),
+                'by_tour' => (object) $byTour->all(),
+            ],
+            'tours' => Tour::query()->where('partner_id', $partnerId)
+                ->whereHas('bookings', fn (Builder $query) => $query->whereNull('accepted_partner_id')
+                    ->orWhere('accepted_partner_id', $partnerId))
+                ->with('translations')->orderBy('slug')->limit(100)->get()->map(fn (Tour $tour) => [
+                    'id' => $tour->id,
+                    'title' => $tour->sourceTranslation()->title ?? $tour->slug,
+                ])->values(),
             'meta' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
