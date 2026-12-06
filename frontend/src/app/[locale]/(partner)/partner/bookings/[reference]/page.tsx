@@ -5,7 +5,8 @@ import { useParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
 import { getBooking } from '@/lib/api/partner';
-import { NotFoundError } from '@/lib/api/client';
+import { ApiError, NotFoundError } from '@/lib/api/client';
+import { useAuth } from '@/lib/hooks/useAuth';
 import { BookingDetail } from '@/components/partner/bookings/BookingDetail';
 import { PartnerBookingListSkeleton } from '@/components/partner/layout/PartnerSkeleton';
 
@@ -18,22 +19,24 @@ import { PartnerBookingListSkeleton } from '@/components/partner/layout/PartnerS
 export default function PartnerBookingDetailPage() {
   const t = useTranslations('partner.bookings.detailPage');
   const locale = useLocale();
+  const { user } = useAuth();
   const params = useParams<{ reference?: string | string[] }>();
   const raw = params?.reference;
   const reference = Array.isArray(raw) ? raw[0] : (raw ?? '');
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['partner-booking', reference],
+    queryKey: ['partner-booking', user?.id, reference],
     queryFn: () => getBooking(reference),
     enabled: reference.length > 0,
-    staleTime: 30_000,
-    retry: 1,
+    gcTime: 0,
+    retry: false,
   });
 
   const booking = data?.data ?? null;
   // Partner B cannot open Partner A's booking (and unknown references):
   // the scoped endpoint answers 404, surfaced here as NotFoundError.
   const notFound = error instanceof NotFoundError;
+  const denied = error instanceof ApiError && [401, 403].includes(error.status);
 
   return (
     <div className="space-y-6">
@@ -51,15 +54,15 @@ export default function PartnerBookingDetailPage() {
       ) : error || !booking ? (
         <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
           <h1 className="text-lg font-semibold text-[#0A2540]">
-            {notFound ? t('notFound') : t('loadError')}
+            {t(notFound ? 'notFound' : denied ? 'denied' : 'loadError')}
           </h1>
-          <button
+          {!notFound && !denied && <button
             type="button"
             onClick={() => refetch()}
             className="mt-4 rounded-lg bg-[#0A2540] px-4 py-2 text-sm font-semibold text-white hover:bg-[#FFB800] hover:text-[#0A2540]"
           >
             {t('retry')}
-          </button>
+          </button>}
         </div>
       ) : (
         // The BookingDetail component renders its own "Booking Details"

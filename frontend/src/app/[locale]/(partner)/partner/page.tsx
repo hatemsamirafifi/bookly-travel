@@ -1,160 +1,149 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
 import Link from 'next/link';
-import { CheckCircle2, AlertCircle, Clock } from 'lucide-react';
-import { AnalyticsSummary } from '@/components/partner/analytics/AnalyticsSummary';
-import { BookingsChart } from '@/components/partner/analytics/BookingsChart';
+import { useLocale, useTranslations } from 'next-intl';
+import { useQuery } from '@tanstack/react-query';
+import { CalendarDays, CircleAlert, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { PartnerAnalyticsSkeleton } from '@/components/partner/layout/PartnerSkeleton';
-import { usePartnerAnalytics } from '@/hooks/usePartnerAnalytics';
-import { getProfile, getOnboardingStatus } from '@/lib/api/partner';
-import type { PartnerProfile, PartnerOnboardingStatus } from '@/types/partner';
+import { ApiError } from '@/lib/api/client';
+import { getOnboardingStatus, getPartnerActionCenter } from '@/lib/api/partner';
+import { useAuth } from '@/lib/hooks/useAuth';
 
-/**
- * Account-status and onboarding banner. Reflects onboarding_status (pending review / approved / rejected / suspended)
- * and verification state.
- */
-function PartnerStatusBanner({
-  profile,
-  onboardingStatus,
-}: {
-  profile: PartnerProfile | null;
-  onboardingStatus: PartnerOnboardingStatus | null;
-}) {
-  const t = useTranslations('partner.dashboard.status');
-  const locale = useLocale();
-
-  const status = onboardingStatus?.onboarding_status;
-
-  if (status === 'pending' || (profile && !profile.verified && status !== 'approved')) {
-    return (
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-900 shadow-sm" role="status">
-        <div className="flex items-center gap-3">
-          <Clock className="h-6 w-6 shrink-0 text-blue-600" />
-          <div>
-            <p className="font-semibold text-blue-950">
-              {t('accountStatus')}: <span className="inline-block rounded-md bg-blue-200 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-blue-800">{t('pendingReview')}</span>
-            </p>
-            <p className="mt-0.5 text-xs text-blue-800">
-              {t('pendingDescription')}
-            </p>
-          </div>
-        </div>
-        <Link
-          href={`/${locale}/partner/onboarding`}
-          className="shrink-0 rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 shadow-sm"
-        >
-          {t('viewOnboarding')} &rarr;
-        </Link>
-      </div>
-    );
-  }
-
-  if (status === 'rejected') {
-    return (
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-900 shadow-sm" role="alert">
-        <div className="flex items-center gap-3">
-          <AlertCircle className="h-6 w-6 shrink-0 text-red-600" />
-          <div>
-            <p className="font-semibold text-red-950">
-              {t('accountStatus')}: <span className="inline-block rounded-md bg-red-200 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-red-800">{t('rejected')}</span>
-            </p>
-            <p className="mt-0.5 text-xs text-red-800">
-              {onboardingStatus?.rejection_reason || t('rejectionDescription')}
-            </p>
-          </div>
-        </div>
-        <Link
-          href={`/${locale}/partner/onboarding`}
-          className="shrink-0 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 shadow-sm"
-        >
-          {t('resubmit')} &rarr;
-        </Link>
-      </div>
-    );
-  }
-
-  if (status === 'approved' || profile?.verified) {
-    return (
-      <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-sm" role="status">
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-        <div>
-          <p className="font-medium">
-            {t('accountStatus')}: <span className="font-bold text-emerald-900">{t('active')}</span> ({t('verified')})
-          </p>
-          <p className="text-xs text-emerald-700">{t('verifiedDescription')}</p>
-        </div>
-      </div>
-    );
-  }
-
-  return null;
-}
+const linkClass = 'text-sm font-semibold text-[#0A2540] underline underline-offset-4 hover:decoration-2';
+const cardClass = 'space-y-4 rounded-xl border border-gray-200 bg-white p-5';
 
 export default function PartnerDashboardPage() {
   const t = useTranslations('partner.dashboard');
-  const { summary, chartData, loading, error, refetch } = usePartnerAnalytics();
-
-  const [profile, setProfile] = useState<PartnerProfile | null>(null);
-  const [onboardingStatus, setOnboardingStatus] = useState<PartnerOnboardingStatus | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getProfile()
-      .then((res) => {
-        if (!cancelled) setProfile(res.data);
-      })
-      .catch(() => {});
-
-    getOnboardingStatus()
-      .then((res) => {
-        if (!cancelled) setOnboardingStatus(res.data);
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const isPendingReview = onboardingStatus?.onboarding_status === 'pending' || (profile && !profile.verified && onboardingStatus?.onboarding_status !== 'approved');
+  const bookingsText = useTranslations('partner.bookings');
+  const locale = useLocale();
+  const { user } = useAuth();
+  const dashboard = useQuery({
+    queryKey: ['partner-action-center', user?.id, locale],
+    queryFn: () => getPartnerActionCenter(locale),
+    gcTime: 0,
+    retry: false,
+  });
+  const denied = dashboard.error instanceof ApiError && [401, 403].includes(dashboard.error.status);
+  const { data: onboarding } = useQuery({
+    queryKey: ['partner-action-center-onboarding', user?.id],
+    queryFn: getOnboardingStatus,
+    enabled: dashboard.error instanceof ApiError && dashboard.error.status === 403,
+    retry: false,
+    gcTime: 0,
+  });
+  const data = dashboard.data?.data;
+  const format = new Intl.NumberFormat(locale);
+  const calendar = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  const partner = `/${locale}/partner`;
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-[#0A2540]">{t('title')}</h1>
-      <PartnerStatusBanner profile={profile} onboardingStatus={onboardingStatus} />
-
-      {isPendingReview ? (
-        <div className="rounded-xl border border-blue-100 bg-white p-6 shadow-sm">
-          <div className="py-6 text-center">
-            <h2 className="text-lg font-bold text-[#0A2540]">{t('status.welcome')}</h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-gray-600">
-              {t('status.pendingFeatures')}
-            </p>
-          </div>
-        </div>
-      ) : loading ? (
-        <PartnerAnalyticsSkeleton />
-      ) : error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
-          <p>{t('loadError')}</p>
-          <button
-            type="button"
-            onClick={refetch}
-            className="mt-2 inline-flex items-center rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-          >
-            {t('retry')}
-          </button>
-        </div>
-      ) : !summary ? (
-        <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
-          {t('noData')}
-        </div>
+    <div className="space-y-5">
+      <h1 className="text-2xl font-bold text-[#0A2540]">{t('actionCenter.title')}</h1>
+      {dashboard.isLoading ? <PartnerAnalyticsSkeleton /> : dashboard.error || !data ? (
+        <section className={cardClass} role={denied ? 'status' : 'alert'}>
+          <h2 className="font-semibold text-[#0A2540]">{t(denied ? 'actionCenter.denied' : 'loadError')}</h2>
+          {denied && onboarding?.data.onboarding_status === 'pending' && (
+            <>
+              <p className="text-sm text-gray-700">{t('status.pendingDescription')}</p>
+              <Link className={linkClass} href={`${partner}/onboarding`}>{t('status.viewOnboarding')}</Link>
+            </>
+          )}
+          {denied && onboarding?.data.onboarding_status === 'rejected' && (
+            <>
+              <p className="text-sm text-gray-700">{onboarding.data.rejection_reason || t('status.rejectionDescription')}</p>
+              <Link className={linkClass} href={`${partner}/onboarding`}>{t('status.viewOnboarding')}</Link>
+            </>
+          )}
+          {!denied && <Button type="button" variant="outline" onClick={() => dashboard.refetch()}>{t('retry')}</Button>}
+        </section>
       ) : (
         <>
-          <AnalyticsSummary summary={summary} />
-          <BookingsChart data={chartData} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(['today', 'upcoming_confirmed', 'participants'] as const).map((metric) => (
+              <dl key={metric} className="space-y-1 rounded-xl border border-gray-200 bg-white p-4">
+                <dt className="text-sm text-gray-700">{t(`actionCenter.metrics.${metric}`)}</dt>
+                <dd className="text-2xl font-bold tabular-nums text-[#0A2540]">{format.format(data.bookings[metric])}</dd>
+              </dl>
+            ))}
+          </div>
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-semibold text-[#0A2540]"><CalendarDays aria-hidden size={18} />{t('actionCenter.departures')}</h2>
+              {data.navigation.bookings && <Link className={linkClass} href={`${partner}/bookings?period=upcoming`}>{t('actionCenter.openBookings')}</Link>}
+            </div>
+            {data.bookings.departures.length === 0 ? <p className="text-sm text-gray-600">{t('actionCenter.noDepartures')}</p> : (
+              <ul className="divide-y divide-gray-100">
+                {data.bookings.departures.map((booking) => (
+                  <li key={booking.reference} className="grid gap-1 py-3 text-sm sm:grid-cols-[1fr_auto] sm:gap-5">
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-medium">{booking.title || bookingsText('detail.unavailable')}</p>
+                      <p className="text-gray-700">
+                        {data.navigation.details
+                          ? <Link className={linkClass} href={`${partner}/bookings/${encodeURIComponent(booking.reference)}`}>{booking.reference}</Link>
+                          : booking.reference}
+                        {' · '}{bookingsText(`status.${booking.status}`)}
+                        {' · '}{t('actionCenter.party', { count: booking.participants })}
+                      </p>
+                      {booking.missing_pickup && <p className="text-amber-900">{t('actionCenter.pickupMissing')}</p>}
+                    </div>
+                    <p className="text-gray-700 sm:text-right">
+                      {calendar.format(new Date(booking.date))}
+                      {booking.time && <span className="block">{[booking.time, booking.timezone].filter(Boolean).join(' · ')}</span>}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ul className="space-y-1 text-sm text-gray-700">
+              {data.bookings.missing_pickup > 0 && <li>{t('actionCenter.pickupCount', { count: data.bookings.missing_pickup })}</li>}
+              {data.bookings.timing_unknown > 0 && <li>{t('actionCenter.unknownTiming', { count: data.bookings.timing_unknown })}</li>}
+              {data.bookings.cancellation_requests > 0 && (
+                <li>
+                  {data.navigation.bookings
+                    ? <Link className={linkClass} href={`${partner}/bookings?status=cancellation_requested`}>{t('actionCenter.cancellations', { count: data.bookings.cancellation_requests })}</Link>
+                    : t('actionCenter.cancellations', { count: data.bookings.cancellation_requests })}
+                </li>
+              )}
+            </ul>
+          </section>
+          <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold text-[#0A2540]"><CircleAlert aria-hidden size={18} />{t('actionCenter.products')}</h2>
+                {data.navigation.products && <Link className={linkClass} href={`${partner}/tours`}>{t('actionCenter.openTours')}</Link>}
+              </div>
+              {data.products.warnings.length === 0 ? <p className="text-sm text-gray-600">{t('actionCenter.noWarnings')}</p> : (
+                <>
+                  <ul className="space-y-1 text-sm text-gray-700">
+                    {Object.entries(data.products.counts).filter(([, count]) => count > 0).map(([issue, count]) => (
+                      <li key={issue}>{t(`actionCenter.issues.${issue}`, { days: data.products.horizon_days })} · {format.format(count)}</li>
+                    ))}
+                  </ul>
+                  <ul className="divide-y divide-gray-100 border-t border-gray-100 text-sm">
+                    {data.products.warnings.map(({ id, title, issues }) => {
+                      const destination = issues.includes('review_requested') || issues.includes('content_incomplete') ? 'edit' : 'availability';
+                      const name = title || t('actionCenter.untitledTour', { id });
+                      return (
+                        <li key={id} className="space-y-1 py-2">
+                          {data.navigation.products ? <Link className={linkClass} href={`${partner}/tours/${id}/${destination}`}>{name}</Link> : <p className="font-medium">{name}</p>}
+                          <p className="text-gray-700">{issues.map((issue) => t(`actionCenter.issues.${issue}`, { days: data.products.horizon_days })).join(' · ')}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+            </section>
+            <section className={cardClass}>
+              <h2 className="flex items-center gap-2 font-semibold text-[#0A2540]"><ShieldCheck aria-hidden size={18} />{t('actionCenter.account')}</h2>
+              <dl className="space-y-3 text-sm">
+                <div><dt className="text-gray-600">{t('status.accountStatus')}</dt><dd className="font-medium">{t('actionCenter.approved')}</dd></div>
+                <div><dt className="text-gray-600">{t('actionCenter.connect')}</dt><dd className="font-medium">{t(`actionCenter.stripe.${data.account.stripe ?? 'unavailable'}`)}</dd></div>
+              </dl>
+              <p className="text-sm text-gray-600">{t('actionCenter.financeUnavailable')}</p>
+            </section>
+          </div>
         </>
       )}
     </div>

@@ -771,7 +771,45 @@
         "notVerifiedDescription": "Alcune funzioni sono limitate finché un amministratore non verifica il tuo account."
       },
       "upcomingBookings": "Prenotazioni Imminenti",
-      "reviewCount": "Recensioni"
+      "reviewCount": "Recensioni",
+      "actionCenter": {
+        "title": "Centro operativo",
+        "denied": "Le operazioni del fornitore sono limitate per questo account.",
+        "metrics": {
+          "today": "Prenotazioni di oggi",
+          "upcoming_confirmed": "Prossime confermate",
+          "participants": "Partecipanti alle prossime prenotazioni"
+        },
+        "departures": "Partenze di oggi e prossime",
+        "openBookings": "Vedi le prossime prenotazioni",
+        "noDepartures": "Nessuna partenza prenotata da mostrare.",
+        "party": "{count, plural, one {# partecipante} other {# partecipanti}}",
+        "pickupMissing": "Mancano le istruzioni per il prelievo.",
+        "pickupCount": "{count, plural, one {# prenotazione imminente richiede istruzioni per il prelievo} other {# prenotazioni imminenti richiedono istruzioni per il prelievo}}",
+        "unknownTiming": "{count, plural, one {# prenotazione confermata non ha un orario di partenza registrato} other {# prenotazioni confermate non hanno un orario di partenza registrato}}",
+        "cancellations": "{count, plural, one {# richiesta di annullamento} other {# richieste di annullamento}}",
+        "products": "Tour che richiedono attenzione",
+        "openTours": "Vedi i tour",
+        "noWarnings": "Non ci sono avvisi sui tour.",
+        "untitledTour": "Tour {id}",
+        "account": "Account e pagamenti",
+        "approved": "Approvato",
+        "stripe": {
+          "ready": "Collegato e pronto",
+          "incomplete": "Configurazione incompleta",
+          "not_connected": "Non collegato",
+          "unavailable": "Non disponibile"
+        },
+        "financeUnavailable": "I guadagni e i saldi degli accrediti non sono disponibili qui.",
+        "issues": {
+          "review_requested": "Modifiche richieste",
+          "content_incomplete": "Titolo o prezzo incompleto",
+          "closed_sales": "Vendite chiuse",
+          "missing_schedule": "Calendario incompleto",
+          "no_eligible_dates": "Nessuna data disponibile nei prossimi {days} giorni"
+        },
+        "connect": "Stripe Connect"
+      }
     },
     "tours": {
       "schedule": {
@@ -1398,7 +1436,15 @@
         "confirmed": "Confermate",
         "completed": "Completate",
         "cancelled": "Cancellate",
-        "cancellation_requested": "Cancellazione Richiesta"
+        "cancellation_requested": "Cancellazione Richiesta",
+        "search": "Cerca prenotazioni",
+        "allTours": "Tutti i tour",
+        "allStatuses": "Tutti gli stati",
+        "from": "Dal",
+        "to": "Al",
+        "apply": "Applica filtri",
+        "clear": "Azzera filtri",
+        "period": "Periodo di prenotazione"
       },
       "searchByReference": "Cerca per riferimento",
       "filterByDate": "Filtra per data",
@@ -1414,18 +1460,26 @@
         "total": "Totale",
         "status": "Stato",
         "specialRequests": "Richieste Speciali",
-        "paymentStatus": "Stato Pagamento",
+        "paymentStatus": "Stato del pagamento",
         "markCompleted": "Segna Completata",
         "requestCancellation": "Richiedi Cancellazione",
         "cancellationReason": "Motivo della Cancellazione",
         "cancellationReasonPlaceholder": "Spiega perché stai richiedendo la cancellazione...",
-        "submitCancellation": "Invia Richiesta di Cancellazione",
+        "submitCancellation": "Invia richiesta",
         "promptCancellationReason": "Per favore, fornisci un motivo per richiedere la cancellazione:",
         "marking": "Segnando...",
         "requesting": "Richiedendo...",
         "departureTime": "Orario di partenza",
         "option": "Opzione",
-        "appliedTier": "Fascia applicata"
+        "appliedTier": "Fascia applicata",
+        "endDate": "Data di fine",
+        "confirmation": "Email di conferma",
+        "unavailable": "Non disponibile",
+        "audit": "Cronologia della prenotazione",
+        "auditEmpty": "Nessun evento registrato.",
+        "auditOther": "Prenotazione aggiornata",
+        "auditMore": "Sono mostrati i 30 eventi più recenti.",
+        "actionFailed": "Aggiornamento non riuscito. Controlla lo stato della prenotazione e riprova."
       },
       "status": {
         "confirmed": "Confermata",
@@ -1440,7 +1494,50 @@
         "backToBookings": "Torna alle prenotazioni",
         "notFound": "Prenotazione non trovata.",
         "loadError": "Impossibile caricare questa prenotazione.",
-        "retry": "Riprova"
+        "retry": "Riprova",
+        "denied": "Non hai accesso a queste prenotazioni."
+      },
+      "period": {
+        "all": "Tutte le prenotazioni",
+        "upcoming": "Prossime",
+        "history": "Storico"
+      },
+      "denied": "Non hai accesso a queste prenotazioni.",
+      "resultsLabel": "Risultati delle prenotazioni",
+      "results": "{count, plural, one {# prenotazione} other {# prenotazioni}}",
+      "pagination": {
+        "label": "Pagine delle prenotazioni",
+        "previous": "Precedente",
+        "next": "Successiva",
+        "page": "Pagina {page} di {pages}"
+      },
+      "delivery": {
+        "sent": "Inviata",
+        "skipped": "Saltata",
+        "uncertain": "Consegna incerta",
+        "pending": "In attesa"
+      },
+      "payment": {
+        "succeeded": "Pagamento confermato",
+        "pending": "Pagamento in attesa",
+        "failed": "Pagamento non riuscito",
+        "refunded": "Rimborsato",
+        "partially_refunded": "Rimborso parziale",
+        "cancelled": "Pagamento annullato",
+        "paid": "Pagamento confermato",
+        "canceled": "Pagamento annullato"
+      },
+      "auditActions": {
+        "create": "Prenotazione creata",
+        "confirm": "Prenotazione confermata",
+        "mark_completed": "Tour completato",
+        "request_cancellation": "Annullamento richiesto",
+        "cancel": "Prenotazione annullata",
+        "expire": "Prenotazione scaduta",
+        "mark_no_show": "Assenza storica registrata",
+        "payment_confirmed": "Prenotazione confermata",
+        "completed": "Tour completato",
+        "cancelled": "Prenotazione annullata"
       }
     },
     "reviews": {

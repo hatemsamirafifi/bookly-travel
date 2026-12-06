@@ -771,7 +771,45 @@
         "notVerifiedDescription": "Some features are limited until an administrator verifies your account."
       },
       "upcomingBookings": "Upcoming Bookings",
-      "reviewCount": "Reviews"
+      "reviewCount": "Reviews",
+      "actionCenter": {
+        "title": "Action center",
+        "denied": "Supplier operations are restricted for this account.",
+        "metrics": {
+          "today": "Today’s bookings",
+          "upcoming_confirmed": "Upcoming confirmed",
+          "participants": "Participants on upcoming bookings"
+        },
+        "departures": "Today and upcoming departures",
+        "openBookings": "View upcoming bookings",
+        "noDepartures": "No booked departures to show.",
+        "party": "{count, plural, one {# participant} other {# participants}}",
+        "pickupMissing": "Pickup instructions are missing.",
+        "pickupCount": "{count, plural, one {# upcoming booking needs pickup instructions} other {# upcoming bookings need pickup instructions}}",
+        "unknownTiming": "{count, plural, one {# confirmed booking has no recorded departure instant} other {# confirmed bookings have no recorded departure instant}}",
+        "cancellations": "{count, plural, one {# cancellation request} other {# cancellation requests}}",
+        "products": "Tours needing attention",
+        "openTours": "View tours",
+        "noWarnings": "No product warnings.",
+        "untitledTour": "Tour {id}",
+        "account": "Account and payments",
+        "approved": "Approved",
+        "stripe": {
+          "ready": "Connected and ready",
+          "incomplete": "Setup incomplete",
+          "not_connected": "Not connected",
+          "unavailable": "Unavailable"
+        },
+        "financeUnavailable": "Earnings and payout balances are unavailable here.",
+        "issues": {
+          "review_requested": "Changes requested",
+          "content_incomplete": "Title or pricing incomplete",
+          "closed_sales": "Sales closed",
+          "missing_schedule": "Schedule incomplete",
+          "no_eligible_dates": "No eligible dates in the next {days} days"
+        },
+        "connect": "Stripe Connect"
+      }
     },
     "tours": {
       "schedule": {
@@ -1398,7 +1436,15 @@
         "confirmed": "Confirmed",
         "completed": "Completed",
         "cancelled": "Cancelled",
-        "cancellation_requested": "Cancellation Requested"
+        "cancellation_requested": "Cancellation Requested",
+        "search": "Search bookings",
+        "allTours": "All tours",
+        "allStatuses": "All statuses",
+        "from": "From date",
+        "to": "To date",
+        "apply": "Apply filters",
+        "clear": "Clear filters",
+        "period": "Booking period"
       },
       "searchByReference": "Search by reference",
       "filterByDate": "Filter by date",
@@ -1414,18 +1460,26 @@
         "total": "Total",
         "status": "Status",
         "specialRequests": "Special Requests",
-        "paymentStatus": "Payment Status",
+        "paymentStatus": "Payment status",
         "markCompleted": "Mark as Completed",
         "requestCancellation": "Request Cancellation",
         "cancellationReason": "Cancellation Reason",
         "cancellationReasonPlaceholder": "Explain why you are requesting cancellation...",
-        "submitCancellation": "Submit Cancellation Request",
+        "submitCancellation": "Submit request",
         "promptCancellationReason": "Please provide a reason for requesting cancellation:",
         "marking": "Marking...",
         "requesting": "Requesting...",
         "departureTime": "Departure time",
         "option": "Option",
-        "appliedTier": "Applied tier"
+        "appliedTier": "Applied tier",
+        "endDate": "End date",
+        "confirmation": "Confirmation email",
+        "unavailable": "Unavailable",
+        "audit": "Booking history",
+        "auditEmpty": "No events recorded.",
+        "auditOther": "Booking updated",
+        "auditMore": "Showing the 30 most recent events.",
+        "actionFailed": "The booking update failed. Check the booking status and try again."
       },
       "status": {
         "confirmed": "Confirmed",
@@ -1440,7 +1494,50 @@
         "backToBookings": "Back to bookings",
         "notFound": "Booking not found.",
         "loadError": "Could not load this booking.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "denied": "You don’t have access to these bookings."
+      },
+      "period": {
+        "all": "All bookings",
+        "upcoming": "Upcoming",
+        "history": "History"
+      },
+      "denied": "You don’t have access to these bookings.",
+      "resultsLabel": "Booking results",
+      "results": "{count, plural, one {# booking} other {# bookings}}",
+      "pagination": {
+        "label": "Booking pages",
+        "previous": "Previous",
+        "next": "Next",
+        "page": "Page {page} of {pages}"
+      },
+      "delivery": {
+        "sent": "Sent",
+        "skipped": "Skipped",
+        "uncertain": "Delivery uncertain",
+        "pending": "Pending"
+      },
+      "payment": {
+        "succeeded": "Payment confirmed",
+        "pending": "Payment pending",
+        "failed": "Payment failed",
+        "refunded": "Refunded",
+        "partially_refunded": "Partially refunded",
+        "cancelled": "Payment cancelled",
+        "paid": "Payment confirmed",
+        "canceled": "Payment cancelled"
+      },
+      "auditActions": {
+        "create": "Booking created",
+        "confirm": "Booking confirmed",
+        "mark_completed": "Tour completed",
+        "request_cancellation": "Cancellation requested",
+        "cancel": "Booking cancelled",
+        "expire": "Booking expired",
+        "mark_no_show": "Historical no-show recorded",
+        "payment_confirmed": "Booking confirmed",
+        "completed": "Tour completed",
+        "cancelled": "Booking cancelled"
       }
     },
     "reviews": {

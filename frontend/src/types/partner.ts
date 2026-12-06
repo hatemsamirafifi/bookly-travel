@@ -185,6 +185,60 @@ export interface BookingParticipant {
   price_per_person: number;
 }
 
+export type BookingPeriod = 'all' | 'upcoming' | 'history';
+
+interface PartnerBookingDeparture extends Partial<BookingDepartureSnapshot> {
+  experience_end_date?: string | null;
+  experience_ends_at?: string | null;
+}
+
+export interface PartnerBookingListItem {
+  id: number;
+  reference: string;
+  status: BookingStatus;
+  tour: { id: number; title: string; slug: string };
+  tour_date: string;
+  tour_time: string | null;
+  departure: PartnerBookingDeparture | null;
+  option: { id: number; title: string } | null;
+  total_participants: number;
+  total_price: { amount: number; currency: string };
+  payment_status: string | null;
+}
+
+export interface PartnerBookingListResponse extends PaginatedPartnerResponse<PartnerBookingListItem> {
+  tours: { id: number; title: string }[];
+  can_open_details: boolean;
+}
+
+export interface PartnerActionCenter {
+  bookings: {
+    today: number;
+    upcoming_confirmed: number;
+    participants: number;
+    missing_pickup: number;
+    timing_unknown: number;
+    cancellation_requests: number;
+    departures: {
+      reference: string;
+      title: string;
+      status: BookingStatus;
+      participants: number;
+      date: string;
+      time: string | null;
+      timezone: string | null;
+      missing_pickup: boolean;
+    }[];
+  };
+  products: {
+    counts: Record<string, number>;
+    warnings: { id: number; title: string | null; issues: string[] }[];
+    horizon_days: number;
+  };
+  account: { approval: 'approved'; stripe: 'ready' | 'incomplete' | 'not_connected' | null };
+  navigation: { bookings: boolean; details: boolean; products: boolean };
+}
+
 export interface PartnerBooking {
   id: string | number;
   reference: string;
@@ -195,26 +249,42 @@ export interface PartnerBooking {
     slug: string;
     cover_image_url?: string;
   };
-  traveler: {
-    id: string | number;
+  traveler?: {
+    id: string | number | null;
     name: string;
     email: string;
     phone?: string | null;
   };
   booking_date: string; // ISO8601
   tour_date: string; // ISO8601
-  tour_time?: string;
+  tour_time?: string | null;
   participants: BookingParticipant[];
   total_participants: number;
   total_amount: number;
   currency: string;
   option?: BookingOptionRecord | null;
   tour_departure_id?: number | null;
-  departure?: BookingDepartureSnapshot | null;
+  departure?: PartnerBookingDeparture | null;
   pricing_tier_id?: number | null;
   pricing_snapshot?: BookingPricingSnapshot | null;
   special_requests?: string | null;
-  payment_status: string;
+  payment_status: string | null;
+  total_amount_minor?: number;
+  can_manage?: boolean;
+  can_complete?: boolean;
+  can_request_cancellation?: boolean;
+  cancelled_at?: string | null;
+  confirmation?: { status: 'sent' | 'skipped' | 'uncertain' | 'pending'; sent_at: string | null } | null;
+  audit?: {
+    has_more: boolean;
+    events: {
+      actor_type: string;
+      action: string;
+      before_state: string | null;
+      after_state: string | null;
+      occurred_at: string | null;
+    }[];
+  };
   cancellation_reason?: string | null;
   cancellation_evidence_url?: string | null;
   created_at: string;
