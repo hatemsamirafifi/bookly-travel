@@ -1869,5 +1869,13 @@
       "next": "Siguiente",
       "pageOf": "Página {current} de {total}"
     }
+  },
+  "purchasedMeeting": {
+    "title": "Encuentro y recogida",
+    "point": "Punto de encuentro",
+    "pickup": "Instrucciones de recogida",
+    "timezone": "Zona horaria de la reserva",
+    "instructions": "Instrucciones para viajeros",
+    "unavailable": "Esta reserva no tiene información registrada de encuentro o recogida."
   }
 }

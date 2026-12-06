@@ -1869,5 +1869,13 @@
       "next": "Successivo",
       "pageOf": "Pagina {current} di {total}"
     }
+  },
+  "purchasedMeeting": {
+    "title": "Incontro e prelievo",
+    "point": "Punto di incontro",
+    "pickup": "Istruzioni per il prelievo",
+    "timezone": "Fuso orario della prenotazione",
+    "instructions": "Istruzioni per i viaggiatori",
+    "unavailable": "Per questa prenotazione non sono disponibili informazioni su incontro e prelievo."
   }
 }

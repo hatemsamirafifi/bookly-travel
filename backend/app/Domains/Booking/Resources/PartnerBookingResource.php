@@ -61,6 +61,7 @@ class PartnerBookingResource extends JsonResource
             'total_amount_minor' => $this->total_price,
             'currency' => $this->currency,
             'option' => $this->bookingOption(),
+            'meeting' => $this->purchasedMeeting(),
             'tour_departure_id' => $this->tour_departure_id,
             'departure' => $departure,
             'pricing_tier_id' => $this->pricing_tier_id,

@@ -315,3 +315,79 @@ it('never discloses another traveler booking on a replayed idempotency key', fun
 
     expect(Booking::count())->toBe(1);
 });
+
+it('captures purchased meeting details before payment and protects them across catalog changes and lifecycle writes', function () {
+    $content = $this->tour->sourceTranslation();
+    $content->update(['meeting_point' => 'South gate, Via Roma at 08:45', 'important_information' => ['Bring photo ID.']]);
+    $option = makeBookingOptionFixture($this->tour, ['pickup_instructions' => 'Pickup at the west entrance.']);
+    $payload = ['tour_option_id' => $option->id, 'locale' => 'it'];
+    $key = Str::uuid()->toString();
+
+    $first = postBookingRequest($this->tour, $this->traveler, $payload, $key)->assertCreated();
+    $reference = $first->json('data.reference');
+    $booking = Booking::whereReference($reference)->firstOrFail();
+    $original = $booking->only(['departure_snapshot', 'pricing_snapshot', 'price_per_person', 'total_price', 'currency',
+        'pending_expires_at', 'tour_departure_id', 'tour_option_id', 'participant_count', 'stripe_payment_intent_id']);
+    $owner = $this->tour->partner->user->createToken('owner')->plainTextToken;
+    $traveler = $this->traveler->createToken('traveler')->plainTextToken;
+    $read = function (string $route, string $token) use ($reference) {
+        app('auth')->forgetGuards();
+        return $this->getJson($route.'/'.$reference, ['Authorization' => 'Bearer '.$token]);
+    };
+
+    $content->update(['meeting_point' => 'Newly published east gate', 'important_information' => ['Bring a voucher-free ID card.']]);
+    $option->update(['pickup_instructions' => 'New pickup location.']);
+
+    $travelerDetail = '/api/public/traveler/bookings';
+    $partnerDetail = '/api/partner/bookings';
+    $read($travelerDetail, $traveler)->assertOk()
+        ->assertJsonPath('data.meeting.meeting_point', 'South gate, Via Roma at 08:45')
+        ->assertJsonPath('data.meeting.content_locale', 'en')
+        ->assertJsonPath('data.meeting.instructions.0', 'Bring photo ID.')
+        ->assertJsonPath('data.meeting.timezone', 'UTC')
+        ->assertJsonMissingPath('data.departure.meeting');
+    $read($partnerDetail, $owner)->assertOk()
+        ->assertJsonPath('data.meeting.pickup_instructions', 'Pickup at the west entrance.')
+        ->assertJsonMissingPath('data.departure.meeting');
+    app('auth')->forgetGuards();
+    postBookingRequest($this->tour, $this->traveler, $payload, $key)
+        ->assertSuccessful()->assertJsonPath('data.reference', $reference);
+    expect($booking->refresh()->status)->toBe(Booking::STATUS_PENDING_PAYMENT);
+
+    app('auth')->forgetGuards();
+    $second = postBookingRequest($this->tour, $this->traveler, $payload)->assertCreated();
+    $later = Booking::whereReference($second->json('data.reference'))->firstOrFail();
+    expect($later->purchasedMeeting()['meeting_point'])->toBe('Newly published east gate')
+        ->and($later->purchasedMeeting()['pickup_instructions'])->toBe('New pickup location.');
+
+    $booking->update(['status' => Booking::STATUS_CONFIRMED]);
+    $read($partnerDetail, $owner)->assertOk()->assertJsonPath('data.meeting.meeting_point', 'South gate, Via Roma at 08:45');
+    expect(fn () => $booking->update(['tour_option_pickup_instructions' => 'Forged pickup']))->toThrow(LogicException::class);
+    $booking->refresh();
+    expect(fn () => $booking->update(['departure_snapshot' => null]))->toThrow(LogicException::class);
+    $booking->refresh();
+    app('auth')->forgetGuards();
+    $this->patchJson($partnerDetail.'/'.$reference.'/meeting', ['meeting_point'=>'Forged'], ['Authorization'=>'Bearer '.$owner])
+        ->assertNotFound();
+    app('auth')->forgetGuards();
+    $read($partnerDetail, makePartner()->user->createToken('neighbor')->plainTextToken)->assertNotFound();
+    $read($travelerDetail, User::factory()->traveler()->create()->createToken('neighbor')->plainTextToken)->assertForbidden();
+    app('auth')->forgetGuards();
+    $this->getJson($travelerDetail.'/'.$reference)->assertUnauthorized();
+    expect($booking->refresh()->only(array_keys($original)))->toEqual($original)
+        ->and($this->tour->refresh()->availability_enabled)->toBeTrue();
+});
+
+it('keeps missing historical logistics null and prevents list leakage of the new snapshot', function () {
+    $booking = Booking::create([
+        'reference' => Booking::generateReference(), 'tour_id'=>$this->tour->id,
+        'traveler_id'=>$this->traveler->id, 'tour_date'=>'2026-06-15',
+        'participant_count'=>2,'price_per_person'=>8900,'total_price'=>17800,'currency'=>'EUR','status'=>'confirmed',
+    ]);
+    $this->tour->sourceTranslation()->update(['meeting_point' => 'Current tour location']);
+    $token = $this->traveler->createToken('test')->plainTextToken;
+    $this->getJson('/api/public/traveler/bookings/'.$booking->reference, ['Authorization'=>'Bearer '.$token])
+        ->assertOk()->assertJsonPath('data.meeting', null)->assertJsonMissing(['meeting_point'=>'Current tour location']);
+    $this->getJson('/api/public/traveler/bookings', ['Authorization'=>'Bearer '.$token])
+        ->assertOk()->assertJsonMissingPath('data.0.meeting');
+});

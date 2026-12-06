@@ -48,6 +48,15 @@ export interface BookingPricingSnapshot {
   currency?: string;
 }
 
+export interface PurchasedMeetingDetails {
+  meeting_point: string | null;
+  instructions: string[];
+  content_locale: string | null;
+  pickup_instructions: string | null;
+  pickup_content_locale: string | null;
+  timezone: string | null;
+}
+
 export interface TravelerBooking {
   id: string | number;
   reference: string;
@@ -75,6 +84,7 @@ export interface TravelerBooking {
   option?: BookingOptionRecord | null;
   /** Booked departure details (additive). */
   departure?: BookingDepartureSnapshot | null;
+  meeting?: PurchasedMeetingDetails | null;
   /** Applied pricing snapshot (additive). */
   pricing_snapshot?: BookingPricingSnapshot | null;
   payment?: {

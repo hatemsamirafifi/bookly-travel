@@ -1,5 +1,5 @@
 import type { EnglishSourceInput, OwnedTranslationStatus, ContentSourceLocale, ContentGovernance } from '@/lib/api/types';
-import type { BookingOptionRecord, BookingDepartureSnapshot, BookingPricingSnapshot } from '@/types/traveler';
+import type { BookingOptionRecord, BookingDepartureSnapshot, BookingPricingSnapshot, PurchasedMeetingDetails } from '@/types/traveler';
 
 export type TourStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived';
 
@@ -263,6 +263,7 @@ export interface PartnerBooking {
   total_amount: number;
   currency: string;
   option?: BookingOptionRecord | null;
+  meeting?: PurchasedMeetingDetails | null;
   tour_departure_id?: number | null;
   departure?: PartnerBookingDeparture | null;
   pricing_tier_id?: number | null;

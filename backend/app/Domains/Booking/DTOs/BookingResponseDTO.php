@@ -95,7 +95,7 @@ class BookingResponseDTO
         /** @var array<string, mixed>|null $snapshot */
         $snapshot = $booking->getAttribute('departure_snapshot');
         if ($snapshot !== null) {
-            unset($snapshot['requested_departure_id']);
+            unset($snapshot['requested_departure_id'], $snapshot['meeting']);
             $data['departure'] = $snapshot;
         } elseif ($booking->tour_departure_id) {
             /** @var TourDeparture|null $departure */

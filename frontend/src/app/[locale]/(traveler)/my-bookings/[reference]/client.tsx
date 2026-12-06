@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useBookingDetail } from '@/hooks/useBookingDetail';
 import { useCancelBooking } from '@/hooks/useCancelBooking';
+import PurchasedMeeting from '@/components/bookings/PurchasedMeeting';
 import BookingDetailView from '@/components/bookings/BookingDetailView';
 import PaymentReceipt from '@/components/bookings/PaymentReceipt';
 import BookingStatusTimeline from '@/components/bookings/BookingStatusTimeline';
@@ -59,23 +60,16 @@ export default function BookingDetailClient({ reference, locale }: Props) {
       <section className="space-y-6">
         <BookingDetailView booking={booking} locale={locale} />
 
-        <div className="rounded-lg border border-gray-200 bg-white p-5">
-          <h2 className="mb-4 text-lg font-semibold text-gray-900">{detailT('tripDetails')}</h2>
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm text-gray-500">{detailT('meetingPoint')}</p>
-              <p className="text-sm text-gray-900">{booking.tour.meeting_point || detailT('meetingPointFallback')}</p>
-            </div>
-            {booking.tour.inclusions && booking.tour.inclusions.length > 0 && (
-              <div>
-                <p className="text-sm text-gray-500">{detailT('included')}</p>
-                <ul className="list-inside list-disc text-sm text-gray-700">
-                  {booking.tour.inclusions.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              </div>
-            )}
+        <PurchasedMeeting meeting={booking.meeting} option={booking.option} />
+
+        {booking.tour.inclusions && booking.tour.inclusions.length > 0 && (
+          <div className="rounded-lg border border-gray-200 bg-white p-5">
+            <h2 className="font-semibold text-gray-900">{detailT('included')}</h2>
+            <ul className="mt-2 list-inside list-disc text-sm text-gray-700">
+              {booking.tour.inclusions.map((item) => <li key={item}>{item}</li>)}
+            </ul>
           </div>
-        </div>
+        )}
 
         <BookingStatusTimeline items={timeline} />
 

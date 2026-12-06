@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations, useLocale } from 'next-intl';
 import { updateBookingStatus, requestBookingCancellation } from '@/lib/api/partner';
+import PurchasedMeeting from '@/components/bookings/PurchasedMeeting';
 import { Button } from '@/components/ui/button';
 import type { PartnerBooking } from '@/types/partner';
 
@@ -128,11 +129,10 @@ export function BookingDetail({ booking }: BookingDetailProps) {
           <div className="space-y-1">
             <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('detail.option')}</p>
             <p className="text-sm font-semibold text-[#0A2540]">{booking.option.title}</p>
-            {booking.option.pickup_instructions && (
-              <p className="text-xs text-gray-600">{booking.option.pickup_instructions}</p>
-            )}
           </div>
         )}
+
+        <PurchasedMeeting meeting={booking.meeting} option={booking.option} />
 
         {booking.traveler && <div className="space-y-1">
           <p className="text-xs font-medium text-gray-600 uppercase tracking-wide">{t('detail.traveler')}</p>

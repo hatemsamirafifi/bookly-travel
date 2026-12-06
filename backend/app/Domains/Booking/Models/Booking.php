@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * @property array<string, mixed>|null $pricing_snapshot
@@ -31,6 +32,12 @@ class Booking extends Model
         static::creating(function (Booking $booking) {
             if (empty($booking->idempotency_key)) {
                 $booking->idempotency_key = Str::uuid()->toString();
+            }
+        });
+
+        static::updating(function (Booking $booking): void {
+            if ($booking->isDirty(['departure_snapshot', 'tour_option_pickup_instructions', 'tour_option_content_locale'])) {
+                throw new LogicException('Purchased meeting and pickup terms are immutable.');
             }
         });
     }
@@ -151,6 +158,30 @@ class Booking extends Model
             'timezone' => $departure->timezone,
             'local_date' => $departure->local_date,
             'local_time' => $departure->local_time,
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function purchasedMeeting(): ?array
+    {
+        $departure = $this->getAttribute('departure_snapshot');
+        $meeting = is_array($departure) && is_array($departure['meeting'] ?? null)
+            ? $departure['meeting'] : [];
+        $point = $meeting['meeting_point'] ?? null;
+        $instructions = $meeting['instructions'] ?? [];
+        $pickup = $this->tour_option_pickup_instructions;
+
+        if (blank($point) && $instructions === [] && blank($pickup)) {
+            return null;
+        }
+
+        return [
+            'meeting_point' => $point,
+            'instructions' => $instructions,
+            'content_locale' => $meeting['content_locale'] ?? null,
+            'pickup_instructions' => $pickup,
+            'pickup_content_locale' => $this->tour_option_content_locale,
+            'timezone' => $departure['timezone'] ?? null,
         ];
     }
 
