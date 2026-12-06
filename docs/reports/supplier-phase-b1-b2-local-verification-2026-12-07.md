@@ -7,7 +7,7 @@ The owner approved a development-only exception on December 7, 2026 following th
 | Worktree branch | Local commits |
 | --- | --- |
 | `codex/phase-a-locale-cache-fix` | `97638b2` root 301 cache policy and regression. `7f130ff` locale evidence. `17b70ed` warm-profile test isolation and request-header assertions. |
-| `codex/phase-b1-b2-supplier-bookings` | `51eb75b` sequencing and design. `9ab26cb` backend, authorization and PostgreSQL tests. `850de90` localized frontend and browser coverage. `3ebe999` and `3d0c09c` reviewed locale cherry-picks with source identities. `0e3199a` API contracts and verification commands. `520030d` source-traced browser test follow-up. |
+| `codex/phase-b1-b2-supplier-bookings` | `51eb75b` sequencing and design. `9ab26cb` backend, authorization and PostgreSQL tests. `850de90` localized frontend and browser coverage. `3ebe999` and `3d0c09c` reviewed locale cherry-picks with source identities. `0e3199a` API contracts and verification commands. `520030d` source-traced browser test follow-up. `ff2f756` initial handoff. `056f805` reflow fix and regression. |
 
 [Specification](../../specs/012-partner-dashboard/phase-b1-b2/spec.md) · [Audit, reuse and authorization matrix](../../specs/012-partner-dashboard/phase-b1-b2/plan.md) · [Read contracts](../../specs/012-partner-dashboard/phase-b1-b2/contracts.md) · [Task plan](../../specs/012-partner-dashboard/phase-b1-b2/tasks.md) · [Exact local commands](../../specs/012-partner-dashboard/phase-b1-b2/quickstart.md) · [Locale follow-up](private-marketplace-root-locale-cache-2026-12-07.md)
 
@@ -33,11 +33,22 @@ The detail now includes the bounded audit and confirmation projection. The list 
 | Jest | 92 suites and 1,067 tests passed. |
 | Next.js production build | Passed with the dependency instrumentation warning recorded in the build log. |
 | Playwright on the production build | 32 passed across chromium, mobile, chromium-partner and mobile-partner. Screens used synthetic bookings and both existing authorized operations remained reachable by their normal owners. |
-| Accessibility and localization | EN/ES/IT on all three supplier screens at 390px and 1440px. Zero axe violations in main content across 18 page captures. Used Enter to submit the filters. Verified reflow at 768px and 1024px. |
+| Accessibility and localization | EN/ES/IT on all three supplier screens at 390px and 1440px. Zero axe violations in main content across 18 page captures. Used Enter to submit the filters. The corrected booking loader passed no-overflow checks at 390px, 768px, 1024px and 1440px in EN/ES/IT on the rebuilt production bundle. |
 | Locale proxy and SEO | Four focused Playwright checks through local nginx. Three cold language profiles and six synthetic cache variants served the expected localized 301 without a reuse. Locale canonical/hreflang and sitemap/robots read back, plus 36 HTTP 410 voucher probes. |
 | Performance tooling | 18 script-level tests passed. Existing Lighthouse assertions are unchanged. Full Lighthouse scoring and remote CI for the integrated local candidate remain unexecuted. |
 
-The first integrated browser pass exposed cookie writes from a still-open tab during the Accept-Language scenario. The final test retained one browser profile, closed each tab before changing preference, and checked the actual request headers. The locale source code stayed unchanged in that follow-up. The PostgreSQL runner could not write its result cache on the read-only dependency mount. The test and assertion totals are from the successful process output.
+The same-page Accept-Language scenario was sensitive to browser navigation during the first integrated run. The final test retained one browser profile, closed each tab before changing preference, and checked the actual request headers. The locale source code stayed unchanged in that follow-up. The independent evidence reviewer matched the raw totals and performance figures and flagged the pending reflow replay and omitted commit. This handoff now records `056f805` and the completed rebuild, browser replay and localized loading observations. The PostgreSQL runner could not write its result cache on the read-only dependency mount. The test and assertion totals are from the successful process output.
+
+For the combined Playwright run, use the local production frontend and the disposable authenticated state. The exact selected projects and fixtures were:
+
+```bash
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:39152 \
+BOOKLY_SUPPLIER_UPCOMING_REFERENCE=BKO-PHASEB02 \
+BOOKLY_SUPPLIER_HISTORICAL_REFERENCE=BKO-PHASEB01 \
+npm run test:e2e -- 'root-locale-cache|supplier-booking-reads|partner/bookings\.spec' \
+  --project=chromium --project=mobile --project=chromium-partner --project=mobile-partner \
+  --no-deps --reporter=line
+```
 
 ## Independent review
 
