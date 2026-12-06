@@ -10,12 +10,25 @@ test.describe('Partner Bookings Page', () => {
     await expect(page.getByRole('heading', { name: /bookings/i })).toBeVisible();
   });
 
-  test('should show loading state while fetching bookings', async ({ page }) => {
-    // When the page first loads, it should show a loading indicator
-    // This is hard to test with real data, so we check the component structure
-    await page.goto('/en/partner/bookings');
-    // The page should eventually render content or empty state
-    await page.waitForLoadState('networkidle');
+  test('shows a localized loading state without viewport overflow', async ({ page }) => {
+    let releaseRequest: (() => void) | undefined;
+    const responsePending = new Promise<void>((resolve) => { releaseRequest = resolve; });
+    await page.route('**/api/partner/bookings?**', async (route) => {
+      await responsePending;
+      await route.continue();
+    });
+
+    try {
+      await page.setViewportSize({ width: 768, height: 900 });
+      await page.goto('/en/partner/bookings', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('status', { name: bookings.loading })).toBeVisible();
+      for (const width of [390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    } finally {
+      releaseRequest?.();
+    }
   });
 
   test('should show empty state when no bookings exist', async ({ page }) => {
