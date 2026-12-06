@@ -178,3 +178,7 @@ Cancels a confirmed booking, releases availability spots, and triggers refund (s
 - Refund processing is delegated to spec 008; booking status is set to `cancelled` regardless of refund outcome.
 - All booking detail endpoints include the cancellation policy snapshot from booking time.
 - `pricing.total` (with `pricing.price_per_person`) is the canonical price field, matching `booking-api.md`. A top-level `total_price` object with the same value is also emitted as a back-compat alias for older consumers; new consumers should read `pricing.total`.
+
+## Purchased logistics (December 7, 2026 owner revision)
+
+The authenticated single-booking detail returns `data.meeting` with the purchased meeting point, guidance, option pickup instructions, their recorded text locales and authored departure timezone when present. `null` means no logistics were recorded. Older example meeting points derived from live tour content do not govern this read. Tour-level changes take effect only for future eligible purchases. View and purchase contracts do not add any booking-specific meeting mutation.
