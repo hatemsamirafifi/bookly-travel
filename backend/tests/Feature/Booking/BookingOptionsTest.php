@@ -332,7 +332,8 @@ it('captures purchased meeting details before payment and protects them across c
     $traveler = $this->traveler->createToken('traveler')->plainTextToken;
     $read = function (string $route, string $token) use ($reference) {
         app('auth')->forgetGuards();
-        return $this->getJson($route.'/'.$reference, ['Authorization' => 'Bearer '.$token]);
+
+        return $this->getJson($route . '/' . $reference, ['Authorization' => 'Bearer ' . $token]);
     };
 
     $content->update(['meeting_point' => 'Newly published east gate', 'important_information' => ['Bring a voucher-free ID card.']]);
@@ -367,27 +368,27 @@ it('captures purchased meeting details before payment and protects them across c
     expect(fn () => $booking->update(['departure_snapshot' => null]))->toThrow(LogicException::class);
     $booking->refresh();
     app('auth')->forgetGuards();
-    $this->patchJson($partnerDetail.'/'.$reference.'/meeting', ['meeting_point'=>'Forged'], ['Authorization'=>'Bearer '.$owner])
+    $this->patchJson($partnerDetail . '/' . $reference . '/meeting', ['meeting_point' => 'Forged'], ['Authorization' => 'Bearer ' . $owner])
         ->assertNotFound();
     app('auth')->forgetGuards();
     $read($partnerDetail, makePartner()->user->createToken('neighbor')->plainTextToken)->assertNotFound();
     $read($travelerDetail, User::factory()->traveler()->create()->createToken('neighbor')->plainTextToken)->assertForbidden();
     app('auth')->forgetGuards();
-    $this->getJson($travelerDetail.'/'.$reference)->assertUnauthorized();
+    $this->getJson($travelerDetail . '/' . $reference)->assertUnauthorized();
     expect($booking->refresh()->only(array_keys($original)))->toEqual($original)
         ->and($this->tour->refresh()->availability_enabled)->toBeTrue();
 });
 
 it('keeps missing historical logistics null and prevents list leakage of the new snapshot', function () {
     $booking = Booking::create([
-        'reference' => Booking::generateReference(), 'tour_id'=>$this->tour->id,
-        'traveler_id'=>$this->traveler->id, 'tour_date'=>'2026-06-15',
-        'participant_count'=>2,'price_per_person'=>8900,'total_price'=>17800,'currency'=>'EUR','status'=>'confirmed',
+        'reference' => Booking::generateReference(), 'tour_id' => $this->tour->id,
+        'traveler_id' => $this->traveler->id, 'tour_date' => '2026-06-15',
+        'participant_count' => 2, 'price_per_person' => 8900, 'total_price' => 17800, 'currency' => 'EUR', 'status' => 'confirmed',
     ]);
     $this->tour->sourceTranslation()->update(['meeting_point' => 'Current tour location']);
     $token = $this->traveler->createToken('test')->plainTextToken;
-    $this->getJson('/api/public/traveler/bookings/'.$booking->reference, ['Authorization'=>'Bearer '.$token])
-        ->assertOk()->assertJsonPath('data.meeting', null)->assertJsonMissing(['meeting_point'=>'Current tour location']);
-    $this->getJson('/api/public/traveler/bookings', ['Authorization'=>'Bearer '.$token])
+    $this->getJson('/api/public/traveler/bookings/' . $booking->reference, ['Authorization' => 'Bearer ' . $token])
+        ->assertOk()->assertJsonPath('data.meeting', null)->assertJsonMissing(['meeting_point' => 'Current tour location']);
+    $this->getJson('/api/public/traveler/bookings', ['Authorization' => 'Bearer ' . $token])
         ->assertOk()->assertJsonMissingPath('data.0.meeting');
 });
