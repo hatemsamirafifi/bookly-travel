@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Partner Dashboard Home', () => {
+test.describe('Partner Analytics presentation', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/en/partner');
+    await page.goto('/en/partner/analytics');
   });
 
   test('should display analytics summary cards', async ({ page }) => {
@@ -40,16 +40,16 @@ test.describe('Partner Dashboard Home', () => {
   });
 
   test('summary cards should be in a responsive grid', async ({ page }) => {
-    // Cards grid should adapt from 1 to 4 columns
+    // Cards grid should adapt to viewport width
     const grid = page.locator('.grid.grid-cols-1');
     await expect(grid).toBeVisible();
   });
 });
 
-test.describe('Partner Dashboard - Mobile View', () => {
+test.describe('Partner Analytics - Mobile View', () => {
   test('should stack summary cards on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/en/partner');
+    await page.goto('/en/partner/analytics');
 
     // Cards should still be visible but in single column
     await expect(page.getByText('Total Bookings')).toBeVisible();
@@ -58,8 +58,44 @@ test.describe('Partner Dashboard - Mobile View', () => {
 
   test('should show chart below cards on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/en/partner');
+    await page.goto('/en/partner/analytics');
 
     await expect(page.getByText('Bookings Over Time')).toBeVisible();
+  });
+});
+
+test.describe('Partner Action Center', () => {
+  test('shows the owned API metrics and links to upcoming bookings', async ({ page }) => {
+    const metricsResponse = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/partner/action-center'
+      && response.request().method() === 'GET'
+      && response.ok());
+    await page.goto('/en/partner');
+    const { data } = await (await metricsResponse).json();
+    const main = page.getByRole('main');
+    const format = new Intl.NumberFormat('en');
+    await expect(main.getByRole('heading', { level: 1, name: 'Action center' })).toBeVisible();
+    for (const [label, value] of [
+      ['Today’s bookings', data.bookings.today],
+      ['Upcoming confirmed', data.bookings.upcoming_confirmed],
+      ['Participants on upcoming bookings', data.bookings.participants],
+    ] as const) {
+      await expect(main.locator('dl').filter({ hasText: label }).locator('dd')).toHaveText(format.format(value));
+    }
+    const link = main.getByRole('link', { name: 'View upcoming bookings' });
+    await expect(link).toHaveAttribute('href', '/en/partner/bookings?period=upcoming');
+    await link.click();
+    await expect(page).toHaveURL(/\/en\/partner\/bookings\?period=upcoming$/);
+  });
+
+  test('keeps the action center in view on a narrow screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en/partner');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: 'Today and upcoming departures' })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Tours needing attention' })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Account and payments' })).toBeVisible();
+    const hasHorizontalOverflow = await main.evaluate((element) => element.scrollWidth > element.clientWidth);
+    expect(hasHorizontalOverflow).toBe(false);
   });
 });

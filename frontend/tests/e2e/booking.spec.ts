@@ -203,24 +203,55 @@ test.describe('Booking Flow', () => {
   });
 
   test('blocks an unoffered date locally without posting', async ({ page, request }) => {
-    const response = await request.get(`/api/public/tours/${TOUR}?locale=en`);
+    const tourPath = `/api/public/tours/${TOUR}`;
+    const response = await request.get(`${tourPath}?locale=en`);
     expect(response.ok()).toBeTruthy();
     const { data } = await response.json();
     const offered: string[] = data.availability.available_dates;
-    expect(offered.length).toBeGreaterThan(0);
-    const unoffered = new Date(`${[...offered].sort().at(-1)}T00:00:00Z`);
-    unoffered.setUTCDate(unoffered.getUTCDate() + 1);
-    const unofferedDate = unoffered.toISOString().slice(0, 10);
-    let postCount = 0;
-    await page.route('**/api/public/bookings', async (route) => {
-      postCount += 1;
-      await route.continue();
-    });
+    expect(offered.length).toBeGreaterThan(31);
+    const unofferedDate = offered[31];
 
-    await page.goto(`/en/booking?tour=${TOUR}&date=${unofferedDate}&participants=2`);
-    await expect(page.getByRole('button', { name: /Confirm & Pay/i })).toBeDisabled();
-    await expect(page.getByText('Select an offered date to continue.')).toBeVisible();
-    expect(postCount).toBe(0);
+    // The summary has a bounded window and does not prove later dates are
+    // unoffered. Close one known date on the disposable tour through the
+    // real supplier API and remove only the exception created by this test.
+    const login = await request.post('/api/public/auth/login', {
+      data: { email: 'partner@bookly.test', password: 'password' },
+    });
+    expect(login.ok()).toBeTruthy();
+    const { data: supplierSession } = await login.json();
+    const headers = { Authorization: `Bearer ${supplierSession.token}` };
+    const exceptionsPath = `/api/partner/tours/${data.id}/availability/exceptions`;
+    const block = await request.post(exceptionsPath, {
+      headers,
+      data: { exception_type: 'block', date: unofferedDate },
+    });
+    expect(block.status()).toBe(201);
+    const { data: exception } = await block.json();
+
+    try {
+      const current = await request.get(`${tourPath}?locale=en`);
+      expect(current.ok()).toBeTruthy();
+      const { data: updatedTour } = await current.json();
+      expect(updatedTour.availability.available_dates).not.toContain(unofferedDate);
+
+      const departuresPath = `${tourPath}/departures`;
+      let postCount = 0;
+      await page.route('**/api/public/bookings', async (route) => {
+        if (route.request().method() === 'POST') postCount += 1;
+        await route.continue();
+      });
+      const checkoutDepartures = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === departuresPath && response.ok());
+      await page.goto(`/en/booking?tour=${TOUR}&date=${unofferedDate}&participants=2`);
+      const departureBody = await (await checkoutDepartures).json();
+      expect(departureBody.data.filter((occurrence: { is_bookable: boolean }) => occurrence.is_bookable)).toEqual([]);
+      await expect(page.getByRole('button', { name: /Confirm & Pay/i })).toBeDisabled();
+      await expect(page.getByText('Select an offered date to continue.')).toBeVisible();
+      expect(postCount).toBe(0);
+    } finally {
+      const cleanup = await request.delete(`${exceptionsPath}/${exception.id}`, { headers });
+      expect(cleanup.ok(), 'The disposable test exception must be removed').toBeTruthy();
+    }
   });
 
   test('shows the localized rate limit message', async ({ page, request }) => {

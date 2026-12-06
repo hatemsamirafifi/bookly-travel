@@ -62,7 +62,7 @@ test('only the negotiated root redirect uses the new cache policy', async ({ req
   expect(new URL(login.headers().location, login.url()).pathname).toBe('/es/auth/login');
 });
 
-test('localized URLs are directly discoverable and private pages are not indexable', async ({ page, request, baseURL }) => {
+test('localized URLs are directly discoverable and private pages are not indexable', async ({ page, request, context, baseURL }) => {
   const root = new URL('/', baseURL);
   for (const locale of ['en', 'es', 'it']) {
     const url = new URL(locale, root);
@@ -82,8 +82,14 @@ test('localized URLs are directly discoverable and private pages are not indexab
   expect(voucher.status()).toBe(410);
 
   await page.goto('/en', { waitUntil: 'domcontentloaded' });
-  await page.locator('footer select').selectOption('it');
-  await expect(page).toHaveURL(new URL('it', root).href);
+  const italianUrl = new URL('it', root).href;
+  await Promise.all([
+    page.waitForURL(italianUrl, { waitUntil: 'domcontentloaded' }),
+    page.locator('footer select').selectOption('it'),
+  ]);
+  // The URL can change before the locale navigation's cookie is applied.
+  await expect.poll(async () => (await context.cookies(root.href))
+    .find((cookie) => cookie.name === 'NEXT_LOCALE')?.value).toBe('it');
   await page.goto('/', { waitUntil: 'commit' });
-  await expect(page).toHaveURL(new URL('it', root).href);
+  await expect(page).toHaveURL(italianUrl);
 });

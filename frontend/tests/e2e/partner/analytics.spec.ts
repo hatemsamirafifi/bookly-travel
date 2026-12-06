@@ -49,12 +49,12 @@ test.describe('Partner Analytics Page', () => {
   });
 });
 
-test.describe('Partner Dashboard Summary & Charts', () => {
+test.describe('Partner Analytics Summary & Charts', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/en/partner');
+    await page.goto('/en/partner/analytics');
   });
 
-  test('should display analytics summary cards on dashboard', async ({ page }) => {
+  test('should display analytics summary cards', async ({ page }) => {
     // Four summary cards should be visible
     await expect(page.getByText('Total Bookings')).toBeVisible();
     await expect(page.getByText('Total Revenue')).toBeVisible();
@@ -84,7 +84,7 @@ test.describe('Partner Dashboard Summary & Charts', () => {
     // The chart should render two lines (bookings and revenue)
     // Recharts uses SVG path elements for lines
     const chartPaths = page.locator('.recharts-line-curve');
-    await expect(chartPaths.first()).toBeVisible();
+    await expect(chartPaths).toHaveCount(2);
   });
 
   test('should show correct currency format in revenue card', async ({ page }) => {
@@ -106,7 +106,7 @@ test.describe('Partner Dashboard Summary & Charts', () => {
 test.describe('Partner Analytics - Responsive', () => {
   test('should display single-column summary cards on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/en/partner');
+    await page.goto('/en/partner/analytics');
 
     // Summary cards should be visible even on small screens
     await expect(page.getByText('Total Bookings')).toBeVisible();
@@ -115,9 +115,9 @@ test.describe('Partner Analytics - Responsive', () => {
 
   test('should display two-column summary cards on tablet', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/en/partner');
+    await page.goto('/en/partner/analytics');
 
     await expect(page.getByText('Total Bookings')).toBeVisible();
-    await expect(page.getByText('Conversion')).toBeVisible();
+    await expect(page.getByText('Conversion Rate')).toBeVisible();
   });
 });
