@@ -268,3 +268,4 @@
 | 16–17: Tests | T092–T110 | ✅ Complete (19/19) |
 | 18: Validation | T111–T120 | ✅ Complete (10/10) |
 | **Total** | **T001–T120** | **120/120 complete** |
+See [Phase B1/B2 implementation tasks](phase-b1-b2/tasks.md) for the dependent development package.
