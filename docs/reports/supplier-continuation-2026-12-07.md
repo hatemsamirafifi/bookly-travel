@@ -44,6 +44,10 @@ The action center reuses the batched authored-departure relation for manual-only
 
 The browser timing comparison switched between the two local APIs under the same production-built UI and Chromium context. The large dashboard median to the account heading fell from 873 to 390 ms across eight samples per variant. Detail median to the heading moved from 253 to 303 ms in that sample, despite faster detail kernel and SQL timings. This short end-to-end sample does not isolate the additional wall time. The large-list request median was 3.47 ms higher and its p95 was lower. Treat these as observed variability or residuals pending controlled candidate performance verification, rather than a complete performance acceptance.
 
+A supplemental paired run classified SQL on the relationship tables. Large supplier detail relationship SQL median moved from 2.35 ms → 1.60 ms. Large dashboard relationship SQL median moved from 16.00 ms → 15.28 ms. These are table-matched SQL times, with Laravel hydration accounted for only in total request latency. The supplement retains each of its 30 warmed observations per case and the sampled plans.
+
+The independent evidence and roadmap review cleared the local-versus-inherited wording and the retirement of B3 edits from Gate B. The existing 18 Lighthouse harness tests passed. Current Lighthouse scoring, exact-candidate GitHub CI and the designated-target acceptance remain unexecuted for this continuation.
+
 ## Commands
 
 From `backend` inside the disposable PHP image and PostgreSQL test network:
