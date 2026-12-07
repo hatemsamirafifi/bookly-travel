@@ -356,9 +356,11 @@ export function getBookings(filters?: {
   });
 }
 
-export function getPartnerActionCenter(locale: string) {
+export function getPartnerActionCenter(locale: string, token: string | null) {
   return apiClient<{ data: PartnerActionCenter }>('/api/partner/action-center', {
-    headers: authHeaders({ 'Accept-Language': locale }),
+    locale,
+    cache: 'no-store',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
 }
 

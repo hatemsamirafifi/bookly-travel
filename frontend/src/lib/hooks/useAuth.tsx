@@ -12,6 +12,7 @@ import { syncGuestWishlistToAccount, clearGuestWishlist } from '@/lib/wishlist/g
 interface AuthContextType {
   user: User | null;
   token: string | null;
+  sessionVersion: number;
   isLoading: boolean;
   login: (credentials: z.infer<typeof loginSchema>) => Promise<void>;
   register: (data: z.infer<typeof registerSchema>) => Promise<void>;
@@ -27,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionVersion, setSessionVersion] = useState(0);
 
   // Register token getter so api/traveler.ts and others use a single source of truth
   useEffect(() => {
@@ -44,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const user = await authApi.me(storedToken);
       setUser(user);
       setToken(storedToken);
+      setSessionVersion((version) => version + 1);
     } catch (error: unknown) {
       // If the request was aborted, cancelled by page navigation, or transient network failure, do not wipe auth state
       if (
@@ -63,10 +66,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('auth_token');
       // Only redirect to login on protected routes; public pages stay public
       const pathname = window.location.pathname;
-      const protectedPrefixes = [`/${locale}/partner`, `/${locale}/my-bookings`, `/${locale}/profile`, `/${locale}/wishlist`, `/${locale}/reviews`];
+      const protectedPrefixes = [`/${locale}/partner`, `/${locale}/my-bookings`, `/${locale}/booking-messages`, `/${locale}/profile`, `/${locale}/wishlist`, `/${locale}/reviews`];
       const isProtected = protectedPrefixes.some(p => pathname.startsWith(p));
       if (isProtected) {
-        const returnUrl = encodeURIComponent(pathname + window.location.search);
+        const returnUrl = encodeURIComponent(pathname + window.location.search + window.location.hash);
         router.push(`/${locale}/auth/login?sessionExpired=1&returnUrl=${returnUrl}`);
       }
     } finally {
@@ -99,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setAuth = (newUser: User, newToken: string) => {
     setUser(newUser);
     setToken(newToken);
+    setSessionVersion((version) => version + 1);
     localStorage.setItem('auth_token', newToken);
   };
 
@@ -139,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, login, register, logout, setAuth }}>
+    <AuthContext.Provider value={{ user, token, sessionVersion, isLoading, login, register, logout, setAuth }}>
       {children}
     </AuthContext.Provider>
   );

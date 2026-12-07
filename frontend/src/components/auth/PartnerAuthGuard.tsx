@@ -19,7 +19,7 @@ export function PartnerAuthGuard({ children }: PartnerAuthGuardProps) {
     if (!isLoading) {
       if (!user) {
         const params = new URLSearchParams();
-        params.set('returnUrl', pathname);
+        params.set('returnUrl', pathname + window.location.hash);
         router.push(`/${locale}/auth/login?${params.toString()}`);
       } else if (user.role !== 'partner') {
         // Redirect non-partners to the public home page

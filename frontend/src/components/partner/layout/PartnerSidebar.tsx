@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
@@ -23,6 +24,11 @@ const navItems = [
     key: 'bookings',
     href: '/partner/bookings',
     icon: BookingsIcon,
+  },
+  {
+    key: 'bookingMessages',
+    href: '/partner/booking-messages',
+    icon: MessageSquare,
   },
   {
     key: 'reviews',
@@ -80,6 +86,7 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
   const pathname = usePathname();
   const locale = pathname.split('/')[1];
   const t = useTranslations('partner.nav');
+  const messagesT = useTranslations('bookingMessages');
 
   const isActive = (href: string) => {
     // Strip locale prefix — pathname includes /en/, /es/, /it/ but the nav
@@ -120,8 +127,8 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
                       : 'text-text-on-dark hover:bg-surface/10 hover:text-text-inverse',
                   ].join(' ')}
                 >
-                  <item.icon className="h-5 w-5 shrink-0" />
-                  {t(item.key, { defaultValue: item.key })}
+                  <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {item.key === 'bookingMessages' ? messagesT('inboxTitle') : t(item.key, { defaultValue: item.key })}
                 </Link>
               </li>
             );
