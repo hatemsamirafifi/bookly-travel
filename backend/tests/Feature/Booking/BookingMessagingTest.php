@@ -456,6 +456,13 @@ it('keeps history and notifications with the accepted supplier after a catalog t
         ->assertCreated()->json('data.id');
     bookingMessagingRequest($this, 'POST', $purchasedTravelerThread, $this->travelerToken, messagingSendPayload('Purchased option note.'))
         ->assertCreated();
+    foreach ([['partner/', $this->supplierToken], ['public/traveler/', $this->travelerToken]] as [$prefix, $token]) {
+        $path = $prefix . 'booking-messages?' . http_build_query(['search' => 'olive route']);
+        bookingMessagingRequest($this, 'GET', $path, $token)
+            ->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.booking_reference', $purchased->reference)
+            ->assertJsonPath('data.0.title', $purchasedTitle);
+    }
     $acceptedSupplier = $this->partner->user;
     $newOwner = makePartner();
     $newOwnerToken = $newOwner->user->createToken('new catalog owner')->plainTextToken;

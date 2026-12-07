@@ -48,10 +48,9 @@ final class BookingMessaging
             $query->whereHas('booking', fn (Builder $booking) => $booking->where(fn (Builder $scope) => $scope
                 ->whereRaw("lower(bookings.reference) LIKE ? ESCAPE '!'", [$term])
                 ->orWhereRaw("lower(bookings.tour_option_title) LIKE ? ESCAPE '!'", [$term])
-                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('bookings.tour_option_title')
-                    ->whereHas('tour', fn (Builder $tour) => $tour
-                        ->whereColumn('tours.partner_id', 'bookings.accepted_partner_id')
-                        ->whereHas('translations', fn (Builder $translation) => $translation->whereRaw("lower(title) LIKE ? ESCAPE '!'", [$term]))))));
+                ->orWhereHas('tour', fn (Builder $tour) => $tour
+                    ->whereColumn('tours.partner_id', 'bookings.accepted_partner_id')
+                    ->whereHas('translations', fn (Builder $translation) => $translation->whereRaw("lower(title) LIKE ? ESCAPE '!'", [$term])))));
         }
         if ($before !== null) {
             $query->where('last_message_id', '<', $before);
