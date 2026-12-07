@@ -131,7 +131,7 @@ These are supplier roadmap workstreams, not Spec Kit numbers or a strictly seque
 
 **Gate A:** approved supplier creates and publishes private tour with two options; traveler completes booking in test Stripe; second concurrent request for last private unit cannot succeed; manual closure rejects new bookings without invalidating existing ones; confirmation and emails have no ticket/QR; cancellation/refund stays traceable; guest and partner authorization verified. Multi-day, timezones, localization and browser paths covered.
 
-**Reconciliation-first execution:** retain established A0–A6 work-package labels to avoid breaking existing references. After A0, reuse A1/A2/A4 rather than rebuilding; prioritize A3 private availability correction, A5 confirmation/payment alignment and A6 ticket retirement. Run integrated regression and staging acceptance after all affected packages; no B–G implementation before Gate A is approved. Historical local/PR verification is not target-scope acceptance.
+**Reconciliation-first execution.** Retain the established A0–A6 work-package labels. After A0, reuse A1/A2/A4 and prioritize A3 private availability correction, A5 confirmation/payment alignment and A6 ticket retirement. Run integrated regression and staging acceptance after all affected packages. The December 7 owner decision authorizes the B1–B3 development checkpoint and scoped local B4 implementation after exact-candidate review while Gate A remains NO-GO. Later phases require separate authorization. Target acceptance requires evidence from the designated target.
 
 ### B — Supplier Booking Experience (P1)
 
