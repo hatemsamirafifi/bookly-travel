@@ -5,13 +5,18 @@ namespace App\Domains\Booking\Services;
 use App\Domains\Booking\Jobs\DeliverBookingNotification;
 use App\Domains\Booking\Jobs\SendBookingConfirmationEmail;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\BookingConversation;
+use App\Domains\Booking\Models\BookingMessage;
 use App\Domains\Booking\Models\BookingNotificationIntent as Intent;
+use App\Domains\Booking\Support\BookingMessageAccess;
 use App\Domains\Partner\Models\Partner;
 use App\Jobs\SendAdminSlackAlertJob;
 use App\Mail\BookingCancelledMail;
 use App\Mail\BookingConfirmedMail;
+use App\Mail\BookingMessageReceivedMail;
 use App\Mail\PartnerBookingCancelledMail;
 use App\Mail\PartnerNewBookingMail;
+use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Bus;
@@ -42,6 +47,24 @@ class BookingNotificationIntents
 
         foreach ($this->recordBookingRecipients($booking, Intent::CANCELLATION) as $intentId) {
             $this->dispatchAfterCommit(new DeliverBookingNotification($intentId));
+        }
+    }
+
+    public function recordMessage(BookingMessage $message, Booking $booking, User $recipient, string $kind): void
+    {
+        $intent = Intent::firstOrCreate(['deduplication_key' => "booking-message:{$message->id}:{$kind}:{$recipient->id}"], [
+            'booking_id' => $booking->id,
+            'purpose' => Intent::MESSAGE,
+            'recipient_kind' => $kind,
+            'recipient_user_id' => $recipient->id,
+            'partner_id' => $kind === Intent::SUPPLIER ? $booking->accepted_partner_id : null,
+            'subject_type' => 'booking_message',
+            'subject_id' => $message->id,
+            'next_attempt_at' => now(),
+        ]);
+
+        if ($intent->wasRecentlyCreated) {
+            $this->dispatchAfterCommit(new DeliverBookingNotification($intent->id));
         }
     }
 
@@ -204,7 +227,8 @@ class BookingNotificationIntents
         }
 
         $booking = Booking::query()->with(['traveler', 'tour.translations', 'tour.partnerRecord.user'])->find($intent->booking_id);
-        $email = $this->authorizedEmail($intent, $booking);
+        $messageRecipient = $intent->purpose === Intent::MESSAGE ? $this->messageRecipient($intent, $booking) : null;
+        $email = $intent->purpose === Intent::MESSAGE ? $messageRecipient?->email : $this->authorizedEmail($intent, $booking);
         if ($booking === null || $email === null) {
             $this->complete($intent, 'recipient_unavailable');
 
@@ -221,6 +245,9 @@ class BookingNotificationIntents
             [Intent::CONFIRMATION, Intent::SUPPLIER] => new PartnerNewBookingMail($booking),
             [Intent::CANCELLATION, Intent::TRAVELER] => new BookingCancelledMail($booking),
             [Intent::CANCELLATION, Intent::SUPPLIER] => new PartnerBookingCancelledMail($booking),
+            [Intent::MESSAGE, Intent::TRAVELER], [Intent::MESSAGE, Intent::SUPPLIER] => new BookingMessageReceivedMail(
+                $booking->reference, $intent->recipient_kind, $messageRecipient->locale ?? 'en',
+            ),
             default => null,
         };
         if ($mail === null) {
@@ -238,6 +265,29 @@ class BookingNotificationIntents
         }
 
         $this->complete($intent);
+    }
+
+    private function messageRecipient(Intent $intent, ?Booking $booking): ?User
+    {
+        $kind = $intent->recipient_kind;
+        if (! $booking || ! in_array($kind, [Intent::TRAVELER, Intent::SUPPLIER], true)
+            || ! in_array($booking->status, BookingMessageAccess::HISTORY_STATES, true)
+            || ($kind === Intent::SUPPLIER && (int) $booking->accepted_partner_id !== $intent->partner_id)) {
+            return null;
+        }
+
+        $user = BookingMessageAccess::recipient($booking, $kind);
+        if (! $user || $user->id !== $intent->recipient_user_id) {
+            return null;
+        }
+
+        $ownedMessage = BookingConversation::query()->where('booking_id', $booking->id)
+            ->where('traveler_user_id', $booking->traveler_id)
+            ->where($kind . '_user_id', $user->id)
+            ->whereHas('messages', fn (Builder $query) => $query->whereKey($intent->subject_id)->where('sender_type', '!=', $kind))
+            ->exists();
+
+        return $ownedMessage ? $user : null;
     }
 
     private function authorizedEmail(Intent $intent, ?Booking $booking): ?string

@@ -3,6 +3,7 @@
 use App\Domains\Blog\Controllers\Public\BlogCategoryController;
 use App\Domains\Blog\Controllers\Public\BlogPostController;
 use App\Domains\Blog\Controllers\Public\BlogPreviewController;
+use App\Domains\Booking\Controllers\BookingMessagingController;
 use App\Domains\Booking\Controllers\Public\BookingController;
 use App\Domains\Booking\Controllers\Public\TravelerBookingController;
 use App\Domains\Booking\Controllers\Public\VoucherRetirementController;
@@ -201,6 +202,15 @@ Route::get('tours/{slug}/reviews', [ReviewController::class, 'index'])
 | Rate limit: 120 req/min per user.
 */
 Route::middleware(['auth:sanctum', 'throttle:traveler'])->prefix('traveler')->group(function () {
+    Route::name('traveler.booking-messages.')->group(function () {
+        Route::get('booking-messages', [BookingMessagingController::class, 'inbox'])->name('inbox')->middleware('throttle:booking.get');
+        Route::get('bookings/{reference}/messages', [BookingMessagingController::class, 'show'])->name('show')->middleware('throttle:booking.get');
+        Route::post('bookings/{reference}/messages', [BookingMessagingController::class, 'send'])->name('send')->middleware('throttle:booking.message.write');
+        Route::post('bookings/{reference}/messages/read', [BookingMessagingController::class, 'read'])->name('read')->middleware('throttle:booking.get');
+        Route::post('bookings/{reference}/messages/{messageId}/report', [BookingMessagingController::class, 'report'])
+            ->whereNumber('messageId')->name('report')->middleware('throttle:booking.message.report');
+    });
+
     Route::prefix('bookings')->middleware('throttle:booking.get')->group(function () {
         Route::get('/', [TravelerBookingController::class, 'index']);
         Route::get('summary', [TravelerBookingController::class, 'summary']);

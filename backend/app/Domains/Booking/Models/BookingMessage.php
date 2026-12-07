@@ -14,7 +14,7 @@ final class BookingMessage extends Model
 
     protected static function booted(): void
     {
-        static::updating(fn () => throw new \LogicException('Booking messages are immutable.'));
+        self::updating(fn () => throw new \LogicException('Booking messages are immutable.'));
     }
 
     protected function casts(): array

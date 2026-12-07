@@ -2,6 +2,8 @@
 
 namespace App\Domains\Partner\Controllers;
 
+use App\Domains\Booking\Services\BookingMessaging;
+use App\Domains\Booking\Support\BookingMessageAccess;
 use App\Domains\Partner\Services\ActionCenterService;
 use App\Domains\Partner\Support\PartnerReadAccess;
 use Illuminate\Http\JsonResponse;
@@ -9,12 +11,17 @@ use Illuminate\Http\Request;
 
 final class ActionCenterController
 {
-    public function __invoke(Request $request, ActionCenterService $service): JsonResponse
+    public function __invoke(Request $request, ActionCenterService $service, BookingMessaging $messaging): JsonResponse
     {
         $locale = $request->getPreferredLanguage(['en', 'es', 'it']);
 
-        $data = $service->read($request->attributes->get('partner_context'), $locale);
-        $isOwner = ! PartnerReadAccess::isRestricted($request->user());
+        $partner = $request->attributes->get('partner_context');
+        $user = $request->user();
+        $data = $service->read($partner, $locale);
+        $isOwner = ! PartnerReadAccess::isRestricted($user);
+        $data['messages'] = BookingMessageAccess::allows($user, BookingMessageAccess::READ)
+            ? ['unread_count' => $messaging->unreadCount(BookingMessageAccess::SUPPLIER, $user->id, $partner->id)]
+            : null;
         if (! $isOwner) {
             $data['account']['stripe'] = null;
         }
