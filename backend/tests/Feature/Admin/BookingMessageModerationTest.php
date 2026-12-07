@@ -25,6 +25,9 @@ class BookingMessageModerationTest extends TestCase
     // The report page requires a committed audit on a real connection.
     use DatabaseTruncation;
 
+    // PostgreSQL also truncates dependent fixture tables through their foreign keys.
+    protected array $tablesToTruncate = ['admin_roles', 'categories', 'governance_audit_logs', 'users'];
+
     private const REPORTED_BODY = '<strong>Private booking message</strong>';
 
     private const OTHER_BODY = 'Unreported message from the same conversation';
