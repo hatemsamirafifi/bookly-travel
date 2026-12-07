@@ -24,11 +24,11 @@ final class BookingMessaging
 
     public function unreadCount(string $actor, int $userId, ?int $partnerId): int
     {
-        $owned = Access::conversations($actor, $userId, $partnerId)->selectRaw('1')
-            ->whereColumn('booking_messages.booking_conversation_id', 'booking_conversations.id')
-            ->whereColumn('booking_messages.id', '>', 'booking_conversations.' . $actor . '_read_id');
-
-        return BookingMessage::query()->where('sender_type', '!=', $actor)->whereExists($owned->toBase())->count();
+        return Access::conversations($actor, $userId, $partnerId)
+            ->join('booking_messages', 'booking_messages.booking_conversation_id', '=', 'booking_conversations.id')
+            ->where('booking_messages.sender_type', $this->counterparty($actor))
+            ->whereColumn('booking_messages.id', '>', 'booking_conversations.' . $actor . '_read_id')
+            ->count();
     }
 
     public function inbox(string $actor, int $userId, ?int $partnerId, string $search, ?int $before): array
@@ -46,8 +46,12 @@ final class BookingMessaging
         if ($search !== '') {
             $term = '%' . strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $query->whereHas('booking', fn (Builder $booking) => $booking->where(fn (Builder $scope) => $scope
-                ->whereRaw("lower(reference) LIKE ? ESCAPE '!'", [$term])
-                ->orWhereHas('tour.translations', fn (Builder $translation) => $translation->whereRaw("lower(title) LIKE ? ESCAPE '!'", [$term]))));
+                ->whereRaw("lower(bookings.reference) LIKE ? ESCAPE '!'", [$term])
+                ->orWhereRaw("lower(bookings.tour_option_title) LIKE ? ESCAPE '!'", [$term])
+                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('bookings.tour_option_title')
+                    ->whereHas('tour', fn (Builder $tour) => $tour
+                        ->whereColumn('tours.partner_id', 'bookings.accepted_partner_id')
+                        ->whereHas('translations', fn (Builder $translation) => $translation->whereRaw("lower(title) LIKE ? ESCAPE '!'", [$term]))))));
         }
         if ($before !== null) {
             $query->where('last_message_id', '<', $before);
@@ -57,7 +61,7 @@ final class BookingMessaging
         $page = $rows->take(self::PAGE_SIZE);
         $data = $page->map(fn (BookingConversation $conversation): array => [
             'booking_reference' => $conversation->booking->reference,
-            'title' => $conversation->booking->tour ? $conversation->booking->supplierTourTitle() : null,
+            'title' => $this->threadTitle($conversation->booking),
             'last_message_at' => $conversation->last_message_at?->utc()->toIso8601String(),
             'unread_count' => (int) $conversation->getAttribute('unread_count'),
         ])->values()->all();
@@ -99,12 +103,14 @@ final class BookingMessaging
             return DB::transaction(function () use ($user, $actor, $partnerId, $reference, $key, $body): array {
                 $booking = $this->owned($actor, $user->id, $partnerId, $reference, lock: true);
                 $conversation = $this->conversation($booking, $actor, $user->id);
+                if (in_array($booking->status, Access::HISTORY_STATES, true) && ! in_array($booking->status, Access::OPEN_STATES, true)) {
+                    abort_unless(Access::allows($user, Access::READ), 403);
+                }
                 $prior = $conversation?->messages()
                     ->where('sender_type', $actor)->where('client_request_id', $key)->first();
                 if ($prior) {
                     abort_unless($prior->sender_user_id === $user->id, 404);
                     abort_unless($prior->body === $body, 409, 'This request identifier was already used.');
-                    abort_unless(in_array($booking->status, Access::OPEN_STATES, true) || Access::allows($user, Access::READ), 403);
 
                     return ['data' => $this->message($prior, $user->id), 'created' => false];
                 }
@@ -165,7 +171,8 @@ final class BookingMessaging
             ]);
             abort_unless($report->reason === $reason, 409, 'This message already has a report.');
             if ($report->wasRecentlyCreated) {
-                $this->audit->log($user, 'booking_message_report.create', $report, after: ['status' => 'open'], metadata: ['actor_kind' => $actor]);
+                $audit = $this->audit->log($user, 'booking_message_report.create', $report, after: ['status' => 'open'], metadata: ['actor_kind' => $actor]);
+                abort_unless($audit->exists, 503, 'The report could not be recorded.');
             }
 
             return ['data' => ['id' => $report->id, 'reason' => $report->reason], 'created' => $report->wasRecentlyCreated];
@@ -189,6 +196,16 @@ final class BookingMessaging
         }
 
         return $conversation;
+    }
+
+    private function threadTitle(Booking $booking): ?string
+    {
+        if ($booking->tour_option_title !== null) {
+            return $booking->tour_option_title;
+        }
+
+        return $booking->tour && (int) $booking->tour->partner_id === (int) $booking->accepted_partner_id
+            ? $booking->supplierTourTitle() : null;
     }
 
     private function maySend(Booking $booking, ?BookingConversation $conversation, string $actor): bool

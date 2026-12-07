@@ -70,8 +70,7 @@ final class BookingMessageAccess
             ->whereNull('bookings.anonymized_at');
 
         if ($actor === self::SUPPLIER) {
-            return $bookings->where('bookings.accepted_partner_id', $partnerId)
-                ->whereRelation('tour', 'partner_id', $partnerId);
+            return $bookings->where('bookings.accepted_partner_id', $partnerId);
         }
 
         return $bookings->where('bookings.traveler_id', $userId);
@@ -81,28 +80,30 @@ final class BookingMessageAccess
     public static function conversations(string $actor, int $userId, ?int $partnerId): Builder
     {
         $ownedBookings = self::bookings($actor, $userId, $partnerId)
-            ->select('bookings.id')->whereIn('bookings.status', self::HISTORY_STATES);
+            ->selectRaw('1')
+            ->whereIn('bookings.status', self::HISTORY_STATES)
+            ->whereColumn('bookings.id', 'booking_conversations.booking_id')
+            ->whereColumn('bookings.traveler_id', 'booking_conversations.traveler_user_id');
 
         return BookingConversation::query()
             ->where($actor . '_user_id', $userId)
             ->whereNotNull('last_message_id')
-            ->whereIn('booking_id', $ownedBookings->whereColumn('bookings.traveler_id', 'booking_conversations.traveler_user_id'));
+            ->whereExists($ownedBookings->toBase());
     }
 
     public static function recipient(Booking $booking, string $kind): ?User
     {
-        $booking->loadMissing(['traveler', 'tour.partnerRecord.user']);
         if ($booking->anonymized_at !== null || $booking->traveler_id === null || $booking->accepted_partner_id === null) {
             return null;
         }
 
         if ($kind === self::TRAVELER) {
-            $user = $booking->traveler;
+            $user = $booking->loadMissing('traveler')->traveler;
 
             return $user?->role === 'traveler' && ($user->status ?? 'active') === 'active' ? $user : null;
         }
 
-        $partner = $booking->tour?->partnerRecord;
+        $partner = $booking->loadMissing('acceptedSupplier.user')->acceptedSupplier;
         $user = $partner?->user;
 
         return $partner && (int) $partner->id === (int) $booking->accepted_partner_id

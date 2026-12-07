@@ -3,6 +3,7 @@
 namespace App\Domains\Booking\Models;
 
 use App\Domains\Admin\Models\GovernanceAuditLog;
+use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PricingTier;
 use App\Domains\Payment\Models\Payment;
 use App\Models\GuestIdentity;
@@ -193,6 +194,12 @@ class Booking extends Model
             ?? $this->tour->sourceTranslation()->title
             ?? $translations->firstWhere('locale', 'en')->title
             ?? '';
+    }
+
+    /** @return BelongsTo<Partner, $this> */
+    public function acceptedSupplier(): BelongsTo
+    {
+        return $this->belongsTo(Partner::class, 'accepted_partner_id');
     }
 
     public function traveler(): BelongsTo
