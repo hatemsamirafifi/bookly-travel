@@ -93,6 +93,7 @@ final class BookingMessaging
             'can_send' => Access::allows($user, Access::SEND) && $this->maySend($booking, $conversation, $actor),
             'can_mark_read' => $conversation !== null && Access::allows($user, Access::MARK_READ),
             'can_report' => $conversation !== null && Access::allows($user, Access::REPORT),
+            'read_through_id' => (int) ($conversation?->getAttribute($actor . '_read_id') ?? 0),
             'unread_count' => $this->threadUnread($conversation, $actor),
         ];
     }
