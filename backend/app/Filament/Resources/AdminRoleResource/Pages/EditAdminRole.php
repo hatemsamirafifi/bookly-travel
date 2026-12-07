@@ -8,6 +8,7 @@ use App\Filament\Resources\AdminRoleResource;
 use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class EditAdminRole extends EditRecord
 {
@@ -24,38 +25,41 @@ class EditAdminRole extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        assert($record instanceof AdminRole);
+        return DB::transaction(function () use ($record, $data): AdminRole {
+            $lockedRole = AdminRole::query()->lockForUpdate()->findOrFail($record->getKey());
+            $before = $lockedRole->withoutRelations()->toArray();
 
-        $before = $record->withoutRelations()->toArray();
+            $changes = array_filter([
+                'name' => $data['name'] ?? null,
+                'description' => $data['description'] ?? null,
+            ], fn ($value): bool => $value !== null && $value !== '');
 
-        $changes = array_filter([
-            'name' => $data['name'] ?? null,
-            'description' => $data['description'] ?? null,
-        ], fn ($value): bool => $value !== null && $value !== '');
+            $lockedRole->fill($changes);
 
-        $record->fill($changes);
+            if (! $lockedRole->is_system) {
+                $permissions = array_fill_keys(
+                    array_map(fn ($flag): string => (string) $flag, (array) ($data['permissions'] ?? [])),
+                    true,
+                );
+                AdminRoleResource::authorizeBookingMessageReportGrantChange($lockedRole, $data['slug'], $permissions);
 
-        if (! $record->is_system) {
-            $record->slug = $data['slug'];
-            $record->permissions = array_fill_keys(
-                array_map(fn ($flag): string => (string) $flag, (array) ($data['permissions'] ?? [])),
-                true,
+                $lockedRole->slug = $data['slug'];
+                $lockedRole->permissions = $permissions;
+            }
+
+            $lockedRole->save();
+
+            $fresh = $lockedRole->fresh()?->withoutRelations();
+            app(GovernanceAuditService::class)->log(
+                auth()->user(),
+                'admin_role.update',
+                $lockedRole,
+                $before,
+                $fresh?->toArray(),
             );
-        }
 
-        $record->save();
-
-        $fresh = $record->fresh()?->withoutRelations();
-
-        app(GovernanceAuditService::class)->log(
-            auth()->user(),
-            'admin_role.update',
-            $record,
-            $before,
-            $fresh?->toArray(),
-        );
-
-        return $fresh ?? $record;
+            return $fresh ?? $lockedRole;
+        });
     }
 
     protected function getHeaderActions(): array

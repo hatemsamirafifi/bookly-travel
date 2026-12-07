@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class AdminAuthorizationService
 {
+    public const REVIEW_BOOKING_MESSAGE_REPORTS = 'review_booking_message_reports';
+
     public const FLAGS = [
         'manage_tours',
         // EGM-003 (ADR 0024): the exceptional-correction permission. Granted
@@ -25,6 +27,7 @@ class AdminAuthorizationService
         'manage_partners',
         'manage_bookings',
         'moderate_reviews',
+        self::REVIEW_BOOKING_MESSAGE_REPORTS,
         'view_all_analytics',
         'manage_users',
         'manage_settings',

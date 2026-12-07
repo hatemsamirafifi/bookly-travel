@@ -10,6 +10,7 @@ use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Read-only unified governance audit viewer (Spec 013, US6, FR-011/FR-012).
@@ -17,6 +18,8 @@ use Filament\Tables\Table;
  */
 class GovernanceAuditResource extends Resource
 {
+    private const BOOKING_MESSAGE_REPORT_FILED = 'booking_message_report.create';
+
     protected static ?string $model = GovernanceAuditLog::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-shield-check';
@@ -49,6 +52,7 @@ class GovernanceAuditResource extends Resource
                     ->searchable(),
                 Tables\Columns\TextColumn::make('actor_type')
                     ->label('Actor Type')
+                    ->formatStateUsing(fn (GovernanceAuditLog $record): string => static::actorTypeLabel($record))
                     ->badge()
                     ->color('primary'),
                 Tables\Columns\TextColumn::make('actor_id')
@@ -81,6 +85,9 @@ class GovernanceAuditResource extends Resource
                         'partner.reinstate' => 'Partner Reinstate',
                         'review.hide' => 'Review Hide',
                         'review.reinstate' => 'Review Reinstate',
+                        self::BOOKING_MESSAGE_REPORT_FILED => 'Booking Message Report Filed',
+                        'booking_message_report.view' => 'Booking Message Report Viewed',
+                        'booking_message_report.resolve' => 'Booking Message Report Resolved',
                         'booking.transition' => 'Booking Transition',
                         'settings.update' => 'Settings Update',
                         'cms.update' => 'CMS Update',
@@ -93,14 +100,25 @@ class GovernanceAuditResource extends Resource
                     ->options([
                         'admin' => 'Admin',
                         'partner' => 'Partner',
+                        'traveler' => 'Traveler',
+                        'supplier' => 'Supplier',
                         'system' => 'System',
-                    ]),
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'traveler', 'supplier' => $query
+                            ->where('action', self::BOOKING_MESSAGE_REPORT_FILED)
+                            ->where('metadata->actor_kind', $data['value']),
+                        'admin' => $query->where('actor_type', 'admin')->where('action', '!=', self::BOOKING_MESSAGE_REPORT_FILED),
+                        'partner', 'system' => $query->where('actor_type', $data['value']),
+                        default => $query,
+                    }),
                 Tables\Filters\SelectFilter::make('target_type')
                     ->options([
                         'tour' => 'Tour',
                         'partner' => 'Partner',
                         'booking' => 'Booking',
                         'review' => 'Review',
+                        'booking_message_report' => 'Booking Message Report',
                         'setting' => 'Setting',
                     ]),
                 Tables\Filters\Filter::make('created_at')
@@ -130,7 +148,10 @@ class GovernanceAuditResource extends Resource
                         Infolists\Components\TextEntry::make('id')->label('ID'),
                         Infolists\Components\TextEntry::make('action')->label('Action')->badge(),
                         Infolists\Components\TextEntry::make('created_at')->label('When')->dateTime(),
-                        Infolists\Components\TextEntry::make('actor_type')->label('Actor Type')->badge(),
+                        Infolists\Components\TextEntry::make('actor_type')
+                            ->label('Actor Type')
+                            ->formatStateUsing(fn (GovernanceAuditLog $record): string => static::actorTypeLabel($record))
+                            ->badge(),
                         Infolists\Components\TextEntry::make('actor_id')->label('Actor ID')->placeholder('System'),
                         Infolists\Components\TextEntry::make('target_type')->label('Target Type')->placeholder('—'),
                         Infolists\Components\TextEntry::make('target_id')->label('Target ID')->placeholder('—'),
@@ -159,6 +180,19 @@ class GovernanceAuditResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    private static function actorTypeLabel(GovernanceAuditLog $record): string
+    {
+        if ($record->action !== self::BOOKING_MESSAGE_REPORT_FILED) {
+            return $record->actor_type;
+        }
+
+        return match ($record->metadata['actor_kind'] ?? null) {
+            'traveler' => 'traveler',
+            'supplier' => 'supplier',
+            default => 'participant',
+        };
     }
 
     public static function canEdit(mixed $record): bool
