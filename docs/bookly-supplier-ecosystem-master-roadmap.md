@@ -140,11 +140,13 @@ These are supplier roadmap workstreams, not Spec Kit numbers or a strictly seque
 | B1 Action center | Real upcoming bookings, product warnings, missing instructions, unread messages, account/payment issues; clear actions; no invented metrics. |
 | B2 Booking list/detail | Filters, search, dates, option snapshots, participants, confirmation status, audit timeline, resend confirmation; no attendance state. |
 | B3 — Immutable Meeting & Pickup Information (B2 Extension) | Authorized suppliers and travelers can view their applicable purchased meeting and pickup information. Later approved tour edits apply to future bookings. Existing snapshots and historical missing values are preserved. |
-| B4 Messaging | Booking-bound traveler/supplier conversation, guest access with secure proof, notification and deduplication, abuse/reporting and support escalation, platform booking anti-bypass controls. |
+| [B4 Booking Messaging](../specs/012-partner-dashboard/phase-b4/spec.md) | One private text conversation per accepted booking, for authenticated authorized participants. Confirmed bookings and applicable cancellation requests permit sends. Terminal history remains read-only while ownership holds. Real inbox and unread state, durable notification, abuse reporting, audited report-scoped moderator access and in-platform payment guidance. |
 | B5 Quality | Content completeness, availability freshness, review issues, admin corrective actions and sales suspension with reason; quality state independent of publishing; no attendance tracking. |
 | B6 Basic finance & support | Truthful payment/refund summary by currency, Stripe account readiness, booking support requests; no invented earnings/payout status. |
 
-**Gate B:** authorized suppliers and travelers can view the immutable purchased meeting and pickup information applicable to their bookings. Later tour edits do not alter accepted bookings. Suppliers can exchange authorized messages and resolve quality issues. Other suppliers cannot access data. Suspension stops new sales while retaining authorized existing reservations.
+The December 7 owner revision supersedes guest messaging in the earlier B4 proposal. B4 does not change the immutable purchased booking facts, and expands minimum E only for messaging capabilities. B5 starts separately after the owner approves the quality scope, data signals, authorized corrective actions, suspension behavior and regression evidence.
+
+**Gate B:** authorized suppliers and travelers can view the immutable purchased meeting and pickup information applicable to their bookings. Later tour edits do not alter accepted bookings. Authenticated participants can exchange messages under the B4 lifecycle and permission matrix. The gate includes tenant isolation, durable notification recovery, abuse reporting, audited support access and privacy evidence. Suppliers can resolve approved quality issues. Other suppliers cannot access data. Suspension stops new sales while retaining authorized existing reservations.
 
 ### C — Commercial Growth & Analytics (P1/P2)
 

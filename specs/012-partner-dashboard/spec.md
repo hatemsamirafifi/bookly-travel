@@ -239,3 +239,5 @@ The partner dashboard has a dedicated layout with a sidebar navigation and heade
 - Real-time notifications use WebSockets or Server-Sent Events (SSE) via the `usePartnerRealtime` hook.
 
 The [Phase B1/B2 continuation](phase-b1-b2/spec.md) extends the dashboard and booking reads for the approved local development package.
+
+The [B4 Booking Messaging continuation](phase-b4/spec.md) defines private authenticated conversations and minimum Phase E capabilities under the immutable booking policy.
