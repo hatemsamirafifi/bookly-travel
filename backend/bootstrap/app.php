@@ -69,8 +69,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->convertEmptyStringsToNull(except: [$draftSnapshotRequest]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->respond(static function (Response $response): Response {
-            if (request()->is(
+        $exceptions->respond(static function (Response $response, Throwable $exception, Request $request): Response {
+            if ($request->is(
                 'api/partner/booking-messages',
                 'api/partner/bookings/*/messages',
                 'api/partner/bookings/*/messages/*',

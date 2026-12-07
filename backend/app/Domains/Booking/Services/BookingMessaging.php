@@ -165,7 +165,7 @@ final class BookingMessaging
             ]);
             abort_unless($report->reason === $reason, 409, 'This message already has a report.');
             if ($report->wasRecentlyCreated) {
-                $this->audit->log($user, 'booking_message_report.create', $report, after: ['status' => 'open']);
+                $this->audit->log($user, 'booking_message_report.create', $report, after: ['status' => 'open'], metadata: ['actor_kind' => $actor]);
             }
 
             return ['data' => ['id' => $report->id, 'reason' => $report->reason], 'created' => $report->wasRecentlyCreated];
