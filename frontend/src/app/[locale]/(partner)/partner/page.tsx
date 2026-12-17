@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CircleAlert, MessageSquare, ShieldCheck } from 'lucide-react';
+import { CalendarDays, CircleAlert, MessageSquare, ShieldCheck, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PartnerAnalyticsSkeleton } from '@/components/partner/layout/PartnerSkeleton';
 import { ApiError } from '@/lib/api/client';
@@ -12,6 +12,15 @@ import { useAuth } from '@/lib/hooks/useAuth';
 
 const linkClass = 'text-sm font-semibold text-[#0A2540] underline underline-offset-4 hover:decoration-2';
 const cardClass = 'space-y-4 rounded-xl border border-gray-200 bg-white p-5';
+
+const ISSUE_DESTINATIONS: Partial<Record<string, 'edit' | 'availability'>> = {
+  review_requested: 'edit',
+  content_incomplete: 'edit',
+  closed_sales: 'availability',
+  missing_schedule: 'availability',
+  ended_schedule: 'availability',
+  no_eligible_dates: 'availability',
+};
 
 export default function PartnerDashboardPage() {
   const t = useTranslations('partner.dashboard');
@@ -120,6 +129,21 @@ export default function PartnerDashboardPage() {
               <p className="text-sm text-gray-700">{messagesText('unread', { count: data.messages.unread_count })}</p>
             </section>
           )}
+          {data.reviews != null && (
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold text-[#0A2540]">
+                  <Star aria-hidden size={18} />{t('actionCenter.reviews')}
+                </h2>
+                <Link className={linkClass} href={`${partner}/reviews`}>{t('actionCenter.openReviews')}</Link>
+              </div>
+              <p className="text-sm text-gray-700">
+                {data.reviews.unanswered_visible_count > 0
+                  ? t('actionCenter.unansweredReviews', { count: data.reviews.unanswered_visible_count })
+                  : t('actionCenter.noUnansweredReviews')}
+              </p>
+            </section>
+          )}
           <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
             <section className={cardClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -135,12 +159,23 @@ export default function PartnerDashboardPage() {
                   </ul>
                   <ul className="divide-y divide-gray-100 border-t border-gray-100 text-sm">
                     {data.products.warnings.map(({ id, title, issues }) => {
-                      const destination = issues.includes('review_requested') || issues.includes('content_incomplete') ? 'edit' : 'availability';
                       const name = title || t('actionCenter.untitledTour', { id });
                       return (
                         <li key={id} className="space-y-1 py-2">
-                          {data.navigation.products ? <Link className={linkClass} href={`${partner}/tours/${id}/${destination}`}>{name}</Link> : <p className="font-medium">{name}</p>}
-                          <p className="text-gray-700">{issues.map((issue) => t(`actionCenter.issues.${issue}`, { days: data.products.horizon_days })).join(' · ')}</p>
+                          <p className="font-medium">{name}</p>
+                          <ul className="space-y-1 text-gray-700">
+                            {issues.map((issue) => {
+                              const destination = ISSUE_DESTINATIONS[issue];
+                              const label = t(`actionCenter.issues.${issue}`, { days: data.products.horizon_days });
+                              return (
+                                <li key={issue}>
+                                  {data.navigation.products && destination
+                                    ? <Link className={linkClass} href={`${partner}/tours/${id}/${destination}`}>{label}</Link>
+                                    : label}
+                                </li>
+                              );
+                            })}
+                          </ul>
                         </li>
                       );
                     })}

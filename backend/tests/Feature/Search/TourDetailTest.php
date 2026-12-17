@@ -1582,3 +1582,38 @@ it('exposes per_person tiered_pricing on public tour detail and options while ke
         ->and($resOptA['pricing']['tiered_pricing']['tiers'][1]['price_amount'])->toBe(5200)
         ->and($resOptB['pricing']['tiered_pricing'])->toBeNull();
 });
+
+it('uses locked tour sales state over a stale public detail cache in both directions', function () {
+    $tour = spec019Us2MakeTour('sales-cache-test');
+    $tour->forceFill(['availability_enabled' => true])->save();
+    spec019Us2English($tour);
+    AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
+        'tour_id' => $tour->id,
+        'rule_type' => 'recurring',
+        'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
+        'capacity' => 10,
+    ]);
+
+    $path = '/api/public/tours/sales-cache-test?locale=en';
+    getJson($path)->assertOk()->assertJsonPath('data.availability.is_unavailable', false);
+
+    // Simulate a committed state change before its cache invalidation runs.
+    DB::table('tours')->where('id', $tour->id)->update([
+        'sales_suspended_at' => now(),
+        'sales_suspension_reason' => 'Internal audit reason',
+    ]);
+    getJson($path)->assertOk()
+        ->assertJsonPath('data.availability.booking_unavailable', 'temporarily_unavailable')
+        ->assertJsonPath('data.availability.available_dates', [])
+        ->assertDontSee('Internal audit reason');
+
+    DB::table('tours')->where('id', $tour->id)->update([
+        'sales_suspended_at' => null,
+        'sales_suspension_reason' => null,
+    ]);
+    getJson($path)->assertOk()
+        ->assertJsonMissingPath('data.availability.booking_unavailable')
+        ->assertJsonPath('data.availability.is_unavailable', false);
+});

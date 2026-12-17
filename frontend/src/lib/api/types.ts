@@ -487,6 +487,7 @@ export interface AvailabilityInfo {
   // upcoming availability) is served with is_unavailable=true so the UI shows
   // "Currently Unavailable" rather than a Book Now CTA.
   is_unavailable: boolean;
+  booking_unavailable?: 'temporarily_unavailable' | null;
 }
 
 export interface ReviewsInfo {

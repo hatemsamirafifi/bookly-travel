@@ -342,6 +342,7 @@ export default function TourBookingController({
           auth={auth}
           cancellationPolicy={cancellationPolicy}
           cancellationPolicyLocale={cancellationPolicyLocale}
+          temporarilyUnavailable={availability.booking_unavailable === 'temporarily_unavailable'}
           tieredPricing={effectivePricing.tiered_pricing}
         />
       </div>

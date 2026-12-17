@@ -80,7 +80,7 @@ export function TouristTripSchema({ tour, locale }: TouristTripSchemaProps) {
       inLanguage: tour.content_locale,
     },
     ...(meetingPoint ? { tripOrigin: { '@type': 'Place', name: meetingPoint } } : {}),
-    ...(priceValid ? { offers: {
+    ...(priceValid && availableDates.booking_unavailable !== 'temporarily_unavailable' ? { offers: {
       '@type': 'Offer',
       price: formatExactCentsDecimal(tour.pricing.base_price.amount),
       priceCurrency: tour.pricing.base_price.currency,

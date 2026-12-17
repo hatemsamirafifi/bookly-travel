@@ -241,3 +241,5 @@ The partner dashboard has a dedicated layout with a sidebar navigation and heade
 The [Phase B1/B2 continuation](phase-b1-b2/spec.md) extends the dashboard and booking reads for the approved local development package.
 
 The [B4 Booking Messaging continuation](phase-b4/spec.md) defines private authenticated conversations and minimum Phase E capabilities under the immutable booking policy.
+
+The [B5 Supplier Tour Quality & Corrective Actions continuation](phase-b5/spec.md) defines persisted supplier quality signals, authorized review response access, admin manual tour sales suspension/reinstatement with governance audit, suspended-tour public/detail and discovery behavior, and cache-safe prospective selling stops (development-only; Gate A remains NO-GO).

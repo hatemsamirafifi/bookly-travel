@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Admin\Actions\SuspendTourSalesAction;
 use App\Domains\Booking\Actions\CancelBookingAction;
 use App\Domains\Booking\Actions\CreateBookingAction;
 use App\Domains\Booking\DTOs\CreateBookingDTO;
@@ -20,6 +21,7 @@ use App\Domains\Payment\Jobs\ExpirePendingBookingsJob;
 use App\Domains\Payment\Listeners\ConfirmBookingOnPayment;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Models\RefundCommand;
+use App\Domains\Payment\Services\DeterministicPaymentGateway;
 use App\Domains\Payment\Services\LedgerService;
 use App\Models\Category;
 use App\Models\Tour;
@@ -488,12 +490,12 @@ test('it returns the same schedule conflict for a correct or incorrect date on a
     expect($this->tour->bookings()->count())->toBe(0);
 });
 
-test('real PostgreSQL booking workers serialize with supplier schedule changes', function (string $supplierChange) {
+test('real PostgreSQL booking workers serialize with schedule changes and sales suspension', function (string $supplierChange) {
     $previousDefault = DB::getDefaultConnection();
     config()->set('database.connections.egm005_dep_race', config('database.connections.pgsql'));
     DB::setDefaultConnection('egm005_dep_race');
 
-    $partnerUser = $partner = $traveler1 = $traveler2 = $category = $tour = $option = $departure = null;
+    $admin = $partnerUser = $partner = $traveler1 = $traveler2 = $category = $tour = $option = $departure = null;
     $dir = sys_get_temp_dir() . '/egm005-dep-race-' . uniqid();
     mkdir($dir, 0700);
     $ready1 = $dir . '/ready1';
@@ -625,7 +627,15 @@ test('real PostgreSQL booking workers serialize with supplier schedule changes',
 
         Spec019TranslationProcess::waitForFile($ready1, 90, 'Departure race worker 1 ready', $err1, $w1);
         Spec019TranslationProcess::waitForFile($ready2, 90, 'Departure race worker 2 ready', $err2, $w2);
+        if ($supplierChange === 'suspend') {
+            $admin = User::factory()->admin()->create();
+            $admin->adminPermission()->create(['flags' => ['manage_tours' => true]]);
+        }
+
         DB::beginTransaction();
+        if ($supplierChange === 'suspend') {
+            Partner::whereKey($partner->id)->lockForUpdate()->firstOrFail();
+        }
         Tour::whereKey($tour->id)->lockForUpdate()->firstOrFail();
         Spec019TranslationProcess::signal($goFile);
 
@@ -643,7 +653,9 @@ test('real PostgreSQL booking workers serialize with supplier schedule changes',
         }
         expect($waiting)->toBe(2);
 
-        if ($supplierChange !== 'none') {
+        if ($supplierChange === 'suspend') {
+            app(SuspendTourSalesAction::class)->execute($admin, $tour, 'Verify corrected schedule');
+        } elseif ($supplierChange !== 'none') {
             Sanctum::actingAs($partnerUser, ['partner']);
             $path = "/api/partner/tours/{$tour->id}";
             if ($supplierChange === 'disable') {
@@ -669,7 +681,7 @@ test('real PostgreSQL booking workers serialize with supplier schedule changes',
                 ->and($raw2)->toStartWith('booked:')
                 ->and($departure->bookings()->count())->toBe(4);
         } else {
-            $code = $supplierChange === 'disable' ? 'TOUR_SALES_DISABLED' : 'SCHEDULE_UNAVAILABLE';
+            $code = $supplierChange === 'withdraw' ? 'SCHEDULE_UNAVAILABLE' : 'TOUR_SALES_DISABLED';
             expect($raw1)->toBe('conflict:409:' . $code)
                 ->and($raw2)->toBe('conflict:409:' . $code)
                 ->and($departure->bookings()->count())->toBe(2);
@@ -679,7 +691,7 @@ test('real PostgreSQL booking workers serialize with supplier schedule changes',
             ->and($acceptedAfter->status)->toBe(Booking::STATUS_PENDING_PAYMENT)
             ->and($acceptedAfter->pending_expires_at?->toIso8601String())->toBe($pending->pending_expires_at?->toIso8601String())
             ->and($acceptedAfter->departure_snapshot)->toBe($pending->departure_snapshot)
-            ->and($tour->fresh()->acceptsNewBookings())->toBe($supplierChange !== 'disable');
+            ->and($tour->fresh()->acceptsNewBookings())->toBe(! in_array($supplierChange, ['disable', 'suspend'], true));
     } finally {
         while (DB::transactionLevel() > 0) {
             DB::rollBack();
@@ -710,6 +722,11 @@ test('real PostgreSQL booking workers serialize with supplier schedule changes',
                 ->where('target_id', $tour->id)->where('action', 'tour.availability_updated')->delete();
             $tour->delete();
         }
+        if ($admin !== null) {
+            DB::table('governance_audit_logs')->where('actor_id', $admin->id)
+                ->where('action', 'tour.sales_suspended')->delete();
+            $admin->delete();
+        }
         $partner?->delete();
         $partnerUser?->delete();
         $traveler1?->delete();
@@ -718,7 +735,7 @@ test('real PostgreSQL booking workers serialize with supplier schedule changes',
         DB::setDefaultConnection($previousDefault);
         DB::purge('egm005_dep_race');
     }
-})->with(['none', 'disable', 'withdraw']);
+})->with(['none', 'disable', 'withdraw', 'suspend']);
 
 test('it requires a departure selection when an option offers two start times', function () {
     $later = app(TourDepartureService::class)->createDeparture($this->tour, $this->option, [
@@ -1032,4 +1049,46 @@ test('option-less tour with tour-level pricing tiers calculates tiered cents wit
         ->and($booking->total_price)->toBe(18000)
         ->and($booking->pricing_tier_id)->toBe($groupTier->id)
         ->and($booking->pricing_snapshot['tier_name'])->toBe('Legacy Group');
+});
+
+test('a suspended tour preserves pending checkout retries only through the original deadline', function () {
+    $gateway = new DeterministicPaymentGateway;
+    $this->app->instance(PaymentGateway::class, $gateway);
+    $this->app->instance(PaymentRecoveryGateway::class, $gateway);
+    $this->app->forgetInstance(CreatePaymentIntentAction::class);
+
+    Sanctum::actingAs($this->travelerUser, ['traveler']);
+    $path = '/api/public/bookings';
+    $payload = [
+        'tour_slug' => $this->tour->slug,
+        'tour_date' => $this->departure->local_date,
+        'tour_option_id' => $this->option->id,
+        'tour_departure_id' => $this->departure->id,
+        'participant_count' => 2,
+        'locale' => 'en',
+    ];
+    $headers = ['Idempotency-Key' => '43999999-9999-4999-8999-999999999999'];
+    $reference = $this->postJson($path, $payload, $headers)->assertCreated()->json('data.reference');
+    $booking = Booking::where('reference', $reference)->firstOrFail();
+    $deadline = $booking->pending_expires_at;
+
+    $admin = User::factory()->admin()->create();
+    $admin->adminPermission()->create(['flags' => ['manage_tours' => true]]);
+    app(SuspendTourSalesAction::class)->execute($admin, $this->tour, 'Verify updated departure schedule');
+
+    $this->postJson($path, $payload, ['Idempotency-Key' => '44999999-9999-4999-8999-999999999999'])
+        ->assertConflict()->assertJsonPath('message', 'TOUR_SALES_DISABLED');
+    $this->postJson($path, $payload, $headers)->assertOk()->assertJsonPath('data.reference', $reference);
+    expect($booking->fresh()->pending_expires_at?->toISOString())->toBe($deadline?->toISOString())
+        ->and($this->tour->bookings()->count())->toBe(1)
+        ->and(Payment::where('booking_id', $booking->id)->count())->toBe(1);
+
+    $this->travelTo($deadline->copy()->addSecond());
+    try {
+        $this->postJson($path, $payload, $headers)->assertGone();
+        expect($booking->fresh()->pending_expires_at?->toISOString())->toBe($deadline->toISOString())
+            ->and(Payment::where('booking_id', $booking->id)->count())->toBe(1);
+    } finally {
+        $this->travelBack();
+    }
 });

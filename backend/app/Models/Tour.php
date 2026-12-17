@@ -104,6 +104,18 @@ class Tour extends Model
                 (string) $tour->slug,
                 $previousSlug !== null && $previousSlug !== '' ? (string) $previousSlug : null,
             );
+
+            // B5: a tour-level sales suspension transition changes discovery,
+            // detail availability and search visibility. Reuse the existing
+            // after-commit catalog rotation, homepage flush, detail eviction and
+            // search reconciliation dispatch.
+            if ($tour->wasChanged('sales_suspended_at')) {
+                app(TourPublicCacheService::class)->invalidateOwnerTargetsAfterCommit([[
+                    'id' => (int) $tour->id,
+                    'slug' => (string) $tour->slug,
+                    'content_version' => (int) ($tour->content_version ?? 0),
+                ]]);
+            }
         });
 
         static::deleted(function (Tour $tour) {
@@ -161,6 +173,9 @@ class Tour extends Model
      */
     protected $hidden = [
         'availability_enabled',
+        'sales_suspended_at',
+        'sales_suspended_by',
+        'sales_suspension_reason',
     ];
 
     protected function casts(): array
@@ -178,6 +193,8 @@ class Tour extends Model
             // non-sellable. Not fillable and hidden from generic
             // serialization; no booking/eligibility write consults it here.
             'availability_enabled' => 'boolean',
+            'sales_suspended_at' => 'datetime',
+            'sales_suspended_by' => 'integer',
             'published_at' => 'datetime',
             'guide_languages' => 'array',
             'published_revision_id' => 'integer',
@@ -257,6 +274,7 @@ class Tour extends Model
     {
         return $this->status === 'published'
             && $this->hasEligiblePublicOwner()
+            && $this->acceptsNewBookings()
             && $this->hasValidPricing()
             && $this->hasUpcomingAvailability();
     }
@@ -308,6 +326,7 @@ class Tour extends Model
             ->published()
             ->withEligiblePublicOwner()
             ->where('tours.availability_enabled', true)
+            ->whereNull('tours.sales_suspended_at')
             ->where(fn ($schedule) => $schedule
                 ->whereHas('availabilityRules', fn ($rules) => $rules->whereNotNull('timezone'))
                 ->orWhereHas('departures', fn ($dates) => $dates->active()
@@ -325,7 +344,17 @@ class Tour extends Model
 
     public function acceptsNewBookings(): bool
     {
-        return $this->availability_enabled === true;
+        return $this->availability_enabled === true && ! $this->isSalesSuspended();
+    }
+
+    /**
+     * B5 tour-level sales suspension (admin corrective action). Independent of
+     * publication/lifecycle: a suspended published tour stays publicly viewable
+     * but cannot be discovered or sold.
+     */
+    public function isSalesSuspended(): bool
+    {
+        return $this->getAttribute('sales_suspended_at') !== null;
     }
 
     /** @return \Illuminate\Support\Collection<int, AvailabilityRule> */

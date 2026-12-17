@@ -45,7 +45,10 @@ class TourPublicEligibilityService
             return [];
         }
 
+        // B5: discovery cards must also re-check persisted tour sales state so
+        // a stale cached catalogue cannot surface a suspended tour.
         $eligible = Tour::query()->whereIn('id', array_unique($ids))->published()
+            ->whereNull('tours.sales_suspended_at')
             ->withEligiblePublicOwner()->pluck('id')->flip()->all();
         $filtered = [];
         foreach ($cards as $card) {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Admin\Actions\SuspendTourSalesAction;
 use App\Domains\Booking\Jobs\SendBookingConfirmationEmail;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\BookingAuditLog;
@@ -21,7 +22,7 @@ beforeEach(function () {
     Queue::fake();
 });
 
-it('completes the authenticated booking payment path exactly once', function () {
+it('completes the existing authenticated booking payment path exactly once', function (bool $suspended) {
     $traveler = User::factory()->traveler()->create();
     $tour = makeSearchableTour(slug: 'deterministic-checkout');
     addTranslation($tour, 'en', 'Deterministic Checkout');
@@ -44,6 +45,12 @@ it('completes the authenticated booking payment path exactly once', function () 
 
     $reference = $checkout->json('data.reference');
     $clientSecret = $checkout->json('payment.client_secret');
+
+    if ($suspended) {
+        $admin = User::factory()->admin()->create();
+        $admin->adminPermission()->create(['flags' => ['manage_tours' => true]]);
+        app(SuspendTourSalesAction::class)->execute($admin, $tour, 'Verify operating schedule');
+    }
 
     actingAs($traveler)
         ->postJson("/api/public/bookings/{$reference}/deterministic-payment/confirm", [
@@ -80,7 +87,7 @@ it('completes the authenticated booking payment path exactly once', function () 
         ->and($booking->voucher_generated_at)->toBeNull()
         ->and($booking->voucher_content_hash)->toBeNull()
         ->and(file_exists(storage_path("app/vouchers/voucher-{$reference}.pdf")))->toBeFalse();
-});
+})->with(['sales open' => false, 'sales suspended after reservation' => true]);
 
 it('keeps payment confirmation owner scoped and secret bound', function () {
     $owner = User::factory()->traveler()->create();

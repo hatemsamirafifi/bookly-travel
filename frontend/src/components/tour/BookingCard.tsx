@@ -273,6 +273,7 @@ export interface BookingCardProps {
   /** Inert option/date/count controls while auth restores; continuation
    *  keeps its own pending rule in BookingContinuation. */
   controlsDisabled: boolean;
+  temporarilyUnavailable?: boolean;
   /** Optional participant-count per-person pricing tiers (EGM-005 D5). */
   tieredPricing?: TieredPricingInfo | null;
 }
@@ -300,6 +301,7 @@ export default function BookingCard({
   cancellationPolicy,
   cancellationPolicyLocale,
   controlsDisabled,
+  temporarilyUnavailable = false,
   tieredPricing,
 }: BookingCardProps) {
   const t = useTranslations('tour');
@@ -326,8 +328,10 @@ export default function BookingCard({
 
       {!bookable ? (
         <div className="rounded-md bg-surface-alt py-3 text-center" role="status">
-          <p className="text-sm font-medium text-text-muted">{t('unavailable')}</p>
-          <p className="mt-1 text-xs text-text-muted">{t('unavailableHint')}</p>
+          <p className="text-sm font-medium text-text-muted">
+            {t(temporarilyUnavailable ? 'temporarilyUnavailable' : 'unavailable')}
+          </p>
+          {!temporarilyUnavailable && <p className="mt-1 text-xs text-text-muted">{t('unavailableHint')}</p>}
           <button
             type="button"
             disabled
