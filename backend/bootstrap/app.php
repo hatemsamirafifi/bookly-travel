@@ -14,6 +14,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -68,6 +69,21 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->convertEmptyStringsToNull(except: [$draftSnapshotRequest]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->respond(static function (Response $response, Throwable $exception, Request $request): Response {
+            if ($request->is(
+                'api/partner/booking-messages',
+                'api/partner/bookings/*/messages',
+                'api/partner/bookings/*/messages/*',
+                'api/public/traveler/booking-messages',
+                'api/public/traveler/bookings/*/messages',
+                'api/public/traveler/bookings/*/messages/*',
+            )) {
+                $response->headers->set('Cache-Control', 'private, no-store');
+            }
+
+            return $response;
+        });
+
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
         $exceptions->render(function (Throwable $exception, Request $request) {
             if (! $request->is('api/*') && ! $request->expectsJson()) {

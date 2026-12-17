@@ -8,6 +8,8 @@ class BookingNotificationIntent extends Model
 {
     public const CONFIRMATION = 'confirmation';
 
+    public const MESSAGE = 'booking_message';
+
     public const CANCELLATION = 'cancellation';
 
     public const ADMINISTRATOR_ALERT = 'administrator_alert';

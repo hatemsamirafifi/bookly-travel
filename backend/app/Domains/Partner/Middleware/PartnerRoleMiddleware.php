@@ -2,6 +2,7 @@
 
 namespace App\Domains\Partner\Middleware;
 
+use App\Domains\Booking\Support\BookingMessageAccess;
 use App\Domains\Partner\Support\PartnerReadAccess;
 use Closure;
 use Illuminate\Http\Request;
@@ -62,7 +63,7 @@ class PartnerRoleMiddleware
             return $next($request);
         }
 
-        return response()->json([
+        $response = response()->json([
             'message' => match ($status) {
                 'pending' => 'Your account is pending approval. Tour creation is only available for approved partners.',
                 'rejected' => 'Your application was rejected. Please review feedback and resubmit.',
@@ -72,5 +73,11 @@ class PartnerRoleMiddleware
             'error_code' => 'ONBOARDING_STATUS_BLOCKED',
             'onboarding_status' => $status,
         ], 403);
+
+        if (BookingMessageAccess::supplierRouteAbility($request->route()?->getName()) !== null) {
+            $response->headers->set('Cache-Control', 'private, no-store');
+        }
+
+        return $response;
     }
 }

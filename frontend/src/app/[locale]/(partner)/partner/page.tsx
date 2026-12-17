@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarDays, CircleAlert, ShieldCheck } from 'lucide-react';
+import { CalendarDays, CircleAlert, MessageSquare, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PartnerAnalyticsSkeleton } from '@/components/partner/layout/PartnerSkeleton';
 import { ApiError } from '@/lib/api/client';
@@ -16,11 +16,13 @@ const cardClass = 'space-y-4 rounded-xl border border-gray-200 bg-white p-5';
 export default function PartnerDashboardPage() {
   const t = useTranslations('partner.dashboard');
   const bookingsText = useTranslations('partner.bookings');
+  const messagesText = useTranslations('bookingMessages');
   const locale = useLocale();
-  const { user } = useAuth();
+  const { user, sessionVersion, token } = useAuth();
   const dashboard = useQuery({
-    queryKey: ['partner-action-center', user?.id, locale],
-    queryFn: () => getPartnerActionCenter(locale),
+    queryKey: ['partner-action-center', user?.id, locale, sessionVersion],
+    queryFn: () => getPartnerActionCenter(locale, token),
+    enabled: Boolean(token),
     gcTime: 0,
     retry: false,
   });
@@ -107,6 +109,17 @@ export default function PartnerDashboardPage() {
               )}
             </ul>
           </section>
+          {data.messages != null && (
+            <section className={cardClass}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 font-semibold text-[#0A2540]">
+                  <MessageSquare aria-hidden size={18} />{messagesText('inboxTitle')}
+                </h2>
+                <Link className={linkClass} href={`${partner}/booking-messages`}>{messagesText('openInbox')}</Link>
+              </div>
+              <p className="text-sm text-gray-700">{messagesText('unread', { count: data.messages.unread_count })}</p>
+            </section>
+          )}
           <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
             <section className={cardClass}>
               <div className="flex flex-wrap items-center justify-between gap-2">

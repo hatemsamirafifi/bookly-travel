@@ -6,7 +6,7 @@ import type { PartnerActionCenter } from '@/types/partner';
 import PartnerDashboardPage from '../page';
 
 jest.mock('@/lib/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { id: 1 } }),
+  useAuth: () => ({ user: { id: 1 }, token: 'partner-fixture', sessionVersion: 1 }),
 }));
 
 jest.mock('@/lib/api/partner', () => ({
@@ -16,6 +16,12 @@ jest.mock('@/lib/api/partner', () => ({
 
 jest.mock('@/components/partner/layout/PartnerSkeleton', () => ({
   PartnerAnalyticsSkeleton: () => <div data-testid="analytics-skeleton" />,
+}));
+
+jest.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useTranslations: () => (key: string, values?: { count: number }) =>
+    key === 'unread' ? `unread:${values?.count}` : key,
 }));
 
 const getDashboard = jest.mocked(getPartnerActionCenter);
@@ -31,6 +37,7 @@ const data: PartnerActionCenter = {
   },
   products: { counts: {}, warnings: [], horizon_days: 90 },
   account: { approval: 'approved', stripe: 'ready' },
+  messages: null,
   navigation: { bookings: true, details: true, products: true },
 };
 
@@ -74,4 +81,19 @@ it('shows an access denied state without loading booking information', async () 
   renderPage();
   expect(await screen.findByText('actionCenter.denied')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'BKO-TEST02' })).not.toBeInTheDocument();
+});
+
+it.each([0, 4])('shows the authoritative messaging count %s and permits inbox navigation', async (unread_count) => {
+  getDashboard.mockResolvedValue({ data: { ...data, messages: { unread_count } } });
+  renderPage();
+  expect(await screen.findByText(`unread:${unread_count}`)).toBeInTheDocument();
+  expect(getDashboard).toHaveBeenCalledWith('en', 'partner-fixture');
+  expect(screen.getByRole('link', { name: 'openInbox' })).toHaveAttribute('href', '/en/partner/booking-messages');
+});
+
+it('omits the messaging card when access is unavailable', async () => {
+  getDashboard.mockResolvedValue({ data });
+  renderPage();
+  await screen.findByText('9');
+  expect(screen.queryByRole('link', { name: 'openInbox' })).not.toBeInTheDocument();
 });

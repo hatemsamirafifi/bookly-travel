@@ -60,8 +60,14 @@ export function LoginForm({ returnUrl, sessionExpired }: LoginFormProps) {
     setShowSessionExpired(false);
     try {
       await login(data);
-      
-      router.push(safeAuthReturnUrl(locale, returnUrl));
+
+      const destination = safeAuthReturnUrl(locale, returnUrl);
+      if (destination.includes('#')) {
+        // Native navigation preserves the fragment when the booking route is already cached.
+        window.location.assign(destination);
+      } else {
+        router.push(destination);
+      }
     } catch (err: unknown) {
       if (err instanceof AuthApiError && err.errors) {
         for (const [field, messages] of Object.entries(err.errors)) {

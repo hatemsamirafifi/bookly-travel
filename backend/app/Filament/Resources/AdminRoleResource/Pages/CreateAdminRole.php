@@ -14,14 +14,18 @@ class CreateAdminRole extends CreateRecord
 
     protected function handleRecordCreation(array $data): AdminRole
     {
+        $slug = Str::slug($data['slug']);
+        $permissions = array_fill_keys(
+            array_map(fn ($flag): string => (string) $flag, (array) ($data['permissions'] ?? [])),
+            true,
+        );
+        AdminRoleResource::authorizeBookingMessageReportGrantChange(null, $slug, $permissions);
+
         $role = AdminRole::create([
             'name' => $data['name'],
-            'slug' => Str::slug($data['slug']),
+            'slug' => $slug,
             'description' => $data['description'] ?? null,
-            'permissions' => array_fill_keys(
-                array_map(fn ($flag): string => (string) $flag, (array) ($data['permissions'] ?? [])),
-                true,
-            ),
+            'permissions' => $permissions,
             'is_system' => false,
         ]);
 

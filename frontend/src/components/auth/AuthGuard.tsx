@@ -22,7 +22,7 @@ export function AuthGuard({ children, requireAuth = true }: AuthGuardProps) {
       if (requireAuth && !user) {
         // Build return url
         const params = new URLSearchParams();
-        params.set('returnUrl', pathname);
+        params.set('returnUrl', pathname + window.location.hash);
         if (typeof window !== 'undefined' && sessionStorage.getItem('sessionExpired') === '1') {
           params.set('sessionExpired', '1');
           sessionStorage.removeItem('sessionExpired');

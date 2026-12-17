@@ -8,6 +8,7 @@ import { getBooking } from '@/lib/api/partner';
 import { ApiError, NotFoundError } from '@/lib/api/client';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { BookingDetail } from '@/components/partner/bookings/BookingDetail';
+import { BookingConversation } from '@/components/booking-messages/BookingConversation';
 import { PartnerBookingListSkeleton } from '@/components/partner/layout/PartnerSkeleton';
 
 /**
@@ -69,6 +70,7 @@ export default function PartnerBookingDetailPage() {
         // heading; no page-level duplicate heading here.
         <BookingDetail booking={booking} />
       )}
+      <BookingConversation audience="partner" reference={reference} anchorReady={!isLoading} />
     </div>
   );
 }

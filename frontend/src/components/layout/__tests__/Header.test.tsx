@@ -6,7 +6,7 @@ import messages from '../../../../messages/en.json';
 
 jest.mock('@/lib/hooks/useAuth', () => ({ useAuth: jest.fn() }));
 jest.mock('@/i18n/routing', () => ({ locales: ['en', 'es', 'it'] }));
-jest.mock('next/navigation', () => ({ useParams: () => ({ locale: 'en' }), usePathname: jest.fn(), useSearchParams: () => new URLSearchParams() }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }), useParams: () => ({ locale: 'en' }), usePathname: jest.fn(), useSearchParams: () => new URLSearchParams() }));
 jest.mock('next-intl', () => ({ useTranslations: (namespace: string) => (key: string) => {
   const section = namespace.split('.').reduce((value: unknown, part) => (value as Record<string, unknown>)[part], messages);
   return (section as Record<string, string>)[key] ?? key;

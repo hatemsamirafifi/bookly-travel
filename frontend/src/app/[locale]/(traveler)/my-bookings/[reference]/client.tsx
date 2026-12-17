@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useBookingDetail } from '@/hooks/useBookingDetail';
 import { useCancelBooking } from '@/hooks/useCancelBooking';
 import PurchasedMeeting from '@/components/bookings/PurchasedMeeting';
+import { BookingConversation } from '@/components/booking-messages/BookingConversation';
 import BookingDetailView from '@/components/bookings/BookingDetailView';
 import PaymentReceipt from '@/components/bookings/PaymentReceipt';
 import BookingStatusTimeline from '@/components/bookings/BookingStatusTimeline';
@@ -20,9 +21,19 @@ interface Props {
 }
 
 export default function BookingDetailClient({ reference, locale }: Props) {
+  const detail = useBookingDetail(reference);
+  return (
+    <div className="space-y-6">
+      <TravelerBookingDetails reference={reference} locale={locale} detail={detail} />
+      <BookingConversation audience="traveler" reference={reference} anchorReady={!detail.isLoading} />
+    </div>
+  );
+}
+
+function TravelerBookingDetails({ reference, locale, detail }: Props & { detail: ReturnType<typeof useBookingDetail> }) {
   const t = useTranslations();
   const detailT = useTranslations('traveler.bookingDetail');
-  const { data: booking, isLoading, error, refetch } = useBookingDetail(reference);
+  const { data: booking, isLoading, error, refetch } = detail;
   const cancelMutation = useCancelBooking(reference, locale);
 
   const timeline = useMemo(() => {

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Partner\Support;
 
+use App\Domains\Booking\Support\BookingMessageAccess;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -28,6 +29,7 @@ final class PartnerReadAccess
             || $user->tokenCan(self::DETAIL)
             || $user->tokenCan(self::CONTACT)
             || $user->tokenCan(self::AUDIT)
+            || BookingMessageAccess::hasScopedAbility($user)
         );
     }
 
@@ -41,6 +43,13 @@ final class PartnerReadAccess
 
     public static function authorizeRoute(Request $request, User $user): void
     {
+        $messageAbility = BookingMessageAccess::supplierRouteAbility($request->route()?->getName());
+        if ($messageAbility !== null) {
+            abort_unless(BookingMessageAccess::allows($user, $messageAbility), 403);
+
+            return;
+        }
+
         if (! self::isRestricted($user)) {
             return;
         }

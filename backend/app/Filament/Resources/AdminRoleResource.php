@@ -58,6 +58,23 @@ class AdminRoleResource extends Resource
             && ($auth->can($user, 'manage_roles') || $auth->can($user, 'manage_users'));
     }
 
+    /** @param  array<string, bool>  $permissions */
+    public static function authorizeBookingMessageReportGrantChange(?AdminRole $role, string $slug, array $permissions): void
+    {
+        $flag = AdminAuthorizationService::REVIEW_BOOKING_MESSAGE_REPORTS;
+        $previous = $role?->slug === 'super_admin' || $role?->grants($flag);
+        $next = $slug === 'super_admin' || ! empty($permissions[$flag]);
+
+        if ($previous === $next) {
+            return;
+        }
+
+        $user = auth()->user();
+        $actor = $user instanceof User ? $user->fresh() : null;
+
+        abort_unless($actor && app(AdminAuthorizationService::class)->can($actor, $flag), 403);
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->withCount('users');

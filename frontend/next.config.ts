@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{
-      source: '/:locale(en|es|it)/:section(partner|my-bookings|my-reviews|profile|wishlist|booking)/:path*',
+      source: '/:locale(en|es|it)/:section(partner|my-bookings|booking-messages|my-reviews|profile|wishlist|booking)/:path*',
       headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
     }];
   },

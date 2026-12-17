@@ -19,6 +19,7 @@ use App\Domains\Blog\Models\BlogTag;
 use App\Domains\Blog\Policies\BlogCategoryPolicy;
 use App\Domains\Blog\Policies\BlogPostPolicy;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\BookingMessageReport;
 use App\Domains\CMS\Models\ContentRevision;
 use App\Domains\Media\Models\MediaAsset;
 use App\Domains\Media\Models\MediaFolder;
@@ -130,6 +131,7 @@ class AppServiceProvider extends ServiceProvider
             'media_asset' => MediaAsset::class,
             'media_folder' => MediaFolder::class,
             'media_tag' => MediaTag::class,
+            'booking_message_report' => BookingMessageReport::class,
             'content_revision' => ContentRevision::class,
             'blog_tag' => BlogTag::class,
             'author_profile' => AuthorProfile::class,
@@ -196,6 +198,10 @@ class AppServiceProvider extends ServiceProvider
                     'retry_after' => $headers['Retry-After'] ?? 0,
                 ], 429)->withHeaders($headers));
         });
+
+        RateLimiter::for('booking.message.write', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));
+
+        RateLimiter::for('booking.message.report', fn (Request $request) => Limit::perHour(5)->by($request->user()?->id ?: $request->ip()));
 
         RateLimiter::for('booking.get', function (Request $request) {
             $isBrowserStack = app()->environment('local')

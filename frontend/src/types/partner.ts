@@ -236,6 +236,7 @@ export interface PartnerActionCenter {
     horizon_days: number;
   };
   account: { approval: 'approved'; stripe: 'ready' | 'incomplete' | 'not_connected' | null };
+  messages: { unread_count: number } | null;
   navigation: { bookings: boolean; details: boolean; products: boolean };
 }
 

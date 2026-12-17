@@ -23,6 +23,7 @@ export default function UserMenuDropdown({
 }: UserMenuDropdownProps) {
   const travelerT = useTranslations('traveler.nav');
   const partnerT = useTranslations('partner.nav');
+  const messagesT = useTranslations('bookingMessages');
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (isOpen) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
@@ -35,12 +36,14 @@ export default function UserMenuDropdown({
   const partnerLinks = [
     { href: `/${locale}/partner/tours`, label: partnerT('tours') },
     { href: `/${locale}/partner/bookings`, label: partnerT('bookings') },
+    { href: `/${locale}/partner/booking-messages`, label: messagesT('inboxTitle') },
     { href: `/${locale}/partner/reviews`, label: partnerT('reviews') },
     { href: `/${locale}/partner/profile`, label: partnerT('profile') },
   ];
 
   const travelerLinks = [
     { href: `/${locale}/my-bookings`, label: travelerT('myBookings') },
+    ...(userRole === 'traveler' ? [{ href: `/${locale}/booking-messages`, label: messagesT('inboxTitle') }] : []),
     { href: `/${locale}/wishlist`, label: travelerT('wishlist') },
     { href: `/${locale}/my-reviews`, label: travelerT('myReviews') },
     { href: `/${locale}/profile`, label: travelerT('profile') },
