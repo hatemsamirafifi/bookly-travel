@@ -796,6 +796,16 @@ describe('TourBookingController shared selection', () => {
     expect(screen.queryByTestId('mobile-booking-bar')).toBeNull();
   });
 
+  it('directs travelers to Dates & Prices when the card has no later date', () => {
+    renderController({ availability: availability([TODAY_UTC], TODAY_UTC) });
+    const slot = screen.getByTestId('tour-booking-card-slot');
+
+    expect(within(slot).getByText('This picker only lists dates after today (UTC). Check Dates & Prices for eligible departures.')).toBeInTheDocument();
+    expect(within(slot).queryByText('No upcoming dates are available for this tour. Check back soon.')).not.toBeInTheDocument();
+    expect(within(slot).queryByLabelText('Select a Date')).not.toBeInTheDocument();
+    expect(within(slot).queryByRole('link', { name: 'Book Now' })).not.toBeInTheDocument();
+  });
+
   it('moves between available and unavailable without stale checkout hrefs', () => {
     const tour = createFullTourDetail(CLOCK);
     const shared = {

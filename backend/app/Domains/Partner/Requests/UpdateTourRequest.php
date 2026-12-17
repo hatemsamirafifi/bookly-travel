@@ -81,7 +81,6 @@ class UpdateTourRequest extends FormRequest
                 'price_from' => 'nullable|numeric|min:0',
                 'currency' => 'nullable|string|size:3',
                 'pricing_tiers' => 'nullable|array',
-                'availability_rules' => 'nullable|array',
                 'availability_exceptions' => 'nullable|array',
                 'status' => 'prohibited',
             ],
@@ -89,7 +88,8 @@ class UpdateTourRequest extends FormRequest
             TourContentRules::mediaRules(),
             TourContentRules::itineraryRules('itinerary'),
             TourContentRules::itineraryRules("translations.{$sourceLocale}.itinerary"),
-            TourContentRules::optionRules()
+            TourContentRules::optionRules(),
+            TourContentRules::availabilityRules()
         );
     }
 

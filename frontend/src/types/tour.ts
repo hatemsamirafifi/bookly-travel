@@ -106,7 +106,9 @@ export interface AvailabilityRuleFormInput {
   start_time: string; // HH:MM
   start_date: string; // YYYY-MM-DD
   end_date: string; // YYYY-MM-DD or empty for indefinite
-  capacity: number;
+  timezone?: string;
+  calendar_days?: number | null;
+  capacity?: number;
 }
 
 /** New availability exception input */
@@ -115,7 +117,7 @@ export interface AvailabilityExceptionFormInput {
   exception_type: 'blackout' | 'specific';
   date: string; // YYYY-MM-DD
   start_time: string; // HH:MM
-  capacity: number;
+  capacity?: number;
   price_multiplier: string; // string for form input, e.g. "1.20"
   note: string;
 }

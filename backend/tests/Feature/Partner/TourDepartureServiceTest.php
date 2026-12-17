@@ -45,6 +45,7 @@ beforeEach(function () {
     AvailabilityRule::create([
         'tour_id' => $this->tour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [1, 2, 3, 4, 5],
         'start_time' => '09:00:00',
         'start_date' => Carbon::parse('2026-12-01')->toDateString(),
@@ -80,7 +81,7 @@ test('it generates explicit departures bounded by horizon and filters non-operat
     foreach ($departures as $dep) {
         expect($dep->tour_id)->toBe($this->tour->id)
             ->and($dep->tour_option_id)->toBe($this->option->id)
-            ->and($dep->capacity)->toBe(8)
+            ->and($dep->capacity)->toBeNull()
             ->and($dep->timezone)->toBe('Europe/Rome')
             ->and($dep->local_time)->toBe('09:00:00')
             ->and($dep->status)->toBe('active');
@@ -92,7 +93,7 @@ test('it generates explicit departures bounded by horizon and filters non-operat
         ->and(TourDeparture::where('tour_option_id', $this->option->id)->count())->toBe(5);
 });
 
-test('it detects blackout exceptions and applies capacity overrides', function () {
+test('it honors blackout exceptions while disregarding historical capacity values', function () {
     // Blackout on 2026-12-02 (Wednesday)
     AvailabilityException::create([
         'tour_id' => $this->tour->id,
@@ -100,8 +101,7 @@ test('it detects blackout exceptions and applies capacity overrides', function (
         'date' => '2026-12-02',
     ]);
 
-    // Capacity override on 2026-12-03 (Thursday) to 15
-    AvailabilityException::create([
+    $historical = AvailabilityException::create([
         'tour_id' => $this->tour->id,
         'exception_type' => 'capacity',
         'date' => '2026-12-03',
@@ -117,21 +117,20 @@ test('it detects blackout exceptions and applies capacity overrides', function (
     expect($departures)->toHaveCount(3);
     expect($departures->pluck('local_date')->toArray())->not->toContain('2026-12-02');
 
-    // Thursday 2026-12-03 has capacity = 15
     $thu = $departures->firstWhere('local_date', '2026-12-03');
     expect($thu)->not->toBeNull()
-        ->and($thu->capacity)->toBe(15);
+        ->and($thu->capacity)->toBeNull()
+        ->and($historical->fresh()->capacity)->toBe(15);
 });
 
-test('it enforces D4 Rule 10 rejecting capacity reduction below reserved seats', function () {
+test('it edits a booked occurrence cutoff without changing the booking', function () {
     $start = Carbon::parse('2026-12-01');
     $end = Carbon::parse('2026-12-01');
 
     $departures = $this->departureService->generateForOption($this->option, $start, $end, 'Europe/Rome');
     $departure = $departures->first();
 
-    // Create a confirmed booking consuming 5 seats on this departure
-    Booking::create([
+    $booking = Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $this->partnerUser->id,
         'tour_id' => $this->tour->id,
@@ -150,16 +149,11 @@ test('it enforces D4 Rule 10 rejecting capacity reduction below reserved seats',
         'locale' => 'en',
     ]);
 
-    expect($departure->reservedCapacity())->toBe(5)
-        ->and($departure->remainingCapacity())->toBe(3);
-
-    // Reducing to 5 or higher is allowed
-    $updated = $this->departureService->updateDeparture($departure, ['capacity' => 6]);
-    expect($updated->capacity)->toBe(6);
-
-    // Reducing below 5 must be rejected
-    expect(fn () => $this->departureService->updateDeparture($departure, ['capacity' => 4]))
-        ->toThrow(ValidationException::class);
+    $updated = $this->departureService->updateDeparture($departure, ['booking_cutoff_hours' => 6]);
+    expect($updated->booking_cutoff_hours)->toBe(6)
+        ->and($updated->capacity)->toBeNull()
+        ->and($booking->fresh()->status)->toBe(Booking::STATUS_CONFIRMED)
+        ->and($booking->fresh()->tour_departure_id)->toBe($departure->id);
 });
 
 test('it handles DST transitions safely when generating departure instants', function () {
@@ -170,6 +164,8 @@ test('it handles DST transitions safely when generating departure instants', fun
 
     $departures = $this->departureService->generateForOption($this->option, $start, $end, 'Europe/Rome');
 
+    expect($departures->pluck('local_date')->all())->toBe(['2027-03-26', '2027-03-29', '2027-03-30']);
+
     foreach ($departures as $dep) {
         expect($dep->starts_at)->toBeInstanceOf(Carbon::class);
         // Authoritative UTC instant converted back to Europe/Rome matches local_date and local_time
@@ -179,7 +175,7 @@ test('it handles DST transitions safely when generating departure instants', fun
     }
 });
 
-test('it honors block and capacity_override exceptions created via AvailabilityController HTTP endpoint', function () {
+test('it honors block exceptions and rejects capacity overrides through the supplier API', function () {
     $token = $this->partnerUser->createToken('test', ['partner'])->plainTextToken;
 
     $this->withHeaders([
@@ -199,7 +195,7 @@ test('it honors block and capacity_override exceptions created via AvailabilityC
         'date' => '2026-12-03',
         'capacity' => 14,
         'note' => 'Larger group capacity',
-    ])->assertStatus(201);
+    ])->assertUnprocessable()->assertJsonValidationErrors(['exception_type', 'capacity']);
 
     $this->tour->refresh();
 
@@ -215,22 +211,15 @@ test('it honors block and capacity_override exceptions created via AvailabilityC
 
     $thu = $departures->firstWhere('local_date', '2026-12-03');
     expect($thu)->not->toBeNull()
-        ->and($thu->capacity)->toBe(14);
+        ->and($thu->capacity)->toBeNull();
 });
 
-test('updateDeparture rejects zero capacity and DST spring-forward gap keeps local_time synchronized with starts_at', function () {
-    $start = Carbon::parse('2026-12-01');
-    $end = Carbon::parse('2026-12-01');
-    $dep = $this->departureService->generateForOption($this->option, $start, $end, 'Europe/Rome')->first();
-
-    expect(fn () => $this->departureService->updateDeparture($dep, ['capacity' => 0]))
-        ->toThrow(ValidationException::class);
-
-    // Add daily rule + Sunday-operating option at 02:30 to hit Europe/Rome spring-forward gap (2027-03-28 02:00->03:00)
+test('it skips nonexistent recurrence wall times and rejects them on manual creation', function () {
     $this->tour->availabilityRules()->delete();
     AvailabilityRule::create([
         'tour_id' => $this->tour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
         'start_time' => '02:30:00',
         'start_date' => '2027-03-01',
@@ -255,10 +244,8 @@ test('updateDeparture rejects zero capacity and DST spring-forward gap keeps loc
         'Europe/Rome'
     );
 
-    expect($dstDeps)->toHaveCount(1);
-    $dstDep = $dstDeps->first();
-    $projected = $dstDep->starts_at->copy()->setTimezone('Europe/Rome');
-    expect($projected->format('Y-m-d'))->toBe($dstDep->local_date)
-        ->and($projected->format('H:i:s'))->toBe($dstDep->local_time)
-        ->and($dstDep->local_time)->toBe('03:30:00');
+    expect($dstDeps)->toBeEmpty();
+    expect(fn () => $this->departureService->createDeparture($this->tour, $dstOption, [
+        'local_date' => '2027-03-28', 'local_time' => '02:30', 'timezone' => 'Europe/Rome',
+    ]))->toThrow(ValidationException::class);
 });

@@ -99,15 +99,22 @@ it('prevents a contradictory double transition when two admins act on a stale sn
 it('records each successful transition and rejects a second terminal transition', function () {
     $admin = bookingsAdmin();
     $booking = concurrentBooking(Booking::STATUS_CONFIRMED);
+    $action = app(TransitionBookingStatusAction::class);
 
-    app(TransitionBookingStatusAction::class)->execute($admin, $booking, Booking::STATUS_NO_SHOW);
-    expect($booking->fresh()->status)->toBe(Booking::STATUS_NO_SHOW);
+    $action->execute($admin, $booking, Booking::STATUS_CANCELLATION_REQUESTED);
+    $action->execute($admin, $booking->fresh(), Booking::STATUS_CANCELLED);
 
-    // no_show is terminal; a further transition must be rejected.
-    expect(fn () => app(TransitionBookingStatusAction::class)->execute($admin, $booking->fresh(), Booking::STATUS_CANCELLED))
-        ->toThrow(HttpException::class);
+    expect(fn () => $action->execute($admin, $booking, Booking::STATUS_COMPLETED))
+        ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(422));
 
-    expect(GovernanceAuditLog::where('action', 'booking.transition')->where('target_id', $booking->id)->count())->toBe(1);
+    expect($booking->fresh()->status)->toBe(Booking::STATUS_CANCELLED)
+        ->and($booking->fresh()->cancelled_at)->not->toBeNull();
+    $transitions = GovernanceAuditLog::where('action', 'booking.transition')
+        ->where('target_id', $booking->id)
+        ->orderBy('id')
+        ->get();
+    expect($transitions->pluck('metadata.to')->all())
+        ->toBe([Booking::STATUS_CANCELLATION_REQUESTED, Booking::STATUS_CANCELLED]);
 });
 
 it('keeps governance_audit_logs append-only under concurrent edits', function () {

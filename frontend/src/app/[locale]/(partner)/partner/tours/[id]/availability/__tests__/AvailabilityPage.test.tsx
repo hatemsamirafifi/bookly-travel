@@ -1,84 +1,54 @@
-import type { ReactNode } from 'react';
 import { Suspense, act } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import AvailabilityPage from '../page';
-import { ValidationError } from '@/lib/api/client';
 import {
-  getPartnerAvailability,
-  getPartnerDepartures,
+  cancelPartnerDeparture,
   createPartnerDeparture,
   generatePartnerDepartures,
+  getPartnerAvailability,
+  getPartnerDepartures,
+  previewPartnerSchedule,
+  setPartnerAvailability,
   updatePartnerDeparture,
-  cancelPartnerDeparture,
 } from '@/lib/api/partner';
 import en from '../../../../../../../../../messages/en.json';
 import es from '../../../../../../../../../messages/es.json';
 import itMessages from '../../../../../../../../../messages/it.json';
 
 jest.mock('next-intl', () => jest.requireActual('@/test-utils/catalogIntl'));
-
-jest.mock('next/link', () => ({
-  __esModule: true,
-  default: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+jest.mock('@/lib/api/partner', () => ({
+  getPartnerAvailability: jest.fn(),
+  getPartnerDepartures: jest.fn(),
+  previewPartnerSchedule: jest.fn(),
+  setPartnerAvailability: jest.fn(),
+  createPartnerDeparture: jest.fn(),
+  generatePartnerDepartures: jest.fn(),
+  updatePartnerDeparture: jest.fn(),
+  cancelPartnerDeparture: jest.fn(),
 }));
 
-jest.mock('@/lib/api/partner', () => {
-  const actual = jest.requireActual('@/lib/api/partner');
-  return {
-    ...actual,
-    getPartnerAvailability: jest.fn(),
-    getPartnerDepartures: jest.fn(),
-    createPartnerDeparture: jest.fn(),
-    generatePartnerDepartures: jest.fn(),
-    updatePartnerDeparture: jest.fn(),
-    cancelPartnerDeparture: jest.fn(),
-    createPartnerAvailabilityRule: jest.fn(),
-    deletePartnerAvailabilityRule: jest.fn(),
-    createPartnerAvailabilityException: jest.fn(),
-    deletePartnerAvailabilityException: jest.fn(),
-  };
-});
-
-const mockedGetAvailability = getPartnerAvailability as jest.Mock;
-const mockedGetDepartures = getPartnerDepartures as jest.Mock;
-const mockedCreateDeparture = createPartnerDeparture as jest.Mock;
-const mockedGenerateDepartures = generatePartnerDepartures as jest.Mock;
-const mockedUpdateDeparture = updatePartnerDeparture as jest.Mock;
-const mockedCancelDeparture = cancelPartnerDeparture as jest.Mock;
-
 const catalogs = { en, es, it: itMessages };
-type Locale = keyof typeof catalogs;
-
-const baseOption = {
-  id: 11,
-  title: 'Morning Colosseum Group',
-  start_time: '09:00:00',
-  group_size_max: 12,
-  effective_capacity: 12,
-};
-
-const baseDeparture = {
+const schedule = en.partner.tours.schedule;
+const date = '2090-06-15';
+const departure = {
   id: 101,
   tour_id: 42,
   tour_option_id: 11,
-  option_title: 'Morning Colosseum Group',
-  starts_at: '2027-06-15T07:00:00Z',
+  option_title: 'Colosseum Morning',
+  starts_at: `${date}T07:00:00Z`,
   timezone: 'Europe/Rome',
-  local_date: '2027-06-15',
+  local_date: date,
   local_time: '09:00:00',
-  capacity: 10,
-  reserved_seats: 4,
-  available_spots: 6,
   booking_cutoff_hours: 2,
   status: 'active' as const,
-  is_bookable: true,
 };
+function availability(enabled = false) {
+  return { data: { availability_enabled: enabled, rules: [], exceptions: [] } };
+}
 
-async function renderAvailabilityPage(locale: Locale = 'en') {
-  const params = Promise.resolve({ id: '42', locale });
+async function renderAvailabilityPage(locale: keyof typeof catalogs = 'en') {
+  const params = Promise.resolve({ id: '42' });
   await act(async () => {
     render(
       <NextIntlClientProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
@@ -90,143 +60,84 @@ async function renderAvailabilityPage(locale: Locale = 'en') {
   });
 }
 
-describe('AvailabilityPage (EGM-005 D3 & D4)', () => {
+describe('Tour Dates & Schedule', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    mockedGetAvailability.mockResolvedValue({
-      data: {
-        rules: [
-          {
-            id: 7,
-            rule_type: 'recurring',
-            days_of_week: [1, 3, 5],
-            start_time: '09:00:00',
-            start_date: '2027-05-01',
-            end_date: null,
-            capacity: 10,
-          },
-        ],
-        exceptions: [],
-      },
-    });
-    mockedGetDepartures.mockResolvedValue({
-      data: [baseDeparture],
+    jest.resetAllMocks();
+    jest.mocked(getPartnerAvailability).mockResolvedValue(availability());
+    jest.mocked(getPartnerDepartures).mockResolvedValue({
+      data: [departure],
       meta: {
-        total: 1,
-        max_horizon_days: 180,
-        options: [baseOption],
+        total: 1, max_horizon_days: 180,
+        options: [{ id: 11, title: 'Colosseum Morning', start_time: '09:00', group_size_max: 12 }],
       },
     });
   });
 
-  it.each(['en', 'es', 'it'] as const)(
-    'renders localized schedule and departure controls for %s without crashing',
-    async (locale) => {
-      await renderAvailabilityPage(locale);
-
-      const tAvail = catalogs[locale].partner.tours.availability;
-      const tDep = catalogs[locale].partner.tours.departures;
-
-      await waitFor(() => {
-        expect(screen.getByText(tAvail.pageTitle)).toBeInTheDocument();
-      });
-      expect(screen.getByText(tDep.sectionTitle)).toBeInTheDocument();
-      expect(screen.getByText('2027-06-15 · 09:00')).toBeInTheDocument();
-      expect(screen.getByTestId('departure-row-101')).toBeInTheDocument();
+  it.each(['en', 'es', 'it'] as const)('renders the tour switch and all four schedule modes in %s', async (locale) => {
+    await renderAvailabilityPage(locale);
+    const t = catalogs[locale].partner.tours.schedule;
+    expect(screen.getByRole('heading', { name: t.title })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: t.commercial })).toHaveAttribute('aria-checked', 'false');
+    const modes = within(screen.getByRole('combobox', { name: t.mode }));
+    for (const mode of [t.specific, t.date_range, t.entire_month, t.ongoing]) {
+      expect(modes.getByRole('option', { name: mode })).toBeInTheDocument();
     }
-  );
-
-  it('surfaces inline D4 Rule 10 422 alert when reducing capacity below reserved seats', async () => {
-    mockedUpdateDeparture.mockRejectedValue(
-      new ValidationError('Validation failed', {
-        capacity: ['Cannot reduce departure capacity below currently reserved seats (4).'],
-      })
-    );
-
-    await renderAvailabilityPage('en');
-
-    const row = await screen.findByTestId('departure-row-101');
-    fireEvent.click(screen.getByRole('button', { name: en.partner.tours.departures.editButton }));
-
-    const capInput = row.querySelector('#edit-cap-101') as HTMLInputElement;
-    fireEvent.change(capInput, { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: en.partner.tours.departures.saveEditButton }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Cannot reduce departure capacity below currently reserved seats (4).'
-      );
-    });
-    expect(mockedUpdateDeparture).toHaveBeenCalledWith('42', 101, {
-      capacity: 2,
-      booking_cutoff_hours: 2,
-    });
+    expect(screen.getByText(`${date} · 09:00 (Europe/Rome)`)).toBeInTheDocument();
   });
 
-  it('cancels a booked departure only after explicit accessible confirmation without window.confirm', async () => {
-    const confirmSpy = jest.spyOn(window, 'confirm').mockImplementation(() => true);
-    mockedCancelDeparture.mockResolvedValue({
-      data: { ...baseDeparture, status: 'cancelled' },
-    });
-
-    await renderAvailabilityPage('en');
-
-    await screen.findByTestId('departure-row-101');
-    fireEvent.click(screen.getByRole('button', { name: en.partner.tours.departures.cancelButton }));
-
-    const confirmBtn = screen.getByRole('button', {
-      name: en.partner.tours.departures.confirmCancelButton,
-    });
-    expect(confirmBtn).toBeDisabled();
-
-    const checkbox = screen.getByRole('checkbox');
-    fireEvent.click(checkbox);
-    expect(confirmBtn).toBeEnabled();
-
-    fireEvent.click(confirmBtn);
-
-    await waitFor(() => {
-      expect(mockedCancelDeparture).toHaveBeenCalledWith('42', 101, {
-        confirm_booked_cancellation: true,
-      });
-    });
-    expect(confirmSpy).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+  it('changes the tour switch independently of offered dates', async () => {
+    await renderAvailabilityPage();
+    jest.mocked(getPartnerAvailability).mockResolvedValue(availability(true));
+    const commercial = screen.getByRole('switch', { name: schedule.commercial });
+    fireEvent.click(commercial);
+    await waitFor(() => expect(commercial).toHaveAttribute('aria-checked', 'true'));
+    expect(setPartnerAvailability).toHaveBeenCalledWith('42', true);
+    expect(cancelPartnerDeparture).not.toHaveBeenCalled();
   });
 
-  it('submits create departure and bounded generate departure forms', async () => {
-    mockedGenerateDepartures.mockResolvedValue({
-      data: [baseDeparture],
-      meta: { generated_count: 1 },
-    });
-    mockedCreateDeparture.mockResolvedValue({
-      data: { ...baseDeparture, id: 102, local_date: '2027-07-01' },
-    });
+  it('submits the cutoff edit without capacity', async () => {
+    await renderAvailabilityPage();
+    const row = within(screen.getByText(`${date} · 09:00 (Europe/Rome)`).closest('li')!);
+    fireEvent.click(row.getByRole('button', { name: schedule.cutoff }));
+    fireEvent.change(row.getByRole('spinbutton', { name: schedule.cutoff }), { target: { value: '6' } });
+    fireEvent.click(row.getByRole('button', { name: schedule.save }));
+    await waitFor(() => expect(updatePartnerDeparture).toHaveBeenCalledWith('42', 101, { booking_cutoff_hours: 6 }));
+  });
 
-    await renderAvailabilityPage('en');
-    await screen.findByTestId('departure-row-101');
+  it('requires an explicit confirmation to withdraw an offered date', async () => {
+    await renderAvailabilityPage();
+    fireEvent.click(screen.getByRole('button', { name: schedule.withdraw }));
+    const confirmation = within(screen.getByRole('alert'));
+    expect(confirmation.getByText(schedule.withdrawNotice)).toBeInTheDocument();
+    expect(cancelPartnerDeparture).not.toHaveBeenCalled();
+    fireEvent.click(confirmation.getByRole('button', { name: schedule.withdraw }));
+    await waitFor(() => expect(cancelPartnerDeparture).toHaveBeenCalledWith('42', 101, { confirm_booked_cancellation: true }));
+    expect(setPartnerAvailability).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(screen.getByTestId('generate-departures-submit'));
-    await waitFor(() => {
-      expect(mockedGenerateDepartures).toHaveBeenCalledWith(
-        '42',
-        expect.objectContaining({
-          timezone: 'Europe/Rome',
-        })
-      );
+  it('generates a bounded month and previews and saves a specific date without capacity', async () => {
+    await renderAvailabilityPage();
+    fireEvent.click(screen.getByRole('button', { name: schedule.generate }));
+    await waitFor(() => expect(generatePartnerDepartures).toHaveBeenCalledWith('42', expect.objectContaining({ timezone: 'Europe/Rome' })));
+    await waitFor(() => expect(screen.getByRole('button', { name: schedule.save })).toBeEnabled());
+    fireEvent.change(screen.getAllByLabelText(schedule.date)[0], { target: { value: date } });
+    jest.mocked(previewPartnerSchedule).mockResolvedValue({
+      data: [{ ...departure, calendar_days: 1 }],
+      meta: { conflicts: [] },
     });
+    fireEvent.click(screen.getByRole('button', { name: schedule.preview }));
+    const preview = await screen.findByRole('region', { name: schedule.previewTitle });
+    expect(preview).toHaveTextContent(`${date} · 09:00 (Europe/Rome)`);
+    expect(previewPartnerSchedule).toHaveBeenCalledWith('42', {
+      schedule_mode: 'specific', tour_option_id: 11, local_date: date, local_time: '09:00', timezone: 'Europe/Rome', booking_cutoff_hours: 2,
+    });
+    expect(createPartnerDeparture).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByTestId('create-departure-submit'));
-    await waitFor(() => {
-      expect(mockedCreateDeparture).toHaveBeenCalledWith(
-        '42',
-        expect.objectContaining({
-          tour_option_id: 11,
-          local_time: '09:00',
-          timezone: 'Europe/Rome',
-          capacity: 10,
-        })
-      );
-    });
+    fireEvent.change(screen.getByLabelText(schedule.time), { target: { value: '09:30' } });
+    expect(screen.queryByRole('region', { name: schedule.previewTitle })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: schedule.save }));
+    await waitFor(() => expect(createPartnerDeparture).toHaveBeenCalledWith('42', {
+      tour_option_id: 11, local_date: date, local_time: '09:30', timezone: 'Europe/Rome', booking_cutoff_hours: 2,
+    }));
   });
 });

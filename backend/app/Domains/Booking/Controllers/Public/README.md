@@ -10,8 +10,7 @@ Local source and public declarations for `backend/app/Domains/Booking/Controller
 
 - [BookingController.php](./BookingController.php#L11) declares `BookingController`, `BookingController::store()`.
 - [TravelerBookingController.php](./TravelerBookingController.php#L14) declares `TravelerBookingController`, `TravelerBookingController::summary()`, `TravelerBookingController::index()`, `TravelerBookingController::show()`, `TravelerBookingController::cancel()`.
-- [VerificationController.php](./VerificationController.php#L19) declares `VerificationController`, `VerificationController::show()`.
-- [VoucherController.php](./VoucherController.php#L9) declares `VoucherController`, `VoucherController::download()`.
+- [VoucherRetirementController.php](./VoucherRetirementController.php) declares the retired verification and download handlers.
 
 ## Invariants
 
@@ -21,7 +20,7 @@ Local source and public declarations for `backend/app/Domains/Booking/Controller
 
 ## Side Effects
 
-- `BookingController::store` delegates reservation and payment initialization to `CreateBookingAction`. `TravelerBookingController::cancel` delegates cancellation to `CancelBookingAction`. `VoucherController::download` resolves an owner-scoped PDF and serves it as an attachment. [Booking dispatch](./BookingController.php#L53) · [Cancellation](./TravelerBookingController.php#L69) · [Voucher](./VoucherController.php#L26).
+- `BookingController::store` delegates reservation and payment initialization to `CreateBookingAction`. `TravelerBookingController::cancel` delegates cancellation to `CancelBookingAction`. Both retired voucher handlers return reference-independent HTTP 410 responses. [Booking dispatch](./BookingController.php#L53) · [Cancellation](./TravelerBookingController.php#L69) · [Voucher retirement](./VoucherRetirementController.php).
 
 ## Verification
 

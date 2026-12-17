@@ -92,6 +92,7 @@ export default function TourSectionNav({ label, sections }: TourSectionNavProps)
   const navRef = useRef<HTMLElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
   const obstructionRef = useRef(0);
+  const scrollRequestRef = useRef(0);
   const honoredDeepLink = useRef(false);
   // Persisted per-target observer state. Entries are deltas, not snapshots, so
   // each notification merges into these maps and selection reads the full
@@ -122,9 +123,20 @@ export default function TourSectionNav({ label, sections }: TourSectionNavProps)
   const showSection = useCallback((id: string): boolean => {
     const section = document.getElementById(id);
     if (!(section instanceof HTMLElement)) return false;
-    const obstruction = obstructionRef.current;
-    const top = Math.max(section.getBoundingClientRect().top + window.scrollY - obstruction, 0);
-    window.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    const request = ++scrollRequestRef.current;
+    const reducedMotion = prefersReducedMotion();
+    const scroll = () => {
+      if (request !== scrollRequestRef.current || !section.isConnected || !navRef.current) return;
+      const top = Math.max(section.getBoundingClientRect().top + window.scrollY - obstructionRef.current, 0);
+      window.scrollTo({ top, behavior: reducedMotion ? 'auto' : 'smooth' });
+    };
+    if (reducedMotion) {
+      scroll();
+    } else {
+      // Give newly streamed layout a paint before smooth scrolling so the
+      // browser has the current document scroll limit.
+      window.requestAnimationFrame(() => window.requestAnimationFrame(scroll));
+    }
     focusWithoutScroll(resolveHeading(section));
     setActiveId(id);
     return true;

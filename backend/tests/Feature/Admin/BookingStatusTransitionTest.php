@@ -4,11 +4,13 @@ use App\Domains\Admin\Actions\TransitionBookingStatusAction;
 use App\Domains\Admin\Models\GovernanceAuditLog;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Partner\Models\Partner;
+use App\Filament\Resources\BookingResource\Pages\ListBookings;
 use App\Models\Category;
 use App\Models\Tour;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
@@ -80,13 +82,32 @@ it('transitions a confirmed booking to completed and writes audit (non-financial
         ->and($log->actor_id)->toBe($this->admin->id);
 });
 
-it('transitions a confirmed booking to no_show', function () {
+it('rejects a new no_show transition and leaves the booking and audit trail untouched', function () {
     $booking = makeBookingWithStatus(Booking::STATUS_CONFIRMED);
 
-    $booking = app(TransitionBookingStatusAction::class)->execute($this->admin, $booking, Booking::STATUS_NO_SHOW);
+    expect($booking->canTransitionTo(Booking::STATUS_NO_SHOW))->toBeFalse();
+    expect(fn () => app(TransitionBookingStatusAction::class)->execute($this->admin, $booking, Booking::STATUS_NO_SHOW))
+        ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(422));
 
-    expect($booking->fresh()->status)->toBe(Booking::STATUS_NO_SHOW)
-        ->and(GovernanceAuditLog::where('action', 'booking.transition')->where('target_id', $booking->id)->exists())->toBeTrue();
+    expect($booking->fresh()->status)->toBe(Booking::STATUS_CONFIRMED);
+    $this->assertDatabaseMissing('governance_audit_logs', [
+        'action' => 'booking.transition',
+        'target_id' => $booking->id,
+    ]);
+});
+
+it('shows historical attendance in Filament without offering an attendance action', function () {
+    $this->actingAs($this->admin);
+    $confirmed = makeBookingWithStatus(Booking::STATUS_CONFIRMED);
+    $historical = makeBookingWithStatus(Booking::STATUS_NO_SHOW);
+
+    Livewire::test(ListBookings::class)
+        ->assertTableActionDoesNotExist('mark_no_show')
+        ->assertTableActionVisible('mark_completed', $confirmed)
+        ->assertTableActionVisible('cancel', $confirmed)
+        ->filterTable('status', Booking::STATUS_NO_SHOW)
+        ->assertCanSeeTableRecords([$historical])
+        ->assertCanNotSeeTableRecords([$confirmed]);
 });
 
 it('transitions a pending_payment booking to expired', function () {

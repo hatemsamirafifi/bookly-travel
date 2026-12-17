@@ -4,14 +4,13 @@
 
 ## Overview
 
-Mailables for authentication, traveler bookings and vouchers, partner bookings, and partner onboarding and status changes.
+Mailables for authentication, traveler bookings, partner bookings, and partner onboarding and status changes.
 
 ## Interface
 
 - [AccountLockedOutMail.php](./AccountLockedOutMail.php#L14) declares `AccountLockedOutMail`, `AccountLockedOutMail::envelope()`, `AccountLockedOutMail::content()`, `AccountLockedOutMail::attachments()`.
 - [BookingCancelledMail.php](./BookingCancelledMail.php#L12) declares `BookingCancelledMail`, `BookingCancelledMail::envelope()`, `BookingCancelledMail::content()`.
 - [BookingConfirmedMail.php](./BookingConfirmedMail.php#L12) declares `BookingConfirmedMail`, `BookingConfirmedMail::envelope()`, `BookingConfirmedMail::content()`.
-- [BookingVoucherMail.php](./BookingVoucherMail.php#L13) declares `BookingVoucherMail`, `BookingVoucherMail::envelope()`, `BookingVoucherMail::content()`, `BookingVoucherMail::attachments()`.
 - [PartnerApplicationReceivedMail.php](./PartnerApplicationReceivedMail.php#L18) declares `PartnerApplicationReceivedMail`, `PartnerApplicationReceivedMail::envelope()`, `PartnerApplicationReceivedMail::content()`.
 - [PartnerApprovedMail.php](./PartnerApprovedMail.php#L19) declares `PartnerApprovedMail`, `PartnerApprovedMail::envelope()`, `PartnerApprovedMail::content()`.
 - [PartnerBookingCancelledMail.php](./PartnerBookingCancelledMail.php#L25) declares `PartnerBookingCancelledMail`, `PartnerBookingCancelledMail::envelope()`, `PartnerBookingCancelledMail::content()`.
@@ -25,12 +24,10 @@ Mailables for authentication, traveler bookings and vouchers, partner bookings, 
 
 ## Invariants
 
-- `BookingVoucherMail::content` falls back to the English voucher view when the selected locale view is missing. [BookingVoucherMail.php](./BookingVoucherMail.php#L33)
 - `PartnerBookingCancelledMail` implements `ShouldQueueAfterCommit`. [PartnerBookingCancelledMail.php](./PartnerBookingCancelledMail.php#L25)
 
 ## Side Effects
 
-- `BookingVoucherMail::attachments` reads the supplied path as an `application/pdf` attachment and names it with the booking reference. [BookingVoucherMail.php](./BookingVoucherMail.php#L54)
 
 ## Verification
 

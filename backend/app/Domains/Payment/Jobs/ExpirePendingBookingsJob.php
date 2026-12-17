@@ -47,11 +47,12 @@ class ExpirePendingBookingsJob implements ShouldQueue
                 );
 
                 // The charge Payment row holds the intent id to cancel.
-                $intentId = Payment::where('booking_id', $booking->id)
+                $intentId = $booking->stripe_payment_intent_id ?? Payment::where('booking_id', $booking->id)
                     ->where('type', 'charge')
+                    ->latest('id')
                     ->value('stripe_payment_intent_id');
                 if ($intentId) {
-                    $intentIds[] = $intentId;
+                    $intentIds[$booking->id] = $intentId;
                 }
             }
 
@@ -61,13 +62,13 @@ class ExpirePendingBookingsJob implements ShouldQueue
         // Phase 2 — best-effort cancel the Stripe PaymentIntents now that the
         // expiry has committed. Failures are logged and swallowed: expiry must
         // remain durable even if Stripe is unreachable.
-        foreach ($intentsToCancel as $intentId) {
+        foreach ($intentsToCancel as $bookingId => $intentId) {
             try {
                 $stripe->cancelPaymentIntent($intentId);
             } catch (\Throwable $e) {
                 Log::warning('Failed to cancel Stripe PaymentIntent on expiry', [
-                    'intent_id' => $intentId,
-                    'error' => $e->getMessage(),
+                    'booking_id' => $bookingId,
+                    'error_class' => $e::class,
                 ]);
             }
         }

@@ -2,7 +2,9 @@
 
 namespace App\Domains\Search\Controllers\Public;
 
+use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Services\PricingTierService;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Models\Tour;
 use App\Models\TourDeparture;
 use App\Models\TourOption;
@@ -10,21 +12,16 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Public Tour Departure & Availability Controller (EGM-005 D3, D4, D5).
- *
- * Exposes concrete bookable departures for a published tour within a 60-day window,
- * with independent capacity availability and calculated tiered pricing.
- * Enforces EGM-003 public owner eligibility safeguards (404 for ineligible owners).
- */
 class TourDepartureController extends Controller
 {
     public const MAX_QUERY_WINDOW_DAYS = 60;
 
     public function __construct(
-        private readonly PricingTierService $pricingService
+        private readonly PricingTierService $pricingService,
+        private readonly TourDepartureService $schedule,
     ) {}
 
     public function index(Request $request, string $slug): JsonResponse
@@ -46,16 +43,26 @@ class TourDepartureController extends Controller
             ]);
         }
 
-        // 1. Resolve Tour and enforce publication & public owner eligibility
-        $tour = Tour::query()
-            ->with(['partnerRecord'])
-            ->where('slug', $slug)
-            ->first();
-
-        if (! $tour) {
+        $observed = Tour::where('slug', $slug)->first();
+        if ($observed === null) {
             return response()->json(['message' => 'Tour not found.'], 404);
         }
 
+        return DB::transaction(function () use ($observed, $validated, $dateFrom, $dateTo): JsonResponse {
+            $owner = Partner::whereKey($observed->partner_id)->sharedLock()->first();
+            $tour = Tour::whereKey($observed->id)->where('partner_id', $observed->partner_id)
+                ->where('slug', $observed->slug)->lockForUpdate()->first();
+            if ($tour === null || $owner === null) {
+                return response()->json(['message' => 'Tour not found.'], 404);
+            }
+            $tour->setRelation('partnerRecord', $owner);
+
+            return $this->offers($tour, $validated, $dateFrom, $dateTo);
+        });
+    }
+
+    private function offers(Tour $tour, array $validated, Carbon $dateFrom, Carbon $dateTo): JsonResponse
+    {
         if ($tour->status === 'archived' && $tour->published_at !== null) {
             return response()->json(['message' => 'This tour is no longer available.'], 410);
         }
@@ -68,51 +75,52 @@ class TourDepartureController extends Controller
             return response()->json(['message' => 'Tour not found.'], 404);
         }
 
-        // 2. Query active departures in date window
-        $participantCount = (int) ($request->input('participants') ?? $request->input('participant_count') ?? 1);
-
-        $query = TourDeparture::query()
-            ->where('tour_id', $tour->id)
-            ->where('status', TourDeparture::STATUS_ACTIVE)
-            ->whereBetween('local_date', [$validated['date_from'], $validated['date_to']])
-            ->whereHas('tourOption', fn ($q) => $q->where('status', 'active'))
-            ->with(['tourOption.pricingTiers'])
-            ->orderBy('starts_at', 'asc');
-
-        if (! empty($validated['option_id'])) {
-            $query->where('tour_option_id', (int) $validated['option_id']);
+        if (! $tour->acceptsNewBookings()) {
+            return response()->json(['data' => [], 'availability_enabled' => false]);
         }
 
-        $departures = $query->get();
+        $optionId = isset($validated['option_id']) ? (int) $validated['option_id'] : null;
+        $tour->load(['options', 'availabilityRules', 'availabilityExceptions']);
+        if ($optionId !== null && ! $tour->activeOptions()->contains('id', $optionId)) {
+            return response()->json(['data' => [], 'availability_enabled' => true]);
+        }
 
-        $data = $departures->map(function (TourDeparture $departure) use ($tour, $participantCount): array {
-            /** @var TourOption $option */
-            $option = $departure->tourOption;
-            $reserved = $departure->reservedCapacity();
-            $available = max(0, $departure->capacity - $reserved);
-            $isBookable = $departure->isBookable($participantCount);
+        $this->schedule->generateForTour($tour, $dateFrom, $dateTo, optionId: $optionId);
+        $participantCount = (int) ($validated['participants'] ?? $validated['participant_count'] ?? 1);
 
-            $pricing = $this->pricingService->calculatePrice($option, $participantCount, $tour);
+        $departures = $tour->departures()
+            ->active()
+            ->whereBetween('local_date', [$validated['date_from'], $validated['date_to']])
+            ->when($tour->hasOptionsConfigured(),
+                fn ($query) => $query->whereIn('tour_option_id', $tour->activeOptions()->pluck('id')),
+                fn ($query) => $query->whereNull('tour_option_id'),
+            )
+            ->when($optionId !== null, fn ($query) => $query->where('tour_option_id', $optionId))
+            ->with(['tourOption.pricingTiers', 'recurrenceRule'])
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->get();
 
-            return [
-                'id' => $departure->id,
-                'tour_id' => $departure->tour_id,
-                'tour_option_id' => $departure->tour_option_id,
-                'starts_at' => $departure->starts_at->toIso8601String(),
-                'timezone' => $departure->timezone,
-                'local_date' => $departure->local_date,
-                'local_time' => $departure->local_time,
-                'capacity' => $departure->capacity,
-                'reserved_spots' => $reserved,
-                'available_spots' => $available,
-                'booking_cutoff_hours' => $departure->booking_cutoff_hours,
-                'is_bookable' => $isBookable,
-                'pricing' => $pricing,
-            ];
-        });
+        $data = $departures
+            ->filter(fn (TourDeparture $departure) => $this->schedule->matchesSchedule($tour, $departure))
+            ->map(function (TourDeparture $departure) use ($tour, $participantCount): array {
+                $option = $departure->tourOption;
+                $min = (int) ($tour->group_size_min ?? 1);
+                $max = (int) ($option->group_size_max ?? $tour->group_size_max ?? 10);
+                $pricing = $option instanceof TourOption
+                    ? $this->pricingService->calculatePrice($option, $participantCount, $tour)
+                    : $this->pricingService->calculateTourPrice($tour, $participantCount);
 
-        return response()->json([
-            'data' => $data,
-        ]);
+                return $departure->timingSnapshot($tour) + [
+                    'tour_id' => $tour->id,
+                    'tour_option_id' => $departure->tour_option_id,
+                    'booking_cutoff_hours' => $departure->booking_cutoff_hours,
+                    'is_bookable' => $departure->isBookable() && $participantCount >= $min && $participantCount <= $max,
+                    'pricing' => $pricing,
+                ];
+            })
+            ->values();
+
+        return response()->json(['data' => $data, 'availability_enabled' => true]);
     }
 }

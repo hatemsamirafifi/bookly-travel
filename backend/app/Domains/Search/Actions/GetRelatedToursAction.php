@@ -88,7 +88,7 @@ class GetRelatedToursAction
                 }
             })
             ->leftJoinSub($genuineStats, 'genuine_stats', 'tours.id', '=', 'genuine_stats.tour_id')
-            ->with(['translations', 'translationStates', 'category', 'media', 'availabilityRules', 'availabilityExceptions', 'options'])
+            ->with(TourPublicProjectionService::CARD_RELATIONS)
             ->orderByRaw('CASE WHEN tours.location_slug = ? THEN 0 ELSE 1 END', [$tour->location_slug])
             ->orderByRaw('CASE WHEN tours.category_id = ? THEN 0 ELSE 1 END', [$tour->category_id])
             ->orderByRaw('CASE WHEN genuine_stats.genuine_review_count > 0 THEN 0 ELSE 1 END')

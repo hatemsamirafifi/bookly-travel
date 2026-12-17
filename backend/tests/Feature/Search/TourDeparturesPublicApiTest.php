@@ -23,7 +23,7 @@ beforeEach(function () {
 
     $category = Category::firstOrCreate(['slug' => 'search-cat'], ['name' => 'Search Cat']);
 
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => $this->partner->id,
         'category_id' => $category->id,
         'slug' => 'florence-food-walk',
@@ -35,6 +35,7 @@ beforeEach(function () {
         'group_size_max' => 12,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     $this->option1 = TourOption::create([
@@ -98,6 +99,7 @@ beforeEach(function () {
         'tour_option_id' => $this->option1->id,
         'starts_at' => Carbon::parse('2026-12-01 08:00:00', 'UTC'),
         'timezone' => 'Europe/Rome',
+        'authored_manually' => true,
         'local_date' => '2026-12-01',
         'local_time' => '09:00:00',
         'capacity' => 10,
@@ -110,6 +112,7 @@ beforeEach(function () {
         'tour_option_id' => $this->option2->id,
         'starts_at' => Carbon::parse('2026-12-01 16:00:00', 'UTC'),
         'timezone' => 'Europe/Rome',
+        'authored_manually' => true,
         'local_date' => '2026-12-01',
         'local_time' => '17:00:00',
         'capacity' => 8,
@@ -119,18 +122,26 @@ beforeEach(function () {
 });
 
 test('it returns departures with independent availability and tiered pricing', function () {
-    // Query 4 participants for option1
-    $response = $this->getJson("/api/public/tours/{$this->tour->slug}/departures?date_from=2026-12-01&date_to=2026-12-01&option_id={$this->option1->id}&participants=4");
+    $this->travelTo(Carbon::parse('2026-12-01 05:00:00', 'UTC'));
+    $path = "/api/public/tours/{$this->tour->slug}/departures?date_from=2026-12-01&date_to=2026-12-01&option_id={$this->option1->id}&participants=4";
+    $response = $this->getJson($path);
 
     $response->assertStatus(200)
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', $this->dep1->id)
-        ->assertJsonPath('data.0.capacity', 10)
-        ->assertJsonPath('data.0.available_spots', 10)
+        ->assertJsonMissingPath('data.0.capacity')
+        ->assertJsonMissingPath('data.0.available_spots')
+        ->assertJsonPath('data.0.is_bookable', true)
         ->assertJsonPath('data.0.pricing.mode', 'tiered_per_person')
         ->assertJsonPath('data.0.pricing.unit_price_cents', 4500)
         ->assertJsonPath('data.0.pricing.total_price_cents', 18000)
         ->assertJsonPath('data.0.pricing.currency', 'EUR');
+
+    $this->travelTo(Carbon::parse('2026-12-01 06:00:00', 'UTC'));
+    $this->getJson($path)
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $this->dep1->id)
+        ->assertJsonPath('data.0.is_bookable', false);
 });
 
 test('it filters departures by date and option', function () {

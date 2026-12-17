@@ -2,7 +2,11 @@
 
 use App\Domains\Booking\Jobs\AnonymizeExpiredBookingData;
 use App\Domains\Booking\Jobs\CompleteBookingJob;
+use App\Domains\Booking\Services\BookingNotificationIntents;
 use App\Domains\Partner\Jobs\MaintainDepartureHorizonJob;
+use App\Domains\Partner\Services\TourDepartureService;
+use App\Domains\Payment\Actions\ProcessRefundAction;
+use App\Domains\Payment\Actions\ReconcileStripeFinancialEvents;
 use App\Domains\Payment\Jobs\ExpirePendingBookingsJob;
 use App\Jobs\AnonymizeStaleGuestIdentities;
 use Illuminate\Foundation\Inspiring;
@@ -22,6 +26,20 @@ Schedule::job(new AnonymizeExpiredBookingData)
 Schedule::job(new ExpirePendingBookingsJob)
     ->everyFiveMinutes()
     ->name('expire-pending-bookings')
+    ->withoutOverlapping(10);
+
+Schedule::call(fn () => app(ReconcileStripeFinancialEvents::class)->recoverPending())
+    ->everyMinute()->name('reconcile-stripe-financial-events')->withoutOverlapping(10);
+
+Schedule::call(fn () => app(ProcessRefundAction::class)->recoverPending())
+    ->everyMinute()->name('reconcile-provider-refunds')->withoutOverlapping(10);
+
+Schedule::call(fn () => app(BookingNotificationIntents::class)->recoverPending())
+    ->everyMinute()->name('recover-booking-notifications')->withoutOverlapping(10);
+
+Schedule::call(fn () => app(TourDepartureService::class)->finalizeWithdrawals())
+    ->everyFiveMinutes()
+    ->name('finalize-departure-withdrawals')
     ->withoutOverlapping(10);
 
 Schedule::job(new CompleteBookingJob)

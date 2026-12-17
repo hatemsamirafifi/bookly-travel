@@ -35,6 +35,7 @@ export interface BookingSelectionInput {
   selectedDate: string | null | undefined;
   participantCount: unknown;
   todayUtc: string;
+  bookableOccurrence?: boolean;
 }
 
 export interface BookingSelectionView {
@@ -127,8 +128,8 @@ export function isBookableAvailability(availability: AvailabilityInfo): boolean 
   return availability?.is_unavailable === false;
 }
 
-/** Initial date from an offered future next_available_date on a bookable
- *  tour; missing/unlisted/stale next dates yield null, never a substitute. */
+/** Initial selection for the card's future UTC-day date list. A valid
+ *  same-day offer can precede the first date shown by this card. */
 export function resolveInitialDate(
   availability: AvailabilityInfo,
   todayUtc: string,
@@ -136,7 +137,11 @@ export function resolveInitialDate(
   if (!isBookableAvailability(availability)) return null;
   const next = availability?.next_available_date;
   if (next === null || next === undefined) return null;
-  return isOfferedFutureDate(next, availability, todayUtc) ? next : null;
+  if (isOfferedFutureDate(next, availability, todayUtc)) return next;
+  if (next === todayUtc && Array.isArray(availability.available_dates) && availability.available_dates.includes(next)) {
+    return getOfferedFutureDates(availability, todayUtc)[0] ?? null;
+  }
+  return null;
 }
 
 export function resolveInitialCount(min: unknown, max: unknown): number | null {
@@ -289,7 +294,7 @@ export function getBookingInvalidReasons(input: BookingSelectionInput): BookingI
   const reasons: BookingInvalidReason[] = [];
   const { slug, locale, pricing, availability, groupMin, groupMax, selectedDate, participantCount, todayUtc } = input;
 
-  if (!isBookableAvailability(availability)) reasons.push('tour-unavailable');
+  if (!input.bookableOccurrence && !isBookableAvailability(availability)) reasons.push('tour-unavailable');
   if (!isSupportedLocale(locale) || !isNonEmptyString(slug)) reasons.push('invalid-route');
 
   if (!isPriceAmountValid(pricing)) reasons.push('invalid-price');
@@ -298,11 +303,15 @@ export function getBookingInvalidReasons(input: BookingSelectionInput): BookingI
   const boundsValid = areGroupBoundsValid(groupMin, groupMax);
   if (!boundsValid) reasons.push('invalid-bounds');
 
-  if (getOfferedFutureDates(availability, todayUtc).length === 0) reasons.push('no-offered-dates');
+  if (!input.bookableOccurrence && getOfferedFutureDates(availability, todayUtc).length === 0) {
+    reasons.push('no-offered-dates');
+  }
 
   if (selectedDate === null || selectedDate === undefined || selectedDate === '') {
     reasons.push('missing-date');
-  } else if (!isOfferedFutureDate(selectedDate, availability, todayUtc)) {
+  } else if (input.bookableOccurrence
+    ? !isRealCalendarDateString(selectedDate)
+    : !isOfferedFutureDate(selectedDate, availability, todayUtc)) {
     reasons.push('invalid-date');
   }
 
@@ -443,6 +452,7 @@ export interface BookingWithOptionInput {
   selectedDate: string | null | undefined;
   participantCount: unknown;
   todayUtc: string;
+  bookableOccurrence?: boolean;
   options: TourOption[] | null | undefined;
   selectedOptionId: unknown;
 }
@@ -495,6 +505,7 @@ export function getBookingWithOptionView(input: BookingWithOptionInput): Booking
     selectedDate: input.selectedDate,
     participantCount: input.participantCount,
     todayUtc: input.todayUtc,
+    bookableOccurrence: input.bookableOccurrence,
   });
 
   // Option-less tours keep the tour view verbatim; a carried-but-unusable

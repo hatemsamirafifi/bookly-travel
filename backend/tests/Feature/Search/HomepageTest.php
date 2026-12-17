@@ -31,7 +31,7 @@ it('returns homepage data wrapped in the data envelope (L3)', function () {
 it('returns only bookable featured tours (F9)', function () {
     $category = Category::create(['name' => 'Featured', 'slug' => 'featured', 'is_active' => true, 'display_order' => 1]);
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id,
         'partner_id' => makePartner()->id,
         'slug' => 'homepage-featured-tour',
@@ -43,9 +43,12 @@ it('returns only bookable featured tours (F9)', function () {
         'group_size_max' => 15,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
         'is_featured' => true,
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);
@@ -63,12 +66,13 @@ it('excludes unbookable tours from featured (published but no pricing/availabili
     $category = Category::create(['name' => 'Cat', 'slug' => 'cat', 'is_active' => true, 'display_order' => 1]);
 
     // Published + featured but price_amount = 0 → not bookable.
-    $unpriced = Tour::create([
+    $unpriced = Tour::forceCreate([
         'category_id' => $category->id, 'partner_id' => makePartner()->id,
         'slug' => 'unpriced-featured', 'location' => 'Rome, Italy', 'location_slug' => 'rome',
         'duration_minutes' => 300, 'duration_label' => '5 hours',
         'group_size_min' => 1, 'group_size_max' => 15,
-        'price_amount' => 0, 'status' => 'published', 'is_featured' => true,
+        'price_amount' => 0, 'status' => 'published',
+        'availability_enabled' => true, 'is_featured' => true,
     ]);
 
     getJson('/api/public/homepage?locale=en')
@@ -78,14 +82,17 @@ it('excludes unbookable tours from featured (published but no pricing/availabili
 
 it('falls back to latest bookable tours when none are featured', function () {
     $category = Category::create(['name' => 'Cat', 'slug' => 'cat2', 'is_active' => true, 'display_order' => 1]);
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id, 'partner_id' => makePartner()->id,
         'slug' => 'latest-bookable', 'location' => 'Rome, Italy', 'location_slug' => 'rome',
         'duration_minutes' => 300, 'duration_label' => '5 hours',
         'group_size_min' => 1, 'group_size_max' => 15,
-        'price_amount' => 5000, 'status' => 'published', 'is_featured' => false,
+        'price_amount' => 5000, 'status' => 'published',
+        'availability_enabled' => true, 'is_featured' => false,
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);
@@ -107,14 +114,17 @@ it('returns categories with bookable tour counts', function () {
 
 it('sets country to null when the location has no comma (F8)', function () {
     $category = Category::create(['name' => 'Cat', 'slug' => 'cat3', 'is_active' => true, 'display_order' => 1]);
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id, 'partner_id' => makePartner()->id,
         'slug' => 'bare-city-tour', 'location' => 'Rome', 'location_slug' => 'rome',
         'duration_minutes' => 300, 'duration_label' => '5 hours',
         'group_size_min' => 1, 'group_size_max' => 15,
-        'price_amount' => 5000, 'status' => 'published', 'is_featured' => true,
+        'price_amount' => 5000, 'status' => 'published',
+        'availability_enabled' => true, 'is_featured' => true,
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);
@@ -126,14 +136,17 @@ it('sets country to null when the location has no comma (F8)', function () {
 
 it('parses country from a "City, Country" location (F8)', function () {
     $category = Category::create(['name' => 'Cat', 'slug' => 'cat4', 'is_active' => true, 'display_order' => 1]);
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id, 'partner_id' => makePartner()->id,
         'slug' => 'full-location-tour', 'location' => 'Florence, Italy', 'location_slug' => 'florence',
         'duration_minutes' => 300, 'duration_label' => '5 hours',
         'group_size_min' => 1, 'group_size_max' => 15,
-        'price_amount' => 5000, 'status' => 'published', 'is_featured' => true,
+        'price_amount' => 5000, 'status' => 'published',
+        'availability_enabled' => true, 'is_featured' => true,
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);
@@ -163,7 +176,7 @@ it('returns translated homepage metadata in all three locales', function (string
 it('returns curated_rails for eligible themes and omits empty rails (FR-001, FR-007)', function () {
     $category = Category::create(['name' => 'Adventures', 'slug' => 'outdoor-adventures', 'is_active' => true, 'display_order' => 1]);
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id,
         'partner_id' => makePartner()->id,
         'slug' => 'outdoor-adventure-tour',
@@ -175,9 +188,12 @@ it('returns curated_rails for eligible themes and omits empty rails (FR-001, FR-
         'group_size_max' => 10,
         'price_amount' => 7500,
         'status' => 'published',
+        'availability_enabled' => true,
         'is_featured' => false,
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);
@@ -199,14 +215,17 @@ it('returns curated_rails for eligible themes and omits empty rails (FR-001, FR-
 it('reflects tour changes without waiting for the homepage cache TTL', function () {
     $category = Category::create(['name' => 'Cat', 'slug' => 'cat-invalidate', 'is_active' => true, 'display_order' => 1]);
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id, 'partner_id' => makePartner()->id,
         'slug' => 'invalidation-featured-tour', 'location' => 'Rome, Italy', 'location_slug' => 'rome',
         'duration_minutes' => 300, 'duration_label' => '5 hours',
         'group_size_min' => 1, 'group_size_max' => 15,
-        'price_amount' => 5000, 'status' => 'published', 'is_featured' => true,
+        'price_amount' => 5000, 'status' => 'published',
+        'availability_enabled' => true, 'is_featured' => true,
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);

@@ -41,7 +41,7 @@ beforeEach(function () {
 
     $category = Category::firstOrCreate(['slug' => 'api-dept-cat'], ['name' => 'API Departure Category']);
 
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => $this->partner->id,
         'category_id' => $category->id,
         'slug' => 'api-departures-tour-' . uniqid(),
@@ -53,6 +53,7 @@ beforeEach(function () {
         'group_size_max' => 12,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     TourTranslation::create([
@@ -86,7 +87,7 @@ beforeEach(function () {
         'status' => 'retired',
     ]);
 
-    $this->otherTour = Tour::create([
+    $this->otherTour = Tour::forceCreate([
         'partner_id' => $this->otherPartner->id,
         'category_id' => $category->id,
         'slug' => 'other-partner-tour-' . uniqid(),
@@ -98,6 +99,7 @@ beforeEach(function () {
         'group_size_max' => 8,
         'price_amount' => 4000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     $this->otherOption = TourOption::create([
@@ -126,6 +128,7 @@ test('unauthenticated requests and cross-partner access are rejected on partner 
         'tour_option_id' => $this->option->id,
         'starts_at' => Carbon::now()->addDays(10)->setTime(8, 0, 0)->utc(),
         'timezone' => 'Europe/Rome',
+        'authored_manually' => true,
         'local_date' => Carbon::now()->addDays(10)->toDateString(),
         'local_time' => '09:00:00',
         'capacity' => 8,
@@ -145,7 +148,7 @@ test('unauthenticated requests and cross-partner access are rejected on partner 
         ->assertStatus(404);
 
     $this->withHeaders(partnerAuthHeaders($this->otherToken))
-        ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$departure->id}", ['capacity' => 12])
+        ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$departure->id}", ['booking_cutoff_hours' => 12])
         ->assertStatus(404);
 
     $this->withHeaders(partnerAuthHeaders($this->otherToken))
@@ -159,7 +162,6 @@ test('unauthenticated requests and cross-partner access are rejected on partner 
             'local_date' => Carbon::now()->addDays(15)->toDateString(),
             'local_time' => '09:30',
             'timezone' => 'Europe/Rome',
-            'capacity' => 8,
         ])
         ->assertStatus(404);
 });
@@ -174,7 +176,6 @@ test('partner creates single departure with UTC projection and enforces uniquene
             'local_date' => $targetDate,
             'local_time' => '09:30',
             'timezone' => 'America/New_York',
-            'capacity' => 12,
             'booking_cutoff_hours' => 6,
         ]);
 
@@ -183,12 +184,11 @@ test('partner creates single departure with UTC projection and enforces uniquene
         ->assertJsonPath('data.local_date', $targetDate)
         ->assertJsonPath('data.local_time', '09:30:00')
         ->assertJsonPath('data.timezone', 'America/New_York')
-        ->assertJsonPath('data.capacity', 12)
+        ->assertJsonMissingPath('data.capacity')
         ->assertJsonPath('data.booking_cutoff_hours', 6)
-        ->assertJsonPath('data.reserved_seats', 0)
-        ->assertJsonPath('data.available_spots', 12)
-        ->assertJsonPath('data.status', 'active')
-        ->assertJsonPath('data.is_bookable', true);
+        ->assertJsonMissingPath('data.reserved_seats')
+        ->assertJsonMissingPath('data.available_spots')
+        ->assertJsonPath('data.status', 'active');
 
     expect(Carbon::parse($created->json('data.starts_at'))->utc()->format('Y-m-d H:i:s'))
         ->toBe('2027-06-15 13:30:00');
@@ -200,7 +200,6 @@ test('partner creates single departure with UTC projection and enforces uniquene
             'local_date' => $targetDate,
             'local_time' => '09:30',
             'timezone' => 'America/New_York',
-            'capacity' => 10,
         ])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['starts_at']);
@@ -212,12 +211,11 @@ test('partner creates single departure with UTC projection and enforces uniquene
             'local_date' => $targetDate,
             'local_time' => '18:00',
             'timezone' => 'Europe/Rome',
-            'capacity' => 6,
         ])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['tour_option_id']);
 
-    // Invalid IANA timezone and capacity < 1 are rejected
+    // Invalid IANA timezone and a retired capacity field are rejected
     $this->withHeaders(partnerAuthHeaders($this->token))
         ->postJson("/api/partner/tours/{$this->tour->id}/departures", [
             'tour_option_id' => $this->option->id,
@@ -234,6 +232,7 @@ test('partner generate endpoint respects 180-day horizon, blackouts, idempotency
     AvailabilityRule::create([
         'tour_id' => $this->tour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [1, 2, 3, 4, 5],
         'start_time' => '09:00:00',
         'start_date' => '2027-04-01',
@@ -294,7 +293,7 @@ test('partner generate endpoint respects 180-day horizon, blackouts, idempotency
         ->and(TourDeparture::where('tour_id', $this->tour->id)->count())->toBe(4);
 });
 
-test('partner update enforces D4 Rule 10 reserved seat floor, evicts public cache, and cancel guards booked departures', function () {
+test('partner updates cutoff, evicts public cache and withdraws a booked departure safely', function () {
     $date = Carbon::now()->addDays(20)->toDateString();
     $startsAt = Carbon::parse($date . ' 09:00:00', 'Europe/Rome')->utc();
 
@@ -303,6 +302,7 @@ test('partner update enforces D4 Rule 10 reserved seat floor, evicts public cach
         'tour_option_id' => $this->option->id,
         'starts_at' => $startsAt,
         'timezone' => 'Europe/Rome',
+        'authored_manually' => true,
         'local_date' => $date,
         'local_time' => '09:00:00',
         'capacity' => 10,
@@ -310,7 +310,7 @@ test('partner update enforces D4 Rule 10 reserved seat floor, evicts public cach
         'status' => TourDeparture::STATUS_ACTIVE,
     ]);
 
-    // 3 confirmed + 2 unexpired pending = 5 active reserved; + 4 expired pending (ignored)
+    // Keep the confirmed, in-window pending and overdue pending records distinct.
     Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $this->traveler->id,
@@ -370,34 +370,36 @@ test('partner update enforces D4 Rule 10 reserved seat floor, evicts public cach
         'locale' => 'en',
     ]);
 
-    // Check initial public departure inventory
+    $detailUrl = "/api/public/tours/{$this->tour->slug}?locale=en";
+    $this->getJson($detailUrl)->assertOk()->assertJsonPath('data.availability.available_dates', [$date]);
     $this->getJson("/api/public/tours/{$this->tour->slug}/departures?date_from={$date}&date_to={$date}&participants=1")
         ->assertStatus(200)
-        ->assertJsonPath('data.0.available_spots', 5);
+        ->assertJsonPath('data.0.is_bookable', true)
+        ->assertJsonMissingPath('data.0.available_spots');
 
-    // Reducing capacity below 5 (even though 3 confirmed, 2 pending) is rejected with 422
+    // A legacy capacity write is rejected even alongside a valid cutoff.
     $this->withHeaders(partnerAuthHeaders($this->token))
         ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$departure->id}", [
             'capacity' => 4,
+            'booking_cutoff_hours' => 12,
         ])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['capacity']);
 
-    // Increasing/setting capacity to 7 and cutoff to 12 succeeds and immediately reflects publicly
+    // Moving the cutoff before now immediately affects the warmed detail.
     $this->withHeaders(partnerAuthHeaders($this->token))
         ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$departure->id}", [
-            'capacity' => 7,
-            'booking_cutoff_hours' => 12,
+            'booking_cutoff_hours' => 600,
         ])
         ->assertStatus(200)
-        ->assertJsonPath('data.capacity', 7)
-        ->assertJsonPath('data.reserved_seats', 5)
-        ->assertJsonPath('data.available_spots', 2)
-        ->assertJsonPath('data.booking_cutoff_hours', 12);
+        ->assertJsonMissingPath('data.capacity')
+        ->assertJsonPath('data.booking_cutoff_hours', 600);
+    $this->getJson($detailUrl)->assertOk()->assertJsonPath('data.availability.available_dates', []);
+    expect($departure->fresh()->capacity)->toBe(10);
 
     $this->getJson("/api/public/tours/{$this->tour->slug}/departures?date_from={$date}&date_to={$date}&participants=1")
         ->assertStatus(200)
-        ->assertJsonPath('data.0.available_spots', 2);
+        ->assertJsonPath('data.0.is_bookable', false);
 
     // Booked departure cannot be cancelled without confirm_booked_cancellation=true
     $this->withHeaders(partnerAuthHeaders($this->token))
@@ -411,13 +413,13 @@ test('partner update enforces D4 Rule 10 reserved seat floor, evicts public cach
             'confirm_booked_cancellation' => true,
         ])
         ->assertStatus(200)
-        ->assertJsonPath('data.status', 'cancelled');
+        ->assertJsonPath('data.status', 'withdrawing');
 
     expect(Booking::where('tour_departure_id', $departure->id)->where('status', Booking::STATUS_CONFIRMED)->count())
         ->toBe(1);
 
     $this->withHeaders(partnerAuthHeaders($this->token))
-        ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$departure->id}", ['capacity' => 8])
+        ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$departure->id}", ['booking_cutoff_hours' => 8])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['status']);
 
@@ -437,6 +439,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
     AvailabilityRule::create([
         'tour_id' => $this->tour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
         'start_time' => '09:00:00',
         'start_date' => $today->toDateString(),
@@ -445,7 +448,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
     ]);
 
     // Draft tour and suspended partner tour must be skipped by horizon maintenance
-    $draftTour = Tour::create([
+    $draftTour = Tour::forceCreate([
         'partner_id' => $this->partner->id,
         'category_id' => $this->tour->category_id,
         'slug' => 'draft-horizon-tour-' . uniqid(),
@@ -457,6 +460,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
         'group_size_max' => 8,
         'price_amount' => 3000,
         'status' => 'draft',
+        'availability_enabled' => true,
     ]);
     TourOption::create([
         'tour_id' => $draftTour->id,
@@ -468,6 +472,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
     AvailabilityRule::create([
         'tour_id' => $draftTour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
         'start_time' => '09:00:00',
         'start_date' => $today->toDateString(),
@@ -481,7 +486,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
         'onboarding_status' => 'approved',
         'is_active' => false,
     ]);
-    $suspendedTour = Tour::create([
+    $suspendedTour = Tour::forceCreate([
         'partner_id' => $suspendedPartner->id,
         'category_id' => $this->tour->category_id,
         'slug' => 'suspended-horizon-tour-' . uniqid(),
@@ -493,6 +498,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
         'group_size_max' => 8,
         'price_amount' => 3000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     TourOption::create([
         'tour_id' => $suspendedTour->id,
@@ -504,6 +510,7 @@ test('MaintainDepartureHorizonJob is scheduled daily and maintains bounded depar
     AvailabilityRule::create([
         'tour_id' => $suspendedTour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
         'start_time' => '09:00:00',
         'start_date' => $today->toDateString(),
@@ -531,6 +538,7 @@ test('completed departures reject updates and cancellations with 422 and availab
         'tour_option_id' => $this->option->id,
         'starts_at' => Carbon::parse($date . ' 09:00:00', 'Europe/Rome')->utc(),
         'timezone' => 'Europe/Rome',
+        'authored_manually' => true,
         'local_date' => $date,
         'local_time' => '09:00:00',
         'capacity' => 8,
@@ -539,7 +547,7 @@ test('completed departures reject updates and cancellations with 422 and availab
     ]);
 
     $this->withHeaders(partnerAuthHeaders($this->token))
-        ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$completedDeparture->id}", ['capacity' => 10])
+        ->putJson("/api/partner/tours/{$this->tour->id}/departures/{$completedDeparture->id}", ['booking_cutoff_hours' => 10])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['status']);
 
@@ -549,7 +557,7 @@ test('completed departures reject updates and cancellations with 422 and availab
         ->assertJsonValidationErrors(['status']);
 
     $this->withHeaders(partnerAuthHeaders($this->token))
-        ->putJson("/api/partner/tours/{$this->tour->id}/availability/rules/not-a-number", ['capacity' => 10])
+        ->putJson("/api/partner/tours/{$this->tour->id}/availability/rules/not-a-number", ['days_of_week' => [1]])
         ->assertStatus(404);
 
     $this->withHeaders(partnerAuthHeaders($this->token))

@@ -17,7 +17,7 @@ class ExpireBookingOnPaymentFailure
     {
         $booking = $event->booking;
 
-        DB::transaction(function () use ($booking): void {
+        DB::transaction(function () use ($booking, $event): void {
             $locked = Booking::lockForUpdate()->find($booking->id);
 
             // Guard: only a pending_payment booking expires on payment failure.
@@ -25,7 +25,10 @@ class ExpireBookingOnPaymentFailure
             // confirmed/cancelled/expired must NOT overwrite its status. This is
             // a system-initiated transition (a listener, not an HTTP request),
             // so the actor is `system`, never `auth()->user()`.
-            if (! $locked || $locked->status !== Booking::STATUS_PENDING_PAYMENT) {
+            if (! $locked || $locked->status !== Booking::STATUS_PENDING_PAYMENT
+                || $event->payment->booking_id !== $locked->id
+                || ($locked->stripe_payment_intent_id !== null
+                    && $locked->stripe_payment_intent_id !== $event->payment->stripe_payment_intent_id)) {
                 return;
             }
 

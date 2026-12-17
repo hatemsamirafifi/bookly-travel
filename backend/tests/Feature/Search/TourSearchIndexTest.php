@@ -24,6 +24,8 @@ it('derives upcoming available dates from a specific_date rule', function () {
     $date = Carbon::today()->addDays(5)->toDateString();
 
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => $date,
@@ -44,6 +46,8 @@ it('excludes blocked exception dates from upcoming availability', function () {
     $today = Carbon::today()->toDateString();
 
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
@@ -66,6 +70,8 @@ it('indexes a published tour with pricing and availability in Scout', function (
     $tour = makeSearchableTour('published', 'unique-sunset-sail');
     addTranslation($tour, 'en', 'Unique Sunset Sail Journey');
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
@@ -88,6 +94,8 @@ it('does not consider a draft tour searchable even with rules and pricing', func
     $tour = makeSearchableTour('draft');
     addTranslation($tour, 'en', 'Draft Hidden Journey');
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],

@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-// kept for other uses
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -21,40 +20,36 @@ class TransitionBookingStatusAction
 
     public function execute(string $reference, User $partner, string $targetStatus): array
     {
-        $booking = Booking::with('tour')->where('reference', $reference)->first();
+        $booking = DB::transaction(function () use ($reference, $partner, $targetStatus) {
+            $booking = Booking::with('tour')->where('reference', $reference)->lockForUpdate()->first();
 
-        if (! $booking) {
-            throw new NotFoundHttpException('Booking not found.');
-        }
+            if (! $booking) {
+                throw new NotFoundHttpException('Booking not found.');
+            }
 
-        $partner->loadMissing('partner');
-        if ($partner->partner === null || $booking->tour->partner_id !== $partner->partner->id) {
-            // partner-booking-api.md: 403 "You do not own this tour."
-            throw new AccessDeniedHttpException('You do not own this tour.');
-        }
+            $partner->loadMissing('partner');
+            if ($partner->partner === null || $booking->tour->partner_id !== $partner->partner->id) {
+                throw new AccessDeniedHttpException('You do not own this tour.');
+            }
 
-        if (! in_array($targetStatus, [Booking::STATUS_COMPLETED, Booking::STATUS_NO_SHOW], true)) {
-            throw new UnprocessableEntityHttpException(
-                "Invalid status. Partners can only transition to 'completed' or 'no_show'."
-            );
-        }
+            if ($targetStatus !== Booking::STATUS_COMPLETED) {
+                throw new UnprocessableEntityHttpException(
+                    "Invalid status. Partners can only transition to 'completed'."
+                );
+            }
 
-        // F6: transitions only after the tour date has fully passed. The prior
-        // `tour_date->isFuture()` guard was false on the day-of (midnight is
-        // past), letting partners mark no_show before the tour even started.
-        if (! ($booking->tour_date < Carbon::today())) {
-            throw new ConflictHttpException(
-                'Status can only be updated after the tour date has passed.'
-            );
-        }
+            if (! ($booking->tour_date < Carbon::today())) {
+                throw new ConflictHttpException(
+                    'Status can only be updated after the tour date has passed.'
+                );
+            }
 
-        if ($booking->status !== Booking::STATUS_CONFIRMED) {
-            throw new ConflictHttpException(
-                "Booking is already {$booking->status}."
-            );
-        }
+            if ($booking->status !== Booking::STATUS_CONFIRMED) {
+                throw new ConflictHttpException(
+                    "Booking is already {$booking->status}."
+                );
+            }
 
-        DB::transaction(function () use ($booking, $partner, $targetStatus) {
             $beforeState = $booking->status;
 
             $booking->update(['status' => $targetStatus]);
@@ -67,9 +62,9 @@ class TransitionBookingStatusAction
                 $beforeState,
                 $targetStatus,
             );
-        });
 
-        $booking->refresh()->load('tour');
+            return $booking;
+        });
 
         return [
             'data' => [

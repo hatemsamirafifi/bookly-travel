@@ -3,6 +3,7 @@
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Payment\Actions\CreatePaymentIntentAction;
 use App\Domains\Payment\Models\Payment;
+use App\Domains\Payment\Models\PaymentIntentRequest;
 use App\Domains\Payment\Services\StripeService;
 use App\Models\Category;
 use App\Models\Tour;
@@ -25,7 +26,7 @@ function makeDowntimeTour(string $slugSuffix, int $price = 6000): Tour
     $category = Category::firstOrCreate(['slug' => 'down-' . $slugSuffix], ['name' => 'Down ' . $slugSuffix]);
     $partner = makePartner();
 
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'partner_id' => $partner->id,
         'category_id' => $category->id,
         'slug' => 'down-' . $slugSuffix . '-' . uniqid(),
@@ -36,6 +37,7 @@ function makeDowntimeTour(string $slugSuffix, int $price = 6000): Tour
         'group_size_max' => 10,
         'price_amount' => $price,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => null,
     ]);
     addAvailabilityRule($tour);
@@ -63,40 +65,45 @@ function makeBookingFor(Tour $tour): Booking
     ]);
 }
 
-it('returns 503 and marks the booking expired when PaymentIntent creation fails', function () {
+it('keeps the original pending deadline and retries the identical durable request after a provider failure', function () {
     $tour = makeDowntimeTour('fail');
     $traveler = User::factory()->traveler()->create();
+    $key = Str::uuid()->toString();
+    $attempts = [];
 
-    // F8: Phase 2 (PaymentIntent creation) fails after Phase 1 commits the
-    // booking. The booking is marked expired (releasing availability), the
-    // failure is logged, and 503 is returned. No Payment row is persisted.
     $this->mock(StripeService::class)
         ->shouldReceive('createPaymentIntent')
-        ->once()
-        ->andThrow(new RuntimeException('stripe unavailable'));
+        ->twice()
+        ->andReturnUsing(function (...$parameters) use (&$attempts): string {
+            $attempts[] = $parameters;
+            if (count($attempts) === 1) {
+                throw new RuntimeException('stripe unavailable');
+            }
+
+            return 'pi_durable_retry_secret_synthetic';
+        });
 
     Log::spy();
 
-    $response = actingAs($traveler)
-        ->withHeader('Idempotency-Key', Str::uuid()->toString())
-        ->postJson('/api/public/bookings', [
-            'tour_slug' => $tour->slug,
-            'tour_date' => now()->addDays(14)->toDateString(),
-            'participant_count' => 2,
-            'locale' => 'en',
-            'page_load_price' => 6000,
-        ]);
+    $body = ['tour_slug' => $tour->slug, 'tour_date' => now()->addDays(14)->toDateString(), 'participant_count' => 2, 'locale' => 'en'];
+    $response = actingAs($traveler)->withHeader('Idempotency-Key', $key)->postJson('/api/public/bookings', $body);
 
     $response->assertStatus(503);
 
     $booking = Booking::where('tour_id', $tour->id)->first();
     expect($booking)->not->toBeNull();
-    expect($booking->status)->toBe(Booking::STATUS_EXPIRED);
+    expect($booking->status)->toBe(Booking::STATUS_PENDING_PAYMENT);
     expect($booking->payments()->count())->toBe(0);
+    $deadline = $booking->pending_expires_at;
+    expect(PaymentIntentRequest::query()->where('booking_id', $booking->id)->firstOrFail()->resolved_at)->toBeNull();
 
-    Log::shouldHaveReceived('error')->withArgs(function (string $message, array $ctx) {
-        return $message === 'PaymentIntent creation failed; marking booking expired'
-            && ($ctx['error'] ?? null) === 'stripe unavailable';
+    actingAs($traveler)->withHeader('Idempotency-Key', $key)->postJson('/api/public/bookings', $body)
+        ->assertOk()->assertJsonPath('data.reference', $booking->reference);
+    expect($attempts[0])->toBe($attempts[1])
+        ->and($booking->fresh()->pending_expires_at->equalTo($deadline))->toBeTrue()
+        ->and($booking->payments()->count())->toBe(1);
+    Log::shouldHaveReceived('warning')->withArgs(function (string $message, array $ctx) {
+        return $message === 'PaymentIntent initialization requires recovery' && ! array_key_exists('error', $ctx);
     })->once();
 });
 
@@ -147,15 +154,10 @@ it('idempotency retry returns existing booking with stored client_secret, no new
     expect(Payment::where('type', 'charge')->count())->toBe(1);
 });
 
-it('compensates an orphan PaymentIntent when the local Payment write fails', function () {
+it('preserves the concurrent winner and the durable request when the provider identity is already bound elsewhere', function () {
     $tour = makeDowntimeTour('orphan', 7000);
     $booking = makeBookingFor($tour);
 
-    // Pre-create a charge Payment for ANOTHER booking sharing the same intent id
-    // so this booking's Payment::create hits the composite unique
-    // (stripe_payment_intent_id, type) and throws — simulating a local write
-    // failure after the intent was created in Stripe. execute() must cancel the
-    // orphan intent and rethrow. (No global model hooks, so no test leakage.)
     $other = makeBookingFor($tour);
     Payment::create([
         'booking_id' => $other->id,
@@ -170,18 +172,12 @@ it('compensates an orphan PaymentIntent when the local Payment write fails', fun
     $stripe->shouldReceive('createPaymentIntent')
         ->once()
         ->andReturn('pi_orphan_1_secret_abc');
-    // parseIntentId is a pure static helper — the real implementation derives
-    // 'pi_orphan_1' from 'pi_orphan_1_secret_abc', so it needs no mock.
-    $stripe->shouldReceive('cancelPaymentIntent')
-        ->once()
-        ->with('pi_orphan_1');
-
-    Log::spy();
+    $stripe->shouldNotReceive('cancelPaymentIntent');
 
     expect(fn () => app(CreatePaymentIntentAction::class)->execute($booking))
         ->toThrow(Exception::class);
 
-    // The orphan intent was canceled and no Payment was persisted for this booking.
-    expect(Payment::where('booking_id', $booking->id)->count())->toBe(0);
-    Log::shouldHaveReceived('error')->atLeast()->once();
+    expect(Payment::where('booking_id', $booking->id)->count())->toBe(0)
+        ->and(Payment::where('booking_id', $other->id)->value('stripe_payment_intent_id'))->toBe('pi_orphan_1')
+        ->and(PaymentIntentRequest::where('booking_id', $booking->id)->firstOrFail()->resolved_at)->toBeNull();
 });

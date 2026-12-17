@@ -97,7 +97,7 @@ class TravelerBookingController
 
         return response()->json([
             'data' => $data,
-            'message' => 'Pending booking declined and seat hold released.',
+            'message' => 'Pending booking declined.',
         ]);
     }
 }

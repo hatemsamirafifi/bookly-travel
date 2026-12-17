@@ -3,16 +3,24 @@
 use App\Domains\Booking\Actions\CancelBookingAction;
 use App\Domains\Booking\Actions\CreateBookingAction;
 use App\Domains\Booking\DTOs\CreateBookingDTO;
+use App\Domains\Booking\Jobs\SendBookingConfirmationEmail;
 use App\Domains\Booking\Models\Booking;
-use App\Domains\Booking\Services\VoucherService;
+use App\Domains\Booking\Services\AuditService;
 use App\Domains\Partner\Models\AvailabilityRule;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PricingTier;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Payment\Actions\CreatePaymentIntentAction;
 use App\Domains\Payment\Contracts\PaymentGateway;
+use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\DTOs\ChargeFacts;
+use App\Domains\Payment\DTOs\RefundFacts;
 use App\Domains\Payment\Events\PaymentSucceeded;
+use App\Domains\Payment\Jobs\ExpirePendingBookingsJob;
 use App\Domains\Payment\Listeners\ConfirmBookingOnPayment;
 use App\Domains\Payment\Models\Payment;
+use App\Domains\Payment\Models\RefundCommand;
+use App\Domains\Payment\Services\LedgerService;
 use App\Models\Category;
 use App\Models\Tour;
 use App\Models\TourDeparture;
@@ -21,7 +29,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Support\Spec019TranslationProcess;
@@ -41,7 +51,7 @@ beforeEach(function () {
 
     $category = Category::firstOrCreate(['slug' => 's5-booking-cat'], ['name' => 'Booking Cat']);
 
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => $this->partner->id,
         'category_id' => $category->id,
         'slug' => 's5-tour-' . uniqid(),
@@ -53,11 +63,13 @@ beforeEach(function () {
         'group_size_max' => 10,
         'price_amount' => 5000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
 
     AvailabilityRule::create([
         'tour_id' => $this->tour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
         'start_time' => '10:00:00',
         'start_date' => Carbon::now()->subDays(10)->toDateString(),
@@ -115,9 +127,10 @@ beforeEach(function () {
     $this->departure = TourDeparture::create([
         'tour_id' => $this->tour->id,
         'tour_option_id' => $this->option->id,
-        'starts_at' => Carbon::now()->addDays(5)->setTime(10, 0, 0)->utc(),
+        'starts_at' => Carbon::now('Europe/Rome')->addDays(5)->setTime(10, 0, 0)->utc(),
         'timezone' => 'Europe/Rome',
-        'local_date' => Carbon::now()->addDays(5)->toDateString(),
+        'authored_manually' => true,
+        'local_date' => Carbon::now('Europe/Rome')->addDays(5)->toDateString(),
         'local_time' => '10:00:00',
         'capacity' => 6,
         'booking_cutoff_hours' => 2,
@@ -130,7 +143,7 @@ beforeEach(function () {
     });
 });
 
-test('it creates a booking for an explicit departure with independent capacity and tiered pricing', function () {
+test('it creates a booking for an explicit departure with tiered pricing and an immutable purchased start', function () {
     $dto = new CreateBookingDTO(
         tourSlug: $this->tour->slug,
         tourDate: $this->departure->local_date,
@@ -153,15 +166,13 @@ test('it creates a booking for an explicit departure with independent capacity a
         ->and($bookingData['pricing_snapshot']['unit_price_cents'])->toBe(4500)
         ->and($bookingData['pricing_snapshot']['total_price_cents'])->toBe(13500);
 
-    // Departure capacity accounting: 3 seats consumed out of 6 -> 3 remaining
-    expect($this->departure->fresh()->reservedCapacity())->toBe(3)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(3);
+    expect($this->departure->fresh()->capacity)->toBe(6)
+        ->and($bookingData['departure']['starts_at'])->toBe($this->departure->starts_at->utc()->toIso8601String());
 });
 
-test('it enforces independent capacity (D4) and refuses overbooking', function () {
+test('accepts independent private bookings on the same departure', function () {
     $action = app(CreateBookingAction::class);
 
-    // 1st booking: 4 seats
     $dto1 = new CreateBookingDTO(
         tourSlug: $this->tour->slug,
         tourDate: $this->departure->local_date,
@@ -172,28 +183,28 @@ test('it enforces independent capacity (D4) and refuses overbooking', function (
         tourOptionId: $this->option->id,
         tourDepartureId: $this->departure->id,
     );
-    $action->execute($dto1);
+    $first = $action->execute($dto1);
 
-    expect($this->departure->fresh()->remainingCapacity())->toBe(2);
-
-    // 2nd booking: requested 3 seats, but only 2 remain -> 409 Conflict
+    $otherTraveler = User::factory()->traveler()->create();
     $dto2 = new CreateBookingDTO(
         tourSlug: $this->tour->slug,
         tourDate: $this->departure->local_date,
         participantCount: 3,
         locale: 'en',
         idempotencyKey: '22222222-2222-2222-2222-222222222222',
-        travelerId: $this->travelerUser->id,
+        travelerId: $otherTraveler->id,
         tourOptionId: $this->option->id,
         tourDepartureId: $this->departure->id,
     );
 
-    expect(fn () => $action->execute($dto2))->toThrow(ConflictHttpException::class);
+    $second = $action->execute($dto2);
+    expect($second['data']['reference'])->not->toBe($first['data']['reference'])
+        ->and($second['data']['departure']['id'])->toBe($this->departure->id);
 });
 
-test('it releases expired pending_payment holds on departures (D4 rule 5)', function () {
+test('expired pending payments leave the tour and occurrence available', function () {
     // Create an expired pending booking on the departure
-    Booking::create([
+    $pending = Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $this->travelerUser->id,
         'tour_id' => $this->tour->id,
@@ -213,9 +224,14 @@ test('it releases expired pending_payment holds on departures (D4 rule 5)', func
         'locale' => 'en',
     ]);
 
-    // Expired pending hold does not consume capacity
-    expect($this->departure->fresh()->reservedCapacity())->toBe(0)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(6);
+    app(ExpirePendingBookingsJob::class)->handle(
+        app(AuditService::class),
+        app(PaymentGateway::class),
+    );
+
+    expect($pending->fresh()->status)->toBe(Booking::STATUS_EXPIRED)
+        ->and($this->tour->fresh()->acceptsNewBookings())->toBeTrue()
+        ->and($this->departure->fresh()->isBookable())->toBeTrue();
 });
 
 test('it handles booking idempotency replay and prevents payload modification conflict', function () {
@@ -256,7 +272,9 @@ test('it handles booking idempotency replay and prevents payload modification co
     expect(fn () => $action->execute($dtoConflict))->toThrow(ConflictHttpException::class);
 });
 
-test('voucher freshness incorporates departure ID', function () {
+test('confirmation replay on a departure booking writes no voucher artifact or metadata', function () {
+    Mail::fake();
+
     $booking = Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $this->travelerUser->id,
@@ -276,21 +294,29 @@ test('voucher freshness incorporates departure ID', function () {
         'locale' => 'en',
     ]);
 
-    $voucherService = app(VoucherService::class);
-    $hashWithDeparture = $voucherService->contentHash($booking);
+    // A6 — ticket retirement: before the replay nothing voucher-related
+    // exists, neither artifact nor metadata; the departure is recorded on
+    // the booking exactly as before.
+    expect(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse()
+        ->and($booking->voucher_generated_at)->toBeNull()
+        ->and($booking->voucher_content_hash)->toBeNull();
 
-    // If departure ID changes, hash differs
-    $booking->tour_departure_id = 9999;
-    $hashChanged = $voucherService->contentHash($booking);
+    // Replay the ordinary confirmation job: the removed voucher step can
+    // never write an artifact or metadata — confirmation delivery is intact.
+    dispatch(new SendBookingConfirmationEmail($booking));
 
-    expect($hashWithDeparture)->not->toBe($hashChanged);
+    $fresh = $booking->fresh();
+    expect(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse()
+        ->and($fresh->voucher_generated_at)->toBeNull()
+        ->and($fresh->voucher_content_hash)->toBeNull()
+        ->and($fresh->confirmation_email_sent_at)->not->toBeNull()
+        ->and($fresh->tour_departure_id)->toBe($this->departure->id);
 });
 
-test('public booking endpoint validates departure capacity and prevents overbooking', function () {
+test('public booking endpoint accepts independent parties on one departure', function () {
     $traveler1 = User::factory()->traveler()->create();
     $traveler2 = User::factory()->traveler()->create();
 
-    // Capacity is 6. Traveler 1 books 4 spots.
     $res1 = $this->actingAs($traveler1)
         ->withHeaders([
             'Accept' => 'application/json',
@@ -309,7 +335,6 @@ test('public booking endpoint validates departure capacity and prevents overbook
     $res1->assertStatus(201)
         ->assertJsonPath('data.departure.id', $this->departure->id);
 
-    // Only 2 spots left. Traveler 2 requests 3 spots -> 409 Conflict
     $res2 = $this->actingAs($traveler2)
         ->withHeaders([
             'Accept' => 'application/json',
@@ -325,7 +350,8 @@ test('public booking endpoint validates departure capacity and prevents overbook
             'page_load_price' => 4500,
         ]);
 
-    $res2->assertStatus(409);
+    $res2->assertCreated()->assertJsonPath('data.departure.id', $this->departure->id);
+    expect($res2->json('data.reference'))->not->toBe($res1->json('data.reference'));
 });
 
 test('it flags price drift on tiered departure booking when page_load_price is stale', function () {
@@ -350,7 +376,7 @@ test('it flags price drift on tiered departure booking when page_load_price is s
         ->and($result['data']['pricing_snapshot']['total_price_cents'])->toBe(13500);
 });
 
-test('cancelling a confirmed departure booking issues refund for tiered total and releases departure capacity', function () {
+test('cancelling a confirmed departure booking refunds the tiered total and preserves availability', function () {
     $dto = new CreateBookingDTO(
         tourSlug: $this->tour->slug,
         tourDate: $this->departure->local_date,
@@ -373,7 +399,7 @@ test('cancelling a confirmed departure booking issues refund for tiered total an
         'stripe_payment_intent_id' => 'pi_dep_refund_test_123',
     ]);
 
-    Payment::create([
+    $chargePayment = Payment::create([
         'booking_id' => $booking->id,
         'stripe_payment_intent_id' => 'pi_dep_refund_test_123',
         'type' => 'charge',
@@ -381,15 +407,15 @@ test('cancelling a confirmed departure booking issues refund for tiered total an
         'currency' => 'EUR',
         'status' => 'succeeded',
     ]);
+    $capture = app(LedgerService::class)->recordVerifiedCharge($chargePayment,
+        new ChargeFacts('ch_departure_refund', 'pi_dep_refund_test_123', 13500, 'EUR', 'platform', false));
+    $booking->update(['confirmed_charge_effect_id' => $capture->id]);
 
-    expect($this->departure->fresh()->reservedCapacity())->toBe(3)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(3);
-
-    $this->mock(PaymentGateway::class, function ($mock): void {
-        $mock->shouldReceive('refund')
+    $this->mock(PaymentRecoveryGateway::class, function ($mock): void {
+        $mock->shouldReceive('refundsForCharge')->andReturn([]);
+        $mock->shouldReceive('requestRefund')
             ->once()
-            ->with('pi_dep_refund_test_123', Mockery::any())
-            ->andReturn('re_dep_test_123');
+            ->andReturn(new RefundFacts('re_dep_test_123', 'ch_departure_refund', 'pi_dep_refund_test_123', 13500, 'EUR', 'platform', false, 'succeeded'));
     });
 
     app(CancelBookingAction::class)->execute($reference, $this->travelerUser->id, 'Plan changed');
@@ -404,8 +430,8 @@ test('cancelling a confirmed departure booking issues refund for tiered total an
         ->and($refund->status)->toBe('refunded')
         ->and($refund->amount)->toBe(13500)
         ->and($refund->stripe_refund_id)->toBe('re_dep_test_123')
-        ->and($this->departure->fresh()->reservedCapacity())->toBe(0)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(6);
+        ->and($this->tour->fresh()->acceptsNewBookings())->toBeTrue()
+        ->and($this->departure->fresh()->isBookable())->toBeTrue();
 });
 
 test('it rejects departure booking creation with 404 when owning partner is ineligible', function () {
@@ -444,7 +470,25 @@ test('it rejects departure booking when tour_date does not match departure local
         ->toThrow(ValidationException::class);
 });
 
-test('real PostgreSQL concurrency prevents overbooking on the final seat of an explicit departure', function () {
+test('it returns the same schedule conflict for a correct or incorrect date on an unmapped departure', function () {
+    $this->departure->update(['authored_manually' => false]);
+    Sanctum::actingAs($this->travelerUser, ['traveler']);
+    foreach ([$this->departure->local_date, Carbon::parse($this->departure->local_date)->addDay()->toDateString()] as $date) {
+        $this->postJson('/api/public/bookings', [
+            'tour_slug' => $this->tour->slug,
+            'tour_date' => $date,
+            'tour_option_id' => $this->option->id,
+            'tour_departure_id' => $this->departure->id,
+            'participant_count' => 2,
+            'locale' => 'en',
+        ], ['Idempotency-Key' => '12999999-9999-4999-8999-999999999999'])
+            ->assertConflict()
+            ->assertJsonPath('message', 'SCHEDULE_UNAVAILABLE');
+    }
+    expect($this->tour->bookings()->count())->toBe(0);
+});
+
+test('real PostgreSQL booking workers serialize with supplier schedule changes', function (string $supplierChange) {
     $previousDefault = DB::getDefaultConnection();
     config()->set('database.connections.egm005_dep_race', config('database.connections.pgsql'));
     DB::setDefaultConnection('egm005_dep_race');
@@ -475,7 +519,7 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
         $traveler1 = User::factory()->traveler()->create();
         $traveler2 = User::factory()->traveler()->create();
         $category = Category::create(['slug' => 'egm005-race-' . uniqid(), 'name' => 'Departure Race Cat']);
-        $tour = Tour::create([
+        $tour = Tour::forceCreate([
             'partner_id' => $partner->id,
             'category_id' => $category->id,
             'slug' => 'egm005-race-tour-' . uniqid(),
@@ -487,11 +531,13 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
             'group_size_max' => 10,
             'price_amount' => 5000,
             'status' => 'published',
+            'availability_enabled' => true,
         ]);
-        $localDate = Carbon::now()->addDays(5)->toDateString();
+        $localDate = Carbon::now('Europe/Rome')->addDays(5)->toDateString();
         AvailabilityRule::create([
             'tour_id' => $tour->id,
             'rule_type' => 'recurring',
+            'timezone' => 'Europe/Rome',
             'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
             'start_time' => '10:00:00',
             'start_date' => Carbon::now()->subDays(1)->toDateString(),
@@ -520,8 +566,9 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
         $departure = TourDeparture::create([
             'tour_id' => $tour->id,
             'tour_option_id' => $option->id,
-            'starts_at' => Carbon::now()->addDays(5)->setTime(10, 0, 0)->utc(),
+            'starts_at' => Carbon::now('Europe/Rome')->addDays(5)->setTime(10, 0, 0)->utc(),
             'timezone' => 'Europe/Rome',
+            'authored_manually' => true,
             'local_date' => $localDate,
             'local_time' => '10:00:00',
             'capacity' => 3,
@@ -529,8 +576,8 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
             'status' => TourDeparture::STATUS_ACTIVE,
         ]);
 
-        // Seed 1 existing confirmed booking consuming 1 of 3 seats -> 2 remain.
-        Booking::create([
+        // Preserve both a historical purchase and a booking accepted before the supplier edit.
+        $historical = Booking::create([
             'reference' => Booking::generateReference(),
             'traveler_id' => $partnerUser->id,
             'tour_id' => $tour->id,
@@ -548,6 +595,17 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
             'cancellation_window_hours' => 24,
             'locale' => 'en',
         ]);
+        $accepted = app(CreateBookingAction::class)->execute(new CreateBookingDTO(
+            tourSlug: $tour->slug,
+            tourDate: $localDate,
+            participantCount: 2,
+            locale: 'en',
+            idempotencyKey: '21999999-9999-4999-8999-999999999999',
+            travelerId: $traveler1->id,
+            tourOptionId: $option->id,
+            tourDepartureId: $departure->id,
+        ));
+        $pending = Booking::where('reference', $accepted['data']['reference'])->firstOrFail();
 
         $workerPath = base_path('tests/Support/DepartureBookingWorker.php');
         $w1 = Spec019TranslationProcess::spawn(
@@ -567,7 +625,36 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
 
         Spec019TranslationProcess::waitForFile($ready1, 90, 'Departure race worker 1 ready', $err1, $w1);
         Spec019TranslationProcess::waitForFile($ready2, 90, 'Departure race worker 2 ready', $err2, $w2);
+        DB::beginTransaction();
+        Tour::whereKey($tour->id)->lockForUpdate()->firstOrFail();
         Spec019TranslationProcess::signal($goFile);
+
+        $workerPid1 = (int) file_get_contents($ready1);
+        $workerPid2 = (int) file_get_contents($ready2);
+        for ($attempt = 0; $attempt < 100; $attempt++) {
+            $waiting = (int) DB::selectOne(
+                'select count(*) as n from unnest(array[?::int, ?::int]) as worker(pid) where cardinality(pg_blocking_pids(worker.pid)) > 0',
+                [$workerPid1, $workerPid2],
+            )->n;
+            if ($waiting === 2) {
+                break;
+            }
+            usleep(50_000);
+        }
+        expect($waiting)->toBe(2);
+
+        if ($supplierChange !== 'none') {
+            Sanctum::actingAs($partnerUser, ['partner']);
+            $path = "/api/partner/tours/{$tour->id}";
+            if ($supplierChange === 'disable') {
+                $this->putJson("$path/availability", ['availability_enabled' => false])
+                    ->assertOk()->assertJsonPath('data.availability_enabled', false);
+            } else {
+                $this->postJson("$path/departures/{$departure->id}/cancel", ['confirm_booked_cancellation' => true])
+                    ->assertOk()->assertJsonPath('data.status', TourDeparture::STATUS_WITHDRAWING);
+            }
+        }
+        DB::commit();
 
         expect($w1->waitExit(60))->toBe(0)
             ->and($w2->waitExit(60))->toBe(0);
@@ -577,14 +664,22 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
         expect($raw1)->toMatch('/^(booked:|conflict:409)/', 'Worker 1 stderr: ' . (string) @file_get_contents($err1))
             ->and($raw2)->toMatch('/^(booked:|conflict:409)/', 'Worker 2 stderr: ' . (string) @file_get_contents($err2));
 
-        $outcomes = [explode(':', $raw1)[0], explode(':', $raw2)[0]];
-        sort($outcomes);
-
-        expect($outcomes)->toBe(['booked', 'conflict']);
-
-        $freshDeparture = TourDeparture::findOrFail($departure->id);
-        expect($freshDeparture->reservedCapacity())->toBe(3)
-            ->and($freshDeparture->remainingCapacity())->toBe(0);
+        if ($supplierChange === 'none') {
+            expect($raw1)->toStartWith('booked:')->not->toBe($raw2)
+                ->and($raw2)->toStartWith('booked:')
+                ->and($departure->bookings()->count())->toBe(4);
+        } else {
+            $code = $supplierChange === 'disable' ? 'TOUR_SALES_DISABLED' : 'SCHEDULE_UNAVAILABLE';
+            expect($raw1)->toBe('conflict:409:' . $code)
+                ->and($raw2)->toBe('conflict:409:' . $code)
+                ->and($departure->bookings()->count())->toBe(2);
+        }
+        $acceptedAfter = $pending->fresh();
+        expect($historical->fresh()->status)->toBe(Booking::STATUS_CONFIRMED)
+            ->and($acceptedAfter->status)->toBe(Booking::STATUS_PENDING_PAYMENT)
+            ->and($acceptedAfter->pending_expires_at?->toIso8601String())->toBe($pending->pending_expires_at?->toIso8601String())
+            ->and($acceptedAfter->departure_snapshot)->toBe($pending->departure_snapshot)
+            ->and($tour->fresh()->acceptsNewBookings())->toBe($supplierChange !== 'disable');
     } finally {
         while (DB::transactionLevel() > 0) {
             DB::rollBack();
@@ -603,6 +698,7 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
             $bookingIds = DB::table('bookings')->where('tour_id', $tour->id)->pluck('id');
             if ($bookingIds->isNotEmpty()) {
                 DB::table('booking_audit_logs')->whereIn('booking_id', $bookingIds)->delete();
+                DB::table('payment_intent_requests')->whereIn('booking_id', $bookingIds)->delete();
                 DB::table('payments')->whereIn('booking_id', $bookingIds)->delete();
             }
             DB::table('bookings')->where('tour_id', $tour->id)->delete();
@@ -610,6 +706,8 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
             DB::table('pricing_tiers')->where('tour_id', $tour->id)->delete();
             DB::table('tour_options')->where('tour_id', $tour->id)->delete();
             DB::table('availability_rules')->where('tour_id', $tour->id)->delete();
+            DB::table('governance_audit_logs')->where('actor_id', $partnerUser->id)
+                ->where('target_id', $tour->id)->where('action', 'tour.availability_updated')->delete();
             $tour->delete();
         }
         $partner?->delete();
@@ -620,27 +718,36 @@ test('real PostgreSQL concurrency prevents overbooking on the final seat of an e
         DB::setDefaultConnection($previousDefault);
         DB::purge('egm005_dep_race');
     }
+})->with(['none', 'disable', 'withdraw']);
+
+test('it requires a departure selection when an option offers two start times', function () {
+    $later = app(TourDepartureService::class)->createDeparture($this->tour, $this->option, [
+        'local_date' => $this->departure->local_date,
+        'local_time' => '16:00',
+        'timezone' => 'Europe/Rome',
+    ]);
+    Sanctum::actingAs($this->travelerUser, ['traveler']);
+    $payload = [
+        'tour_slug' => $this->tour->slug,
+        'tour_date' => $this->departure->local_date,
+        'tour_option_id' => $this->option->id,
+        'participant_count' => 2,
+        'locale' => 'en',
+    ];
+    $headers = ['Idempotency-Key' => '11999999-9999-4999-8999-999999999999'];
+
+    $this->postJson('/api/public/bookings', $payload, $headers)
+        ->assertUnprocessable()
+        ->assertJsonPath('code', 'DEPARTURE_REQUIRED_FOR_DATE')
+        ->assertJsonValidationErrors('tour_departure_id');
+    expect($this->tour->bookings()->count())->toBe(0);
+
+    $this->postJson('/api/public/bookings', $payload + ['tour_departure_id' => $later->id], $headers)
+        ->assertCreated()
+        ->assertJsonPath('data.departure.id', $later->id);
 });
 
-test('it rejects omitting tour_departure_id when the selected option has active departures', function () {
-    $dto = new CreateBookingDTO(
-        tourSlug: $this->tour->slug,
-        tourDate: $this->departure->local_date,
-        participantCount: 2,
-        locale: 'en',
-        idempotencyKey: 'aaaaaaaa-1111-4111-8111-111111111111',
-        travelerId: $this->travelerUser->id,
-        pageLoadPrice: 5000,
-        tourOptionId: $this->option->id,
-        tourDepartureId: null,
-    );
-
-    expect(fn () => app(CreateBookingAction::class)->execute($dto))
-        ->toThrow(ValidationException::class);
-});
-
-test('late payment webhook does not resurrect an expired departure hold after seats are taken', function () {
-    // Booking 1 held 4 of 6 seats, then expired 5 minutes ago
+test('late capture records a refund obligation without reviving the booking or changing other purchased facts', function () {
     $expiredPending = Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $this->travelerUser->id,
@@ -671,8 +778,7 @@ test('late payment webhook does not resurrect an expired departure hold after se
         'status' => 'succeeded',
     ]);
 
-    // Meanwhile Booking 2 took 4 seats on the same departure (only 2 remain)
-    Booking::create([
+    $existing = Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => $this->partnerUser->id,
         'tour_id' => $this->tour->id,
@@ -691,11 +797,15 @@ test('late payment webhook does not resurrect an expired departure hold after se
         'locale' => 'en',
     ]);
 
-    app(ConfirmBookingOnPayment::class)->handle(new PaymentSucceeded($payment, $expiredPending));
+    $existingBefore = $existing->fresh()->getRawOriginal();
+    app(ConfirmBookingOnPayment::class)->handle(new PaymentSucceeded($payment, $expiredPending,
+        new ChargeFacts('ch_late_exp_123', $payment->stripe_payment_intent_id, 18000, 'EUR', 'platform', false)));
 
     expect($expiredPending->fresh()->status)->toBe(Booking::STATUS_EXPIRED)
-        ->and($this->departure->fresh()->reservedCapacity())->toBe(4)
-        ->and($this->departure->fresh()->remainingCapacity())->toBe(2);
+        ->and($existing->fresh()->getRawOriginal())->toBe($existingBefore)
+        ->and($this->departure->fresh()->capacity)->toBe(6)
+        ->and($this->tour->fresh()->availability_enabled)->toBeTrue()
+        ->and(RefundCommand::query()->where('booking_id', $expiredPending->id)->count())->toBe(1);
 });
 
 test('canCancel uses authoritative departure UTC starts_at for non-UTC timezones', function () {
@@ -737,20 +847,18 @@ test('canCancel uses authoritative departure UTC starts_at for non-UTC timezones
     expect($booking->canCancel())->toBeFalse();
 });
 
-test('it allows booking a same-day departure before cutoff and respects capacity override above option max', function () {
+test('it books a same-day departure before cutoff while ignoring historical capacity above the party limit', function () {
     Carbon::setTestNow(Carbon::now('UTC')->setTime(10, 0, 0));
     try {
-        // Extend tier3 so 8 participants is covered cleanly
-        $this->tier3->update(['max_participants' => null]);
-
         $sameDayDep = TourDeparture::create([
             'tour_id' => $this->tour->id,
             'tour_option_id' => $this->option->id,
             'starts_at' => Carbon::now('UTC')->addHours(4),
             'timezone' => 'UTC',
+            'authored_manually' => true,
             'local_date' => Carbon::now('UTC')->toDateString(),
             'local_time' => '14:00:00',
-            'capacity' => 12, // Capacity override higher than option.group_size_max (6)
+            'capacity' => 12, // Inert historical value.
             'booking_cutoff_hours' => 2,
             'status' => TourDeparture::STATUS_ACTIVE,
         ]);
@@ -767,11 +875,17 @@ test('it allows booking a same-day departure before cutoff and respects capacity
             tourDepartureId: $sameDayDep->id,
         );
 
-        $result = app(CreateBookingAction::class)->execute($dto);
+        $action = app(CreateBookingAction::class);
+        expect(fn () => $action->execute($dto))->toThrow(ValidationException::class);
+        $result = $action->execute(new CreateBookingDTO(
+            tourSlug: $this->tour->slug, tourDate: $sameDayDep->local_date, participantCount: 6,
+            locale: 'en', idempotencyKey: 'bbbbbbbb-2222-4222-8222-222222222222',
+            travelerId: $this->travelerUser->id, tourOptionId: $this->option->id, tourDepartureId: $sameDayDep->id,
+        ));
 
-        expect($result['data']['participant_count'])->toBe(8)
+        expect($result['data']['participant_count'])->toBe(6)
             ->and($result['data']['departure']['id'])->toBe($sameDayDep->id)
-            ->and($sameDayDep->fresh()->reservedCapacity())->toBe(8);
+            ->and($sameDayDep->fresh()->capacity)->toBe(12);
     } finally {
         Carbon::setTestNow();
     }
@@ -829,6 +943,7 @@ test('option without option-level tiers uses option base_price instead of tour-l
         'tour_option_id' => $untieredOption->id,
         'starts_at' => Carbon::now()->addDays(6)->setTime(15, 0, 0)->utc(),
         'timezone' => 'Europe/Rome',
+        'authored_manually' => true,
         'local_date' => Carbon::now()->addDays(6)->toDateString(),
         'local_time' => '15:00:00',
         'capacity' => 6,
@@ -856,7 +971,7 @@ test('option without option-level tiers uses option base_price instead of tour-l
 
 test('option-less tour with tour-level pricing tiers calculates tiered cents without false drift', function () {
     $category = Category::firstOrCreate(['slug' => 's5-booking-cat'], ['name' => 'Booking Cat']);
-    $legacyTour = Tour::create([
+    $legacyTour = Tour::forceCreate([
         'partner_id' => $this->partner->id,
         'category_id' => $category->id,
         'slug' => 'legacy-tiered-' . uniqid(),
@@ -868,10 +983,12 @@ test('option-less tour with tour-level pricing tiers calculates tiered cents wit
         'group_size_max' => 8,
         'price_amount' => 8000,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     AvailabilityRule::create([
         'tour_id' => $legacyTour->id,
         'rule_type' => 'recurring',
+        'timezone' => 'Europe/Rome',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
         'start_time' => '11:00:00',
         'start_date' => Carbon::now()->subDay()->toDateString(),

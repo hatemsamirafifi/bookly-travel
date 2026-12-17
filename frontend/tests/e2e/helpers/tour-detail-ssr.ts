@@ -215,11 +215,13 @@ export async function startSsrHarness(slug: string, readCurrent: () => SsrReadin
   try {
     const handleMockRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       const url = req.url ?? '/';
-      if (req.method === 'GET' && url.startsWith('/tours/')) {
+      const pathname = new URL(url, 'http://127.0.0.1').pathname;
+      const tourPath = `/api/public/tours/${slug}`;
+      if (req.method === 'GET' && pathname.startsWith('/tours/')) {
         await serveCdnMedia(url, res);
         return;
       }
-      if (req.method === 'GET' && url.startsWith(`/api/public/tours/${slug}/reviews`)) {
+      if (req.method === 'GET' && pathname === `${tourPath}/reviews`) {
         // The reviews list is client-side content the fixture does not carry.
         // Relay it to the real application stack only when the controlled
         // tour itself claims reviews (count > 0); fixtures that declare zero
@@ -233,7 +235,15 @@ export async function startSsrHarness(slug: string, readCurrent: () => SsrReadin
         }
         return;
       }
-      if (!url.startsWith(`/api/public/tours/${slug}`)) {
+      if (req.method === 'GET' && pathname === `${tourPath}/departures`) {
+        // These fixtures contain editorial detail. The separate schedule
+        // endpoint returns an empty offer list for the requested month.
+        const current = readCurrent();
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ data: [], availability_enabled: !isControlledStatus(current) && !current.availability.is_unavailable }));
+        return;
+      }
+      if (req.method !== 'GET' || pathname !== tourPath) {
         res.writeHead(404).end();
         return;
       }

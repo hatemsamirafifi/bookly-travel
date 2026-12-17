@@ -72,6 +72,32 @@ beforeEach(function () {
     $this->token = $this->admin->createToken('test')->plainTextToken;
 });
 
+it('returns historical attendance evidence unchanged through the admin audit API', function () {
+    $this->booking->update(['status' => Booking::STATUS_NO_SHOW]);
+    $historical = $this->booking->auditLogs()->create([
+        'actor_type' => 'partner',
+        'actor_id' => $this->partner->id,
+        'action' => 'no_show',
+        'before_state' => Booking::STATUS_CONFIRMED,
+        'after_state' => Booking::STATUS_NO_SHOW,
+        'metadata' => ['source' => 'historical attendance record'],
+    ])->refresh();
+
+    getJson('/api/admin/audit/bookings/' . $this->booking->reference, [
+        'Authorization' => 'Bearer ' . $this->token,
+    ])->assertOk()
+        ->assertJsonFragment([
+            'id' => $historical->id,
+            'action' => 'no_show',
+            'before_state' => Booking::STATUS_CONFIRMED,
+            'after_state' => Booking::STATUS_NO_SHOW,
+            'metadata' => ['source' => 'historical attendance record'],
+        ]);
+
+    expect($historical->fresh()->getAttributes())->toBe($historical->getAttributes())
+        ->and($this->booking->fresh()->status)->toBe(Booking::STATUS_NO_SHOW);
+});
+
 it('returns full chronological audit trail for a booking', function () {
     $response = getJson('/api/admin/audit/bookings/' . $this->booking->reference, [
         'Authorization' => 'Bearer ' . $this->token,

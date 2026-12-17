@@ -13,7 +13,6 @@ Local source and public declarations for `backend/app/Domains/Booking/Actions`.
 - [GetPartnerBookingsAction.php](./GetPartnerBookingsAction.php#L11) declares `GetPartnerBookingsAction`, `GetPartnerBookingsAction::execute()`.
 - [GetTravelerBookingsAction.php](./GetTravelerBookingsAction.php#L9) declares `GetTravelerBookingsAction`, `GetTravelerBookingsAction::execute()`.
 - [TransitionBookingStatusAction.php](./TransitionBookingStatusAction.php#L16) declares `TransitionBookingStatusAction`, `TransitionBookingStatusAction::execute()`.
-- [VerificationAction.php](./VerificationAction.php#L23) declares `VerificationAction`, `VerificationAction::execute()`.
 
 ## Invariants
 
@@ -21,7 +20,7 @@ Local source and public declarations for `backend/app/Domains/Booking/Actions`.
 - `CancelBookingAction::execute` locks the booking and checks traveler ownership. It accepts only confirmed bookings and checks the cancellation cutoff. An already cancelled booking fails the confirmed-status check. [Cancellation guards](./CancelBookingAction.php#L27).
 - `TransitionBookingStatusAction::execute` checks tour ownership, the requested target status, and departure timing before applying a partner transition. [Partner transition](./TransitionBookingStatusAction.php#L22).
 - Booking creation requires an option when the tour has any options. Foreign, unknown, or retired options fail validation on `tour_option_id`. Reusing a key compares traveler, tour, option, date, and participant count. A difference produces HTTP 409. [Option resolution](./CreateBookingAction.php#L266) · [Replay comparison](./CreateBookingAction.php#L310).
-- Partner completion and no-show transitions require a `confirmed` booking whose tour date precedes today. Only `completed` and `no_show` are accepted targets. [Transition guards](./TransitionBookingStatusAction.php#L36).
+- Partner completion requires a `confirmed` booking whose tour date precedes today. The action accepts `completed` and rejects new attendance transitions. It checks the current state under a booking row lock. [Transition guards](./TransitionBookingStatusAction.php#L36).
 
 ## Side Effects
 

@@ -29,6 +29,7 @@ import PriceChangeModal from './PriceChangeModal';
 import StripePaymentForm from './StripePaymentForm';
 import DeterministicPaymentForm from './DeterministicPaymentForm';
 import { createBooking } from '@/lib/api/bookings';
+import { ConflictError } from '@/lib/api/client';
 import { cancelBooking, declinePendingBooking } from '@/lib/api/my-bookings';
 import { getPublicTourDepartures, getTourDetail } from '@/lib/api/tours';
 import { createBookingSchema } from '@/lib/validators/booking';
@@ -139,6 +140,7 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
   const [departures, setDepartures] = useState<PublicTourDeparture[]>([]);
   const [selectedDepartureId, setSelectedDepartureId] = useState<number | null>(null);
   const [departuresLoading, setDeparturesLoading] = useState(false);
+  const [departureQuoteKey, setDepartureQuoteKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -266,6 +268,8 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
   const dateMissing = date === '';
   const dateValid = !dateMissing && isRealCalendarDateString(date);
   const countValid = participants !== null && suppliedCountInvalid === null;
+  const quoteKey = JSON.stringify([tourSlug, date, selectedOptionId, participants, departureParam, bookingAttempt]);
+  const requestedDepartureId = /^\d+$/.test(departureParam) ? Number(departureParam) : null;
 
   useEffect(() => {
     const hasConfiguredOptions = Array.isArray(tour?.options) && tour.options.length > 0;
@@ -294,21 +298,18 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
       .then((res) => {
         if (!active) return;
         const list = Array.isArray(res?.data) ? res.data : [];
+        setDepartureQuoteKey(quoteKey);
         setDepartures(list);
         setSelectedDepartureId((prev) => {
           if (list.length === 0) return null;
+          if (departureParam !== '') {
+            return list.find((d) => d.id === requestedDepartureId && d.is_bookable)?.id ?? null;
+          }
           const prevMatch = prev !== null ? list.find((d) => d.id === prev) : undefined;
-          if (prevMatch && prevMatch.is_bookable && participants <= prevMatch.available_spots) {
+          if (prevMatch && prevMatch.is_bookable) {
             return prevMatch.id;
           }
-          const requestedId = /^\d+$/.test(departureParam) ? Number(departureParam) : null;
-          if (requestedId !== null) {
-            const paramMatch = list.find((d) => d.id === requestedId);
-            if (paramMatch && paramMatch.is_bookable && participants <= paramMatch.available_spots) {
-              return paramMatch.id;
-            }
-          }
-          const firstBookable = list.find((d) => d.is_bookable && participants <= d.available_spots);
+          const firstBookable = list.find((d) => d.is_bookable);
           return firstBookable ? firstBookable.id : null;
         });
       })
@@ -324,12 +325,16 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
     return () => {
       active = false;
     };
-  }, [tour, tourSlug, dateValid, date, selectedOptionId, participants, departureParam, bookingAttempt]);
+  }, [tour, tourSlug, dateValid, date, selectedOptionId, participants, departureParam, requestedDepartureId, quoteKey]);
 
   // The explicit option coordinate (validated at fetch; an unusable carried
   // param keeps re-validating as invalid so the explanation stays truthful).
   const explicitOptionCoordinate =
     suppliedOptionInvalid !== null ? suppliedOptionInvalid : selectedOptionId;
+  const selectedDeparture = departureQuoteKey === quoteKey
+    ? departures.find((item) => item.id === selectedDepartureId && item.local_date === date) ?? null
+    : null;
+  const departureBookable = selectedDeparture?.is_bookable === true && participants !== null;
 
   // Accepted selection view over the refetched tour: the single eligibility
   // owner for option, date bounds, availability, pricing and estimate guards.
@@ -347,6 +352,7 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
           participantCount: participants,
           selectedOptionId: explicitOptionCoordinate,
           todayUtc: effectiveToday,
+          bookableOccurrence: departureBookable,
         })
       : null;
   const viewReasons = selectionView && suppliedCountInvalid === null && dateValid
@@ -361,16 +367,6 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
   // disagree at the safe-integer extremes) and never formatted from invalid
   // data. The estimated total comes straight from the accepted view's
   // display-only estimate; server-confirmed payment totals stay authoritative.
-  const selectedDeparture =
-    departures.find((d) => d.id === selectedDepartureId) ?? null;
-  const hasDepartures = departures.length > 0;
-  const departureBookable =
-    !hasDepartures ||
-    (selectedDeparture !== null &&
-      selectedDeparture.is_bookable &&
-      participants !== null &&
-      participants <= selectedDeparture.available_spots);
-
   const baseDisplay =
     tour !== null && selectionView !== null && selectionView.estimateCents !== null
       ? selectedDeparture
@@ -394,10 +390,14 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
       : null;
 
   const signedOut = !authRestoring && user === null;
-  const bookingPath =
+  const baseBookingPath =
     tour && dateValid && countValid && participants !== null
       ? buildCheckoutUrl(locale, tourSlug, participants, date, selectionView?.selectedOption?.id ?? null)
       : null;
+  const continuationDepartureId = selectedDeparture?.id ?? requestedDepartureId;
+  const bookingPath = baseBookingPath && continuationDepartureId !== null
+    ? `${baseBookingPath}&departure=${encodeURIComponent(String(continuationDepartureId))}`
+    : baseBookingPath;
   const canSubmit =
     !submitting &&
     !departuresLoading &&
@@ -441,6 +441,7 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
         participantCount: count,
         selectedOptionId: explicitOptionCoordinate,
         todayUtc: submitDay,
+        bookableOccurrence: departureBookable,
       });
     if (!fresh || !fresh.canContinue) {
       setError(t('errors.invalidDetails'));
@@ -555,7 +556,14 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
         return;
       }
       if (status === 409) {
-        setError(t('errors.soldOut'));
+        const code = err instanceof ConflictError ? err.errorCode ?? err.message : undefined;
+        if (code === 'TOUR_SALES_DISABLED') {
+          setError(t('errors.tourUnavailable'));
+        } else if (code === 'SCHEDULE_UNAVAILABLE') {
+          setError(t('errors.dateUnavailable'));
+        } else {
+          setError(t('errors.bookingConflict'));
+        }
       } else if (status === 422) {
         setError(t('errors.invalidDetails'));
       } else if (status === 429) {
@@ -751,7 +759,7 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
               locale={locale}
             />
           )}
-          {tour && dateValid && (departuresLoading || hasDepartures) && (
+          {tour && dateValid && (
             <fieldset className="space-y-2.5" data-testid="booking-departures">
               <legend className="text-sm font-medium text-[#0A2540]">
                 {t('departures.heading')}
@@ -761,20 +769,14 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
               ) : (
                 <div className="space-y-2">
                   {departures.map((dep) => {
-                    const partySize = participants ?? 1;
-                    const enoughSeats = partySize <= dep.available_spots;
-                    const selectable = dep.is_bookable && enoughSeats;
+                    const selectable = dep.is_bookable;
                     const isChecked = selectedDepartureId === dep.id;
                     const unitFormatted = formatCurrency(
                       dep.pricing.unit_price_cents,
                       dep.pricing.currency,
                       locale,
                     );
-                    const statusLabel = dep.available_spots <= 0 || !enoughSeats
-                      ? t('departures.soldOut')
-                      : !dep.is_bookable
-                        ? t('departures.cutoffClosed')
-                        : t('departures.spotsLeft', { count: dep.available_spots });
+                    const statusLabel = dep.is_bookable ? t('departures.available') : t('departures.cutoffClosed');
 
                     return (
                       <label
@@ -799,6 +801,7 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
                           <div>
                             <p className="font-semibold text-[#0A2540]">
                               {dep.local_time.slice(0, 5)} ({dep.timezone})
+                              {dep.experience_end_date && dep.experience_end_date !== dep.local_date && ` · ${dep.local_date} – ${dep.experience_end_date}`}
                             </p>
                             <p className="text-xs text-gray-700">
                               {statusLabel}
@@ -814,7 +817,7 @@ export default function BookingForm({ locale, todayUtc }: BookingFormProps) {
                   })}
                   {!departureBookable && (
                     <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
-                      {departures.some((d) => d.is_bookable && (participants ?? 1) <= d.available_spots)
+                      {departures.some((d) => d.is_bookable)
                         ? t('departures.selectPrompt')
                         : t('departures.noBookable')}
                     </p>

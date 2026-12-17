@@ -178,7 +178,7 @@ it('returns only approved public operator fields and visible-review aggregates',
         'tax_id' => 'SECRET-TAX',
         'payout_iban' => 'IT60X0542811101000000123456',
     ]);
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $this->category->id,
         'partner_id' => $partner->id,
         'price_amount' => 5000,
@@ -190,9 +190,12 @@ it('returns only approved public operator fields and visible-review aggregates',
         'group_size_min' => 1,
         'group_size_max' => 8,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     TourTranslation::create(['tour_id' => $tour->id, 'locale' => 'en', 'title' => 'Operator Tour', 'description' => 'A guided visit.']);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id, 'rule_type' => 'specific_date',
         'start_date' => now()->addWeek()->toDateString(), 'capacity' => 8,
     ]);
@@ -252,16 +255,19 @@ it('ranks only published bookable related tours by destination then category the
     $partner = makePartner();
     $otherCategory = Category::create(['name' => 'Other', 'slug' => 'other', 'is_active' => true]);
     $makeTour = function (string $slug, string $location, int $categoryId, string $status = 'published', bool $available = true) use ($partner): Tour {
-        $tour = Tour::create([
+        $tour = Tour::forceCreate([
             'category_id' => $categoryId, 'partner_id' => $partner->id,
             'price_amount' => 5000, 'slug' => $slug,
             'location' => $location, 'location_slug' => str_contains($location, 'Rome') ? 'rome' : 'florence',
             'duration_minutes' => 180, 'duration_label' => '3 hours',
             'group_size_min' => 1, 'group_size_max' => 8, 'status' => $status,
+            'availability_enabled' => $available,
         ]);
         TourTranslation::create(['tour_id' => $tour->id, 'locale' => 'en', 'title' => $slug, 'description' => 'A guided visit.']);
         if ($available) {
             AvailabilityRule::create([
+                'timezone' => 'UTC',
+                'start_time' => '09:00:00',
                 'tour_id' => $tour->id, 'rule_type' => 'specific_date',
                 'start_date' => now()->addWeek()->toDateString(), 'capacity' => 8,
             ]);
@@ -437,7 +443,7 @@ it('marks a published tour with no upcoming availability as unavailable (F2)', f
 });
 
 it('serves a fully bookable published tour as available (F2)', function () {
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $this->category->id,
         'partner_id' => makePartner()->id,
         'price_amount' => 5000,
@@ -449,12 +455,15 @@ it('serves a fully bookable published tour as available (F2)', function () {
         'group_size_min' => 1,
         'group_size_max' => 10,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     TourTranslation::create([
         'tour_id' => $tour->id, 'locale' => 'en', 'title' => 'Bookable',
         'description' => 'x', 'highlights' => [], 'inclusions' => [], 'exclusions' => [],
     ]);
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6],

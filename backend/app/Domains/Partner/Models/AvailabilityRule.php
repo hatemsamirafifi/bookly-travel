@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AvailabilityRule extends Model
 {
+    protected $hidden = ['capacity'];
+
     protected $fillable = [
         'tour_id',
         'rule_type',
@@ -16,6 +18,9 @@ class AvailabilityRule extends Model
         'start_time',
         'start_date',
         'end_date',
+        'timezone',
+        'calendar_days',
+        'retired_at',
         'capacity',
     ];
 
@@ -26,6 +31,8 @@ class AvailabilityRule extends Model
             'start_time' => 'datetime:H:i:s',
             'start_date' => 'date',
             'end_date' => 'date',
+            'calendar_days' => 'integer',
+            'retired_at' => 'datetime',
             'capacity' => 'integer',
         ];
     }

@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { createIsolatedTravelerContext, isolatedTravelerEmail } from './partner/tour-content-helpers';
 
 test.describe('Booking Flow', () => {
   const TOUR = 'hidden-gems-rome-walking-tour';
@@ -80,13 +81,7 @@ test.describe('Booking Flow', () => {
     await expect(page.getByText('€90.00')).toBeVisible();
   });
 
-  /**
-   * A bookable date far enough out that no other suite touches it. The date
-   * is derived per-run from the backend's own availability window. Owned
-   * bookings are cancelled in `finally`, releasing their held capacity.
-   * Index 31 (~a month out) is used rather than index 0 so TestSprite TC002
-   * (which books the next available date) never competes for the same spots.
-   */
+  /** Use an offered date far enough out for owned bookings to be cancelled during cleanup. */
   async function futureBookableDate(request: APIRequestContext): Promise<string> {
     const res = await request.get(`/api/public/tours/${TOUR}?locale=en`);
     if (!res.ok()) {
@@ -101,94 +96,110 @@ test.describe('Booking Flow', () => {
     return dates[31];
   }
 
-  test('completes checkout, payment, confirmation, and an idempotent replay', async ({ page, request }) => {
-    const availableDate = await futureBookableDate(request);
+  test('completes checkout, payment, confirmation, and an idempotent replay', async ({ browser, baseURL, viewport, isMobile, hasTouch }) => {
+    test.setTimeout(90000);
+    const context = await createIsolatedTravelerContext(browser, 'checkout', { baseURL, viewport, isMobile, hasTouch });
+    const page = await context.newPage();
+    const request = context.request;
     let bookingRequest: { body: string; headers: Record<string, string> } | undefined;
     let ownedReference: string | null = null;
 
     try {
-    page.on('request', (outgoingRequest) => {
-      if (outgoingRequest.method() !== 'POST' || !outgoingRequest.url().endsWith('/api/public/bookings')) {
-        return;
-      }
+      const availableDate = await futureBookableDate(request);
+      page.on('request', (outgoingRequest) => {
+        if (outgoingRequest.method() !== 'POST' || !outgoingRequest.url().endsWith('/api/public/bookings')) {
+          return;
+        }
 
-      bookingRequest = {
-        body: outgoingRequest.postData() ?? '{}',
-        headers: outgoingRequest.headers(),
-      };
-    });
+        bookingRequest = {
+          body: outgoingRequest.postData() ?? '{}',
+          headers: outgoingRequest.headers(),
+        };
+      });
 
-    await page.goto(`/en/booking?tour=${TOUR}&date=${availableDate}&participants=2`);
-    await expect(page.getByText('2', { exact: true })).toBeVisible();
+      await page.goto(`/en/booking?tour=${TOUR}&date=${availableDate}&participants=2`);
+      await expect(page.getByText('2', { exact: true })).toBeVisible();
 
-    const [createResponse] = await Promise.all([
-      page.waitForResponse(
-        (resp) =>
-          resp.request().method() === 'POST' &&
-          resp.url().endsWith('/api/public/bookings'),
-      ),
-      page.getByRole('button', { name: /Confirm & Pay/i }).click(),
-    ]);
-    const createBody = await createResponse.json();
-    ownedReference = createBody?.data?.reference ?? null;
-    expect(createResponse.ok(), `Booking creation returned HTTP ${createResponse.status()}`).toBe(true);
-    expect(ownedReference).toBeTruthy();
-    await expect(page.getByText('Local test gateway. No card or external charge is used.')).toBeVisible();
+      const [createResponse] = await Promise.all([
+        page.waitForResponse(
+          (resp) =>
+            resp.request().method() === 'POST' &&
+            resp.url().endsWith('/api/public/bookings'),
+        ),
+        page.getByRole('button', { name: /Confirm & Pay/i }).click(),
+      ]);
+      const createBody = await createResponse.json();
+      ownedReference = createBody?.data?.reference ?? null;
+      expect(createResponse.ok(), `Booking creation returned HTTP ${createResponse.status()}`).toBe(true);
+      expect(ownedReference).toBeTruthy();
+      await expect(page.getByText('Local test gateway. No card or external charge is used.')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Complete test payment' }).click();
-    await expect(page).toHaveURL(/\/en\/booking\/confirmation\?ref=/);
-    await expect(page.getByRole('heading', { name: 'Booking Confirmed!' })).toBeVisible();
-    await expect(page.getByText('confirmed', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Complete test payment' }).click();
+      await expect(page).toHaveURL(/\/en\/booking\/confirmation\?ref=/);
+      await expect(page.getByRole('heading', { name: 'Booking Confirmed!' })).toBeVisible();
+      await expect(page.getByText('confirmed', { exact: true })).toBeVisible();
 
-    expect(bookingRequest).toBeDefined();
-    const originalReference = new URL(page.url()).searchParams.get('ref');
-    expect(originalReference).toBe(ownedReference);
+      expect(bookingRequest).toBeDefined();
+      const originalReference = new URL(page.url()).searchParams.get('ref');
+      expect(originalReference).toBe(ownedReference);
 
-    const replayResponse = await request.post('/api/public/bookings', {
-      data: JSON.parse(bookingRequest!.body),
-      headers: {
-        Authorization: bookingRequest!.headers.authorization,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': bookingRequest!.headers['idempotency-key'],
-      },
-    });
-    expect(replayResponse.ok()).toBeTruthy();
-    const replay = await replayResponse.json();
-    expect(replay.data.reference).toBe(originalReference);
+      const replayResponse = await request.post('/api/public/bookings', {
+        data: JSON.parse(bookingRequest!.body),
+        headers: {
+          Authorization: bookingRequest!.headers.authorization,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': bookingRequest!.headers['idempotency-key'],
+        },
+      });
+      expect(replayResponse.ok()).toBeTruthy();
+      const replay = await replayResponse.json();
+      expect(replay.data.reference).toBe(originalReference);
 
-    await page.reload();
-    await expect(page.getByRole('heading', { name: 'Booking Confirmed!' })).toBeVisible();
-    await expect(page.getByText(originalReference!, { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Booking Confirmed!' })).toBeVisible();
+      await expect(page.getByText(originalReference!, { exact: true })).toBeVisible();
     } finally {
-      await cancelOwnedBooking(page, request, ownedReference);
+      try {
+        await cancelOwnedBooking(page, request, ownedReference);
+      } finally {
+        await context.close();
+      }
     }
   });
 
   for (const rejection of [
-    { status: 409, expected: 'This tour date is sold out. Please select a different date.' },
-    { status: 422, expected: 'Invalid booking details. Please check your selection.' },
+    { status: 409, responses: [
+      { message: 'SCHEDULE_UNAVAILABLE', expected: 'This tour date is no longer available. Please select a different date.' },
+      { message: 'TOUR_SALES_DISABLED', expected: 'This tour is not accepting new bookings right now.' },
+      { message: 'Private upstream details', expected: 'The booking could not be completed. Please review your selection and try again.' },
+    ] },
+    { status: 422, responses: [
+      { message: 'Private upstream details', expected: 'Invalid booking details. Please check your selection.' },
+    ] },
   ]) test(`server ${rejection.status} rejects an initially valid selection without replacing it`, async ({ page, request }) => {
     const availableDate = await futureBookableDate(request);
     let posts = 0;
     await page.route('**/api/public/bookings', (route) => {
-      posts += 1;
+      const { message } = rejection.responses[posts++];
       return route.fulfill({
         status: rejection.status,
         contentType: 'application/json',
-        body: JSON.stringify({ message: 'Private upstream inventory details' }),
+        body: JSON.stringify({ message }),
       });
     });
 
     const selectionUrl = `/en/booking?tour=${TOUR}&date=${availableDate}&participants=2`;
     await page.goto(selectionUrl);
     const submit = page.getByRole('button', { name: /Confirm & Pay/i });
-    await expect(submit).toBeEnabled();
-    await submit.click();
-    await expect(page.locator('main#main-content').getByRole('alert')).toHaveText(rejection.expected);
-    await expect(page).toHaveURL(selectionUrl);
-    await expect(page.getByText('Private upstream inventory details')).toHaveCount(0);
-    await expect(page.getByText('Local test gateway. No card or external charge is used.')).toHaveCount(0);
-    expect(posts).toBe(1);
+    for (const { message, expected } of rejection.responses) {
+      await expect(submit).toBeEnabled();
+      await submit.click();
+      await expect(page.locator('main#main-content').getByRole('alert')).toHaveText(expected);
+      await expect(page).toHaveURL(selectionUrl);
+      await expect(page.getByText(message, { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Local test gateway. No card or external charge is used.')).toHaveCount(0);
+    }
+    expect(posts).toBe(rejection.responses.length);
   });
 
   test('blocks an unoffered date locally without posting', async ({ page, request }) => {
@@ -254,69 +265,91 @@ test.describe('Booking Flow', () => {
     );
   });
 
-  test('expired session recovers through login with the full selection and no duplicate submit', async ({ page, request }) => {
-    const availableDate = await futureBookableDate(request);
+  test('expired session recovers through login with the full selection and no duplicate submit', async ({ browser, baseURL, viewport, isMobile, hasTouch }) => {
+    test.setTimeout(90000);
+    const context = await createIsolatedTravelerContext(browser, 'session-recovery', { baseURL, viewport, isMobile, hasTouch });
+    const page = await context.newPage();
+    const request = context.request;
     let postCount = 0;
     let ownedReference: string | null = null;
     try {
-    await page.route('**/api/public/bookings', async (route) => {
-      postCount += 1;
-      if (postCount === 1) {
-        await route.fulfill({
-          status: 401,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: 'Unauthenticated.' }),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-    await page.goto(`/en/booking?tour=${TOUR}&date=${availableDate}&participants=2`);
-    await page.getByRole('button', { name: /Confirm & Pay/i }).click();
+      const availableDate = await futureBookableDate(request);
+      const offers = await request.get(`/api/public/tours/${TOUR}/departures?date_from=${availableDate}&date_to=${availableDate}&participants=2`);
+      expect(offers.ok()).toBe(true);
+      const departure = (await offers.json()).data.find((offer: { is_bookable: boolean }) => offer.is_bookable);
+      expect(departure).toBeDefined();
+      const selection = {
+        tour: TOUR,
+        date: availableDate,
+        participants: '2',
+        departure: String(departure.id),
+        ...(departure.tour_option_id === null ? {} : { option: String(departure.tour_option_id) }),
+      };
+      const selectionUrl = `/en/booking?${new URLSearchParams(selection)}`;
+      await page.route('**/api/public/bookings', async (route) => {
+        postCount += 1;
+        if (postCount === 1) {
+          await route.fulfill({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({ message: 'Unauthenticated.' }),
+          });
+        } else {
+          await route.continue();
+        }
+      });
+      await page.goto(selectionUrl);
+      await page.getByRole('button', { name: /Confirm & Pay/i }).click();
 
-    // Bounded recovery: safe login keeps the full selection and notices expiry.
-    await expect(page).toHaveURL(/\/en\/auth\/login\?sessionExpired=1&returnUrl=/);
-    expect(new URL(page.url()).searchParams.get('returnUrl')).toBe(
-      `/en/booking?tour=${TOUR}&participants=2&date=${availableDate}`,
-    );
-    await expect(page.getByText(/session has expired/i)).toBeVisible();
+      // Bounded recovery: safe login keeps the full selection and notices expiry.
+      await expect(page).toHaveURL(/\/en\/auth\/login\?sessionExpired=1&returnUrl=/);
+      const returnUrl = new URL(new URL(page.url()).searchParams.get('returnUrl') ?? '/', page.url());
+      expect(returnUrl.pathname).toBe('/en/booking');
+      expect(Object.fromEntries(returnUrl.searchParams)).toEqual(selection);
+      await expect(page.getByText(/session has expired/i)).toBeVisible();
 
-    // Re-authenticate with the seeded traveler; the full query returns intact.
-    await page.fill('input[name="email"]', 'test@example.com');
-    await page.fill('input[name="password"]', 'Password123!');
-    await page.click('button[type="submit"]');
-    await expect(page).toHaveURL(new RegExp(`/en/booking\\?tour=${TOUR}`));
+      // Re-authenticate with the seeded traveler; the full query returns intact.
+      await page.fill('input[name="email"]', isolatedTravelerEmail('session-recovery', isMobile));
+      await page.fill('input[name="password"]', 'Password123!');
+      await page.click('button[type="submit"]');
+      await expect(page).toHaveURL(new RegExp(`/en/booking\\?tour=${TOUR}`));
+      expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(selection);
 
-    // Selections intact with no automatic submission after recovery.
-    await expect(page.getByText('2', { exact: true })).toBeVisible();
-    expect(postCount).toBe(1);
+      // Selections intact with no automatic submission after recovery.
+      await expect(page.getByText('2', { exact: true })).toBeVisible();
+      expect(postCount).toBe(1);
 
-    // Explicit resubmit proceeds to the deterministic payment step. The owned
-    // reference is captured synchronously from the successful create response
-    // so a later payment failure still leaves the exact owned reference.
-    const [createResponse] = await Promise.all([
-      page.waitForResponse(
-        (resp) =>
-          resp.request().method() === 'POST' &&
-          resp.url().endsWith('/api/public/bookings'),
-      ),
-      page.getByRole('button', { name: /Confirm & Pay/i }).click(),
-    ]);
-    const createBody = await createResponse.json();
-    ownedReference = createBody?.data?.reference ?? null;
-    expect(createResponse.ok(), `Booking creation returned HTTP ${createResponse.status()}`).toBe(true);
-    expect(ownedReference).toBeTruthy();
-    await expect(page.getByText('Local test gateway. No card or external charge is used.')).toBeVisible();
-    expect(postCount).toBe(2);
+      // Explicit resubmit proceeds to the deterministic payment step. The owned
+      // reference is captured synchronously from the successful create response
+      // so a later payment failure still leaves the exact owned reference.
+      const [createResponse] = await Promise.all([
+        page.waitForResponse(
+          (resp) =>
+            resp.request().method() === 'POST' &&
+            resp.url().endsWith('/api/public/bookings'),
+        ),
+        page.getByRole('button', { name: /Confirm & Pay/i }).click(),
+      ]);
+      const createBody = await createResponse.json();
+      ownedReference = createBody?.data?.reference ?? null;
+      expect(createResponse.ok(), `Booking creation returned HTTP ${createResponse.status()}`).toBe(true);
+      expect(ownedReference).toBeTruthy();
+      expect(createBody.data.departure.id).toBe(departure.id);
+      await expect(page.getByText('Local test gateway. No card or external charge is used.')).toBeVisible();
+      expect(postCount).toBe(2);
 
-    // Complete the deterministic payment on the same reference before cleanup:
-    // cancellation requires a confirmed booking, not pending_payment.
-    await page.getByRole('button', { name: 'Complete test payment' }).click();
-    await expect(page).toHaveURL(/\/en\/booking\/confirmation\?ref=/);
-    await expect(page.getByRole('heading', { name: 'Booking Confirmed!' })).toBeVisible();
-    expect(new URL(page.url()).searchParams.get('ref')).toBe(ownedReference);
+      // Complete the deterministic payment on the same reference before cleanup:
+      // cancellation requires a confirmed booking, not pending_payment.
+      await page.getByRole('button', { name: 'Complete test payment' }).click();
+      await expect(page).toHaveURL(/\/en\/booking\/confirmation\?ref=/);
+      await expect(page.getByRole('heading', { name: 'Booking Confirmed!' })).toBeVisible();
+      expect(new URL(page.url()).searchParams.get('ref')).toBe(ownedReference);
     } finally {
-      await cancelOwnedBooking(page, request, ownedReference);
+      try {
+        await cancelOwnedBooking(page, request, ownedReference);
+      } finally {
+        await context.close();
+      }
     }
   });
 });

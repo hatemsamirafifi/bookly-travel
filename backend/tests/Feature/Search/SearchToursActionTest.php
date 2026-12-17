@@ -72,14 +72,17 @@ it('scopes facet counts to bookable tours only (F5)', function () {
     $partner = makePartner()->id;
 
     // Bookable: published, priced, with an upcoming availability rule.
-    $bookable = Tour::withoutEvents(fn () => Tour::create([
+    $bookable = Tour::withoutEvents(fn () => Tour::forceCreate([
         'category_id' => $category->id, 'partner_id' => $partner,
         'price_amount' => 5000, 'slug' => 'bookable',
         'location' => 'Rome, Italy', 'location_slug' => 'rome',
         'duration_minutes' => 240, 'duration_label' => '4 hours',
         'group_size_min' => 1, 'group_size_max' => 10, 'status' => 'published',
+        'availability_enabled' => true,
     ]));
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $bookable->id, 'rule_type' => 'recurring',
         'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'capacity' => 10,
     ]);

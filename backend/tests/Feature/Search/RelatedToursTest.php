@@ -52,7 +52,7 @@ beforeEach(function () {
  */
 function makeRelatedTour(Category $category, Partner $partner, string $slug, string $locationSlug = 'rome', string $status = 'published'): Tour
 {
-    $tour = Tour::create([
+    $tour = Tour::forceCreate([
         'category_id' => $category->id,
         'partner_id' => $partner->id,
         'price_amount' => 5000,
@@ -64,6 +64,7 @@ function makeRelatedTour(Category $category, Partner $partner, string $slug, str
         'group_size_min' => 1,
         'group_size_max' => 8,
         'status' => $status,
+        'availability_enabled' => true,
     ]);
     TourTranslation::create([
         'tour_id' => $tour->id,
@@ -83,6 +84,8 @@ function addFutureRule(Tour $tour, int $days = 7): string
 {
     $date = now()->addDays($days)->toDateString();
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $tour->id,
         'rule_type' => 'specific_date',
         'start_date' => $date,
@@ -141,6 +144,8 @@ it('excludes the current, unpublished and unbookable tours while ranking destina
     makeRelatedTour($this->category, $partner, 'related-norules');
     $expired = makeRelatedTour($this->category, $partner, 'related-expired');
     AvailabilityRule::create([
+        'timezone' => 'UTC',
+        'start_time' => '09:00:00',
         'tour_id' => $expired->id,
         'rule_type' => 'specific_date',
         'start_date' => now()->subDay()->toDateString(),
@@ -165,6 +170,8 @@ it('finds valid recommendations beyond more than 32 leading ineligible candidate
     for ($i = 1; $i <= 33; $i++) {
         $expired = makeRelatedTour($this->category, $partner, "related-filler-{$i}");
         AvailabilityRule::create([
+            'timezone' => 'UTC',
+            'start_time' => '09:00:00',
             'tour_id' => $expired->id,
             'rule_type' => 'specific_date',
             'start_date' => now()->subDay()->toDateString(),

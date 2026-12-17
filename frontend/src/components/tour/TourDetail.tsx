@@ -5,6 +5,7 @@ import {
   type DetailSectionId,
 } from '@/lib/tours/detail-presentation';
 import TourGallery from './TourGallery';
+import DatesAndPrices from './DatesAndPrices';
 import TourReviews from './TourReviews';
 import TourBookingController from './TourBookingController';
 import { useTranslations } from 'next-intl';
@@ -113,6 +114,8 @@ export default function TourDetail({ tour, locale, todayUtc }: TourDetailProps) 
             difficulty={tour.difficulty_level}
             guideLanguages={tour.guide_languages}
           />
+
+          <DatesAndPrices tour={tour} locale={locale} today={todayUtc ?? new Date().toISOString().slice(0, 10)} />
 
           {present.has('highlights') && (
             <TourHighlights items={tour.highlights} contentLocale={tour.content_locale} />

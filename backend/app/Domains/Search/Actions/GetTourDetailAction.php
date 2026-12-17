@@ -3,13 +3,13 @@
 namespace App\Domains\Search\Actions;
 
 use App\Domains\Partner\Models\PricingTier;
+use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Partner\Services\TourTranslationService;
 use App\Domains\Search\Services\TourPublicProjectionService;
 use App\Models\Tour;
 use App\Models\TourOption;
 use App\Models\TourTranslation;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class GetTourDetailAction
@@ -18,6 +18,7 @@ class GetTourDetailAction
         private readonly TourTranslationService $translationService,
         private readonly GetPublicOperatorSummaryAction $operatorSummary,
         private readonly GetRelatedToursAction $relatedTours,
+        private readonly TourDepartureService $departures,
     ) {}
 
     public function execute(string $slug, string $locale): array
@@ -53,7 +54,7 @@ class GetTourDetailAction
             'pricingTiers', 'options.translations', 'options.pricingTiers',
             'partnerRecord' => fn ($query) => $query->select(['id', 'onboarding_status', 'is_active']),
             'partnerRecord.profile' => fn ($query) => $query->select(['id', 'partner_id', 'company_name', 'business_description', 'logo_url']),
-            'availabilityRules', 'availabilityExceptions',
+            'availabilityRules', 'availabilityExceptions', 'scheduleDepartureProjection',
         ]);
 
         if ($tour->status !== 'published') {
@@ -186,7 +187,7 @@ class GetTourDetailAction
 
         $tourLevelTiers = $tour->pricingTiers->whereNull('tour_option_id')->values();
         $optionObjects = $activeOptions
-            ->map(fn (TourOption $option): array => $this->buildOptionObject($tour, $option, $locale, $availableDates))
+            ->map(fn (TourOption $option): array => $this->buildOptionObject($tour, $option, $locale))
             ->all();
 
         $data = [
@@ -232,12 +233,7 @@ class GetTourDetailAction
                 'tiered_pricing' => $this->buildTieredPricingPayload($tourLevelTiers, $tour->currency()),
             ],
             'availability' => [
-                // Bookings require a strictly-future tour_date (CreateBookingAction
-                // rejects today and past dates), so the date the UI uses to deep-link
-                // into the booking form must also be strictly future. The index-level
-                // approximation in upcomingAvailableDates() can still include today
-                // for search visibility; filter it out of the bookable hint only.
-                'next_available_date' => $this->firstFutureDate($availableDates),
+                'next_available_date' => $availableDates[0] ?? null,
                 'available_dates' => $availableDates,
                 'is_unavailable' => $isUnavailable,
             ],
@@ -354,14 +350,10 @@ class GetTourDetailAction
         Tour $tour,
         TourOption $option,
         string $locale,
-        array $tourDates,
     ): array {
         $text = $this->translationService->localizedOptionText($tour, $option, $locale);
 
-        $dates = array_values(array_filter(
-            $tourDates,
-            fn (string $date): bool => $option->coversWeekday(Carbon::parse($date))
-        ));
+        $dates = $this->departures->projectedDates($tour, 90, 60, $option);
 
         $priceAmount = (int) $option->price_amount;
 
@@ -381,7 +373,7 @@ class GetTourDetailAction
                 'tiered_pricing' => $this->buildTieredPricingPayload($option->pricingTiers, $tour->currency()),
             ],
             'availability' => [
-                'next_available_date' => $this->firstFutureDate($dates),
+                'next_available_date' => $dates[0] ?? null,
                 'available_dates' => $dates,
                 'is_unavailable' => $dates === [],
             ],
@@ -390,26 +382,6 @@ class GetTourDetailAction
                 'max' => $option->effectiveCapacity($tour),
             ],
         ];
-    }
-
-    /**
-     * First available date strictly after today, or null. The booking form
-     * deep-link date must satisfy CreateBookingAction's "future date" rule,
-     * which rejects today's date.
-     *
-     * @param  array<int, string>  $dates
-     */
-    protected function firstFutureDate(array $dates): ?string
-    {
-        $tomorrow = now()->addDay()->toDateString();
-
-        foreach ($dates as $date) {
-            if ($date >= $tomorrow) {
-                return $date;
-            }
-        }
-
-        return null;
     }
 
     protected function buildSeoMetadata(Tour $tour, ?TourTranslation $translation, string $locale): array

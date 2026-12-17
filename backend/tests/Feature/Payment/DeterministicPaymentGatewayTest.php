@@ -7,7 +7,9 @@ use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Models\FinancialLedgerEntry;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Services\DeterministicPaymentGateway;
+use App\Mail\BookingConfirmedMail;
 use App\Models\User;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -68,6 +70,16 @@ it('completes the authenticated booking payment path exactly once', function () 
         ->and(FinancialLedgerEntry::where('booking_id', $booking->id)->count())->toBe(1)
         ->and(BookingAuditLog::where('booking_id', $booking->id)->where('action', 'payment_confirmed')->count())->toBe(1);
     Queue::assertPushed(SendBookingConfirmationEmail::class, 1);
+
+    Mail::fake();
+    Queue::pushed(SendBookingConfirmationEmail::class)->sole()->handle();
+
+    Mail::assertSent(BookingConfirmedMail::class, 1);
+    $booking->refresh();
+    expect($booking->confirmation_email_sent_at)->not->toBeNull()
+        ->and($booking->voucher_generated_at)->toBeNull()
+        ->and($booking->voucher_content_hash)->toBeNull()
+        ->and(file_exists(storage_path("app/vouchers/voucher-{$reference}.pdf")))->toBeFalse();
 });
 
 it('keeps payment confirmation owner scoped and secret bound', function () {

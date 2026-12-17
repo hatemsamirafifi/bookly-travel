@@ -299,6 +299,27 @@ describe('TourGallery mobile rail', () => {
     expect(screen.getByText('4 of 7')).toBeInTheDocument();
   });
 
+  it('reverses an arrow move without treating an intermediate native scroll as a new selection', () => {
+    render(<TourGallery images={[1, 2, 3, 4, 5].map((n) => photo(n))} title="Rome walk" contentLocale="en" />);
+    const scroller = track();
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 800 });
+    scroller.scrollTo = jest.fn();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
+    expect(screen.getByText('2 of 5')).toBeInTheDocument();
+    scroller.scrollLeft = 120;
+    fireEvent.scroll(scroller);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous image' }));
+    expect(scroller.scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
+    expect(screen.getByText('1 of 5')).toBeInTheDocument();
+
+    fireEvent.pointerDown(scroller);
+    scroller.scrollLeft = 1600;
+    fireEvent.scroll(scroller);
+    expect(screen.getByText('3 of 5')).toBeInTheDocument();
+  });
+
   it('uses instant programmatic scrolls when reduced motion is preferred', () => {
     reducedMotion = true;
     render(<TourGallery images={[1, 2, 3].map((n) => photo(n))} title="Rome walk" contentLocale="en" />);

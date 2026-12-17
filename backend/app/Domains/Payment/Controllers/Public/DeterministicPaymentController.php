@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 
 class DeterministicPaymentController
 {
-    public function __invoke(Request $request, string $reference, ConfirmDeterministicPaymentAction $action): JsonResponse
+    public function __invoke(Request $request, string $reference): JsonResponse
     {
         abort_unless(
             app()->environment(['local', 'testing'])
@@ -20,7 +20,7 @@ class DeterministicPaymentController
             'client_secret' => ['required', 'string', 'max:255'],
         ]);
 
-        $booking = $action->execute(
+        $booking = app(ConfirmDeterministicPaymentAction::class)->execute(
             $reference,
             (int) $request->user()->getAuthIdentifier(),
             $validated['client_secret'],

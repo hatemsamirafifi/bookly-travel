@@ -2,9 +2,11 @@
 
 namespace App\Domains\Payment\Actions\WebhookHandlers;
 
+use App\Domains\Payment\Actions\ResolveVerifiedChargePayment;
 use App\Domains\Payment\Events\PaymentFailed;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Models\StripeWebhookEvent;
+use App\Domains\Payment\Services\StripeFinancialEvidence;
 use Illuminate\Support\Facades\Log;
 use Stripe\Event;
 
@@ -12,12 +14,20 @@ class HandlePaymentFailed
 {
     public function execute(Event $event, string $eventId): array
     {
-        $intent = data_get($event, 'data.object');
-        $intentId = $intent->id;
+        $scope = StripeFinancialEvidence::fromEvent($event->toArray());
+        $intentId = StripeFinancialEvidence::id($scope['id'], 'pi_');
+        if ($intentId === null || ! StripeFinancialEvidence::scope($scope)) {
+            $this->markProcessed($eventId);
 
-        $payment = Payment::where('stripe_payment_intent_id', $intentId)->first();
-        if (! $payment) {
-            Log::warning('Payment not found for failed intent', ['intent_id' => $intentId]);
+            return [];
+        }
+
+        $payment = Payment::where('stripe_payment_intent_id', $intentId)->where('type', 'charge')->first();
+        if (! $payment
+            || $scope['account'] !== ($payment->metadata['provider_account'] ?? 'platform')
+            || $scope['livemode'] !== ($payment->metadata['livemode'] ?? ResolveVerifiedChargePayment::configuredLivemode())) {
+            $this->markProcessed($eventId);
+            Log::info('Failed payment event has no matching provider scope');
 
             return [];
         }
@@ -25,18 +35,17 @@ class HandlePaymentFailed
         $updated = Payment::where('id', $payment->id)
             ->where('status', 'pending')
             ->update(['status' => 'failed']);
+        $this->markProcessed($eventId);
 
         if (! $updated) {
             Log::info('Payment not in pending state — skipping failed handler', [
                 'payment_id' => $payment->id,
-                'intent_id' => $intentId,
             ]);
 
             return [];
         }
 
         $payment->refresh();
-        $this->markProcessed($eventId);
 
         return [new PaymentFailed($payment, $payment->booking)];
     }

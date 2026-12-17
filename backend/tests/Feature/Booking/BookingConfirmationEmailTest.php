@@ -2,26 +2,37 @@
 
 use App\Domains\Booking\Jobs\SendBookingConfirmationEmail;
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\BookingNotificationIntent;
+use App\Domains\Booking\Services\BookingNotificationIntents;
 use App\Events\BookingEmailDeliveryFailed;
+use App\Mail\BookingCancelledMail;
 use App\Mail\BookingConfirmedMail;
-use App\Mail\BookingVoucherMail;
+use App\Mail\PartnerBookingCancelledMail;
+use App\Mail\PartnerNewBookingMail;
 use App\Models\Category;
 use App\Models\Tour;
 use App\Models\TourTranslation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /*
- * Spec 014 (US1 FR-006/FR-018/FR-019, US4 FR-020/FR-021): the queued
- * SendBookingConfirmationEmail job sends a localized confirmation email +
- * the voucher PDF to the traveler, is idempotent across retries, and on
- * terminal failure fires BookingEmailDeliveryFailed without touching booking
- * status. QUEUE_CONNECTION=sync runs the job inline in tests.
+ * Spec 014 (US1 FR-006/FR-018/FR-019, US4 FR-020/FR-021), Phase A6: the
+ * queued SendBookingConfirmationEmail job sends the localized confirmation
+ * email to the traveler and notifies the partner, is idempotent across
+ * retries, and on terminal failure fires BookingEmailDeliveryFailed without
+ * touching booking status. Ticket retirement (A6/D05): no voucher PDF is
+ * generated or attached and no voucher mail is ever sent; legacy serialized
+ * job payloads replay safely (marked → zero mails; unmarked → the two
+ * ordinary mails once). QUEUE_CONNECTION=sync runs the job inline in tests.
  */
 
 uses(RefreshDatabase::class);
@@ -57,8 +68,6 @@ beforeEach(function () {
 
 afterEach(function () {
     Carbon::setTestNow();
-    // Clean any voucher PDFs generated during the run.
-    @array_map('unlink', glob(storage_path('app/vouchers/voucher-*.pdf')) ?: []);
 });
 
 function makeConfirmBooking(TestCase $scope, string $locale = 'en'): Booking
@@ -80,7 +89,17 @@ function makeConfirmBooking(TestCase $scope, string $locale = 'en'): Booking
     ]);
 }
 
-it('sends a localized confirmation email and the voucher PDF to the traveler', function () {
+function legacyConfirmationPayload(Booking $booking): string
+{
+    // Captured from the pre-retirement job at 454ca2e with Laravel's real serializer.
+    $payload = <<<'PAYLOAD'
+O:53:"App\Domains\Booking\Jobs\SendBookingConfirmationEmail":2:{s:62:"{NUL}App\Domains\Booking\Jobs\SendBookingConfirmationEmail{NUL}booking";O:45:"Illuminate\Contracts\Database\ModelIdentifier":5:{s:5:"class";s:34:"App\Domains\Booking\Models\Booking";s:2:"id";i:{BOOKING_ID};s:9:"relations";a:0:{}s:10:"connection";N;s:15:"collectionClass";N;}s:5:"queue";s:14:"booking_emails";}
+PAYLOAD;
+
+    return strtr($payload, ['{NUL}' => "\0", '{BOOKING_ID}' => (string) $booking->id]);
+}
+
+it('sends a localized confirmation email and partner notification, and never a voucher', function () {
     Mail::fake();
 
     $booking = makeConfirmBooking($this, 'es');
@@ -91,17 +110,11 @@ it('sends a localized confirmation email and the voucher PDF to the traveler', f
         return $mail->envelope()->subject === "Reserva confirmada — {$booking->reference}";
     });
 
-    // Voucher email with the PDF attachment.
-    Mail::assertSent(BookingVoucherMail::class, function ($mail) use ($booking) {
-        $attachments = $mail->attachments();
+    // Ordinary partner notification still delivered (step 2 preserved).
+    Mail::assertSent(PartnerNewBookingMail::class, 1);
 
-        return $mail->envelope()->subject === "Tu voucher — {$booking->reference}"
-            && count($attachments) === 1
-            && $attachments[0]->as === "voucher-{$booking->reference}.pdf";
-    });
-
-    // The voucher PDF was generated on disk.
-    expect(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeTrue();
+    // A6: voucher issuance is retired — nothing is generated on disk.
+    expect(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse();
 
     // Idempotency marker written.
     expect($booking->fresh()->confirmation_email_sent_at)->not->toBeNull();
@@ -128,7 +141,7 @@ it('is idempotent: dispatching twice sends each email exactly once (FR-020)', fu
     dispatch(new SendBookingConfirmationEmail($booking)); // retry / duplicate dispatch
 
     Mail::assertSent(BookingConfirmedMail::class, 1);
-    Mail::assertSent(BookingVoucherMail::class, 1);
+    Mail::assertSent(PartnerNewBookingMail::class, 1);
 });
 
 it('fires BookingEmailDeliveryFailed on terminal failure without altering booking status (FR-021)', function () {
@@ -141,9 +154,198 @@ it('fires BookingEmailDeliveryFailed on terminal failure without altering bookin
 
     Event::assertDispatched(BookingEmailDeliveryFailed::class, function ($event) use ($booking) {
         return $event->booking->is($booking)
-            && $event->errorMessage === 'SMTP server unreachable';
+            && $event->errorMessage === 'Booking confirmation delivery failed.';
     });
 
     // Booking status is untouched by the failure path.
     expect($booking->fresh()->status)->toBe('confirmed');
+});
+
+it('replays a legacy serialized confirmation job once: the two ordinary mails, no voucher step', function () {
+    Mail::fake();
+
+    $booking = makeConfirmBooking($this, 'es');
+
+    $payload = legacyConfirmationPayload($booking);
+    $replayed = unserialize($payload);
+
+    expect($replayed)->toBeInstanceOf(SendBookingConfirmationEmail::class)
+        ->and($replayed->queue)->toBe('booking_emails');
+
+    $replayed->handle();
+
+    Mail::assertSent(BookingConfirmedMail::class, 1);
+    Mail::assertSent(PartnerNewBookingMail::class, 1);
+
+    // The replayed job issues nothing: no voucher file, no metadata write.
+    $fresh = $booking->fresh();
+    expect($fresh->confirmation_email_sent_at)->not->toBeNull()
+        ->and($fresh->voucher_generated_at)->toBeNull()
+        ->and($fresh->voucher_content_hash)->toBeNull()
+        ->and(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse();
+});
+
+it('replays a legacy serialized job for a marked booking with zero mails and zero issuance', function () {
+    Mail::fake();
+
+    $booking = makeConfirmBooking($this);
+    $booking->forceFill(['confirmation_email_sent_at' => now()])->save();
+
+    $replayed = unserialize(legacyConfirmationPayload($booking));
+    $replayed->handle(); // idempotency marker → early return
+
+    Mail::assertNothingSent();
+
+    $fresh = $booking->fresh();
+    expect($fresh->voucher_generated_at)->toBeNull()
+        ->and($fresh->voucher_content_hash)->toBeNull()
+        ->and(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse();
+});
+
+it('retries an ordinary confirmation after the mail transport fails without issuing a voucher', function () {
+    $booking = makeConfirmBooking($this);
+    $payload = legacyConfirmationPayload($booking);
+
+    Event::listen(MessageSending::class, fn () => throw new RuntimeException('Mail unavailable'));
+    expect(fn () => unserialize($payload)->handle())->toThrow(RuntimeException::class, 'Booking notification delivery is uncertain.');
+    expect($booking->fresh()->confirmation_email_sent_at)->toBeNull()
+        ->and($booking->fresh()->voucher_generated_at)->toBeNull()
+        ->and($booking->fresh()->voucher_content_hash)->toBeNull()
+        ->and(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse();
+
+    Event::forget(MessageSending::class);
+    Mail::fake();
+    $this->travel(1)->minutes();
+    unserialize($payload)->handle();
+
+    Mail::assertSent(BookingConfirmedMail::class, 1);
+    Mail::assertSent(PartnerNewBookingMail::class, 1);
+    expect($booking->fresh()->confirmation_email_sent_at)->not->toBeNull()
+        ->and($booking->fresh()->voucher_generated_at)->toBeNull()
+        ->and($booking->fresh()->voucher_content_hash)->toBeNull()
+        ->and(file_exists(storage_path("app/vouchers/voucher-{$booking->reference}.pdf")))->toBeFalse();
+});
+
+it('commits confirmation and cancellation intents together with their booking states', function () {
+    Mail::fake();
+    $booking = makeConfirmBooking($this);
+    $notifications = app(BookingNotificationIntents::class);
+
+    DB::beginTransaction();
+    try {
+        $notifications->recordConfirmation($booking);
+        expect(BookingNotificationIntent::where('booking_id', $booking->id)->count())->toBe(2);
+        Mail::assertNothingSent();
+    } finally {
+        DB::rollBack();
+    }
+
+    expect(BookingNotificationIntent::where('booking_id', $booking->id)->count())->toBe(0);
+    Mail::assertNothingSent();
+
+    DB::transaction(function () use ($booking, $notifications): void {
+        $booking->update(['status' => Booking::STATUS_CANCELLED]);
+        $notifications->recordCancellation($booking);
+        Mail::assertNothingSent();
+    });
+
+    Mail::assertSent(BookingCancelledMail::class, 1);
+    Mail::assertSent(PartnerBookingCancelledMail::class, 1);
+    expect(BookingNotificationIntent::where('booking_id', $booking->id)->whereNotNull('sent_at')->count())->toBe(2);
+});
+
+it('retries only the unacknowledged recipient after one confirmation send fails', function () {
+    Bus::fake([SendBookingConfirmationEmail::class]);
+    $booking = makeConfirmBooking($this);
+    $notifications = app(BookingNotificationIntents::class);
+    $supplierEmail = $this->tour->partnerRecord->user->email;
+    Event::listen(MessageSending::class, function (MessageSending $event) use ($supplierEmail): void {
+        if ($event->message->getTo()[0]->getAddress() === $supplierEmail) {
+            throw new RuntimeException('This transport error can contain private information.');
+        }
+    });
+
+    DB::transaction(fn () => $notifications->recordConfirmation($booking));
+    expect($notifications->recoverPending())->toBe(2);
+    $supplier = BookingNotificationIntent::where('booking_id', $booking->id)->where('recipient_kind', 'supplier')->sole();
+    $traveler = BookingNotificationIntent::where('booking_id', $booking->id)->where('recipient_kind', 'traveler')->sole();
+    expect($traveler->sent_at)->not->toBeNull()
+        ->and($supplier->sent_at)->toBeNull()
+        ->and($supplier->ambiguous_at)->not->toBeNull()
+        ->and($supplier->last_error)->toBe('mail_delivery_uncertain');
+
+    Event::forget(MessageSending::class);
+    Mail::fake();
+    $this->travel(1)->minutes();
+    expect($notifications->recoverPending())->toBe(1);
+    Mail::assertNotSent(BookingConfirmedMail::class);
+    Mail::assertSent(PartnerNewBookingMail::class, 1);
+    expect($booking->fresh()->confirmation_email_sent_at)->not->toBeNull();
+});
+
+it('keeps a durable administrator alert pending until the authorized transport acknowledges it', function () {
+    config(['services.slack.admin_webhook_url' => 'https://notification.invalid/bookly']);
+    Http::fake(['https://notification.invalid/bookly' => Http::sequence()->push([], 503)->push([], 200)->push([], 200)]);
+    $notifications = app(BookingNotificationIntents::class);
+
+    DB::transaction(function () use ($notifications): void {
+        $notifications->recordAdministratorAlert('verified_payment_unmatched', 'payment', 12);
+        $notifications->recordAdministratorAlert('verified_payment_unmatched', 'payment', 12);
+        Http::assertNothingSent();
+    });
+
+    $alert = BookingNotificationIntent::where('subject_type', 'payment')->where('subject_id', 12)->sole();
+    expect($alert->sent_at)->toBeNull()->and($alert->last_error)->toBe('admin_delivery_uncertain');
+    $this->travel(1)->minutes();
+    expect($notifications->recoverPending())->toBe(1);
+    Http::assertSentCount(2);
+    expect($alert->fresh()->sent_at)->not->toBeNull();
+
+    $notifications->recordAdministratorAlert('verified_payment_unmatched', 'payment', 12);
+    Http::assertSentCount(2);
+    $this->travel(24)->hours();
+    $notifications->recordAdministratorAlert('verified_payment_unmatched', 'payment', 12);
+    Http::assertSentCount(3);
+    expect($alert->fresh()->attempts)->toBe(3);
+});
+
+it('delivers an existing traveler confirmation after the supplier stops selling the tour', function () {
+    Bus::fake([SendBookingConfirmationEmail::class]);
+    Mail::fake();
+    $booking = makeConfirmBooking($this);
+    $notifications = app(BookingNotificationIntents::class);
+    DB::transaction(fn () => $notifications->recordConfirmation($booking));
+
+    $this->tour->forceFill(['availability_enabled' => false, 'status' => 'archived'])->save();
+    expect($notifications->recoverPending())->toBe(2);
+    Mail::assertSent(BookingConfirmedMail::class, 1);
+});
+
+it('checks authorization again before delivering a committed supplier notification', function () {
+    Bus::fake([SendBookingConfirmationEmail::class]);
+    Mail::fake();
+    $booking = makeConfirmBooking($this);
+    $notifications = app(BookingNotificationIntents::class);
+    $booking->forceFill(['accepted_partner_id' => $this->tour->partner_id])->save();
+    DB::transaction(fn () => $notifications->recordConfirmation($booking));
+
+    $this->tour->update(['partner_id' => makePartner()->id]);
+    expect($notifications->recoverPending())->toBe(2);
+    Mail::assertSent(BookingConfirmedMail::class, 1);
+    Mail::assertNotSent(PartnerNewBookingMail::class);
+    expect(BookingNotificationIntent::where('booking_id', $booking->id)->where('recipient_kind', 'supplier')->sole()->skipped_at)->not->toBeNull();
+});
+
+it('keeps confirmation templates void of any voucher or QR promise (EN/ES/IT)', function () {
+    foreach (['en', 'es', 'it'] as $locale) {
+        $template = file_get_contents(
+            base_path("resources/views/emails/booking/confirmed/{$locale}.blade.php")
+        );
+
+        expect(strtolower($template))->not->toContain('voucher')
+            ->and(strtolower($template))->not->toContain('qr')
+            // The ordinary confirmation content is intact in every locale.
+            ->and($template)->toContain('reference')
+            ->and($template)->toContain($locale === 'en' ? 'Total Paid' : ($locale === 'es' ? 'Total Pagado' : 'Totale Pagato'));
+    }
 });

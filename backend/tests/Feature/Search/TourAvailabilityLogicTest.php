@@ -16,9 +16,13 @@ use Illuminate\Support\Carbon;
  * TourSearchIndexTest instead.
  */
 it('derives upcoming available dates from a recurring daily rule', function () {
-    $tour = new Tour(['status' => 'published', 'price_amount' => 5000]);
+    $this->travelTo(Carbon::now('UTC')->setTime(6, 0));
+    $tour = (new Tour(['status' => 'published', 'price_amount' => 5000]))
+        ->forceFill(['availability_enabled' => true]);
+    $tour->setRelation('options', collect([]));
+    $tour->setRelation('scheduleDepartureProjection', collect([]));
     $tour->setRelation('availabilityRules', collect([
-        new AvailabilityRule(['rule_type' => 'recurring', 'days_of_week' => [0, 1, 2, 3, 4, 5, 6]]),
+        (new AvailabilityRule(['rule_type' => 'recurring', 'days_of_week' => [0, 1, 2, 3, 4, 5, 6], 'start_time' => '09:00:00', 'timezone' => 'UTC']))->syncOriginal(),
     ]));
     $tour->setRelation('availabilityExceptions', collect([]));
 
@@ -29,7 +33,10 @@ it('derives upcoming available dates from a recurring daily rule', function () {
 });
 
 it('returns no dates when there are no availability rules', function () {
-    $tour = new Tour(['status' => 'published', 'price_amount' => 5000]);
+    $tour = (new Tour(['status' => 'published', 'price_amount' => 5000]))
+        ->forceFill(['availability_enabled' => true]);
+    $tour->setRelation('options', collect([]));
+    $tour->setRelation('scheduleDepartureProjection', collect([]));
     $tour->setRelation('availabilityRules', collect([]));
     $tour->setRelation('availabilityExceptions', collect([]));
 
@@ -37,10 +44,13 @@ it('returns no dates when there are no availability rules', function () {
 });
 
 it('respects the recurring rule day-of-week filter', function () {
-    $tour = new Tour(['status' => 'published', 'price_amount' => 5000]);
+    $tour = (new Tour(['status' => 'published', 'price_amount' => 5000]))
+        ->forceFill(['availability_enabled' => true]);
+    $tour->setRelation('options', collect([]));
+    $tour->setRelation('scheduleDepartureProjection', collect([]));
     $tour->setRelation('availabilityRules', collect([
         // Only Mondays (dayOfWeek = 1)
-        new AvailabilityRule(['rule_type' => 'recurring', 'days_of_week' => [1]]),
+        (new AvailabilityRule(['rule_type' => 'recurring', 'days_of_week' => [1], 'start_time' => '09:00:00', 'timezone' => 'UTC']))->syncOriginal(),
     ]));
     $tour->setRelation('availabilityExceptions', collect([]));
 
@@ -54,9 +64,12 @@ it('respects the recurring rule day-of-week filter', function () {
 });
 
 it('shouldBeSearchable is true only for published + eligible owner + priced + available tours', function () {
-    $recurring = collect([new AvailabilityRule(['rule_type' => 'recurring', 'days_of_week' => [1]])]);
+    $recurring = collect([(new AvailabilityRule(['rule_type' => 'recurring', 'days_of_week' => [1], 'start_time' => '09:00:00', 'timezone' => 'UTC']))->syncOriginal()]);
 
-    $tour = new Tour(['status' => 'published', 'price_amount' => 5000]);
+    $tour = (new Tour(['status' => 'published', 'price_amount' => 5000]))
+        ->forceFill(['availability_enabled' => true]);
+    $tour->setRelation('options', collect([]));
+    $tour->setRelation('scheduleDepartureProjection', collect([]));
     $tour->setRelation('partnerRecord', new Partner(['onboarding_status' => 'approved', 'is_active' => true]));
     $tour->setRelation('availabilityRules', $recurring);
     $tour->setRelation('availabilityExceptions', collect([]));

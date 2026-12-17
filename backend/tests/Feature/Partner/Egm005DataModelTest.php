@@ -223,7 +223,7 @@ it('creates tour_departures with option-scoped uniqueness and intact relationshi
         ->and($optionB->departures()->count())->toBe(1);
 });
 
-it('computes bookability from status, cutoff and independent per-departure capacity', function () {
+it('computes occurrence bookability independently of party counts', function () {
     $tour = egm005Tour();
     $option = egm005Option($tour);
     $other = egm005Option($tour, ['title' => 'Other departure']);
@@ -236,30 +236,19 @@ it('computes bookability from status, cutoff and independent per-departure capac
         'booking_cutoff_hours' => 2,
     ]);
 
-    // Empty departure: fully bookable up to capacity.
-    expect($departure->reservedCapacity())->toBe(0)
-        ->and($departure->remainingCapacity())->toBe(10)
-        ->and($departure->isBookable(10))->toBeTrue()
-        ->and($departure->isBookable(11))->toBeFalse();
+    expect($departure->isBookable())->toBeTrue();
 
-    // Confirmed + completed count unconditionally.
     egm005Booking($tour, $departure, 4, Booking::STATUS_CONFIRMED);
     egm005Booking($tour, $departure, 1, Booking::STATUS_COMPLETED);
 
-    // Pending payment with a live hold counts; an expired hold releases.
     egm005Booking($tour, $departure, 2, Booking::STATUS_PENDING_PAYMENT, now()->addHour());
     egm005Booking($tour, $departure, 3, Booking::STATUS_PENDING_PAYMENT, now()->subHour());
 
-    // Cancelled / no-show / expired statuses never hold a seat.
     egm005Booking($tour, $departure, 5, Booking::STATUS_CANCELLED);
 
-    expect($departure->reservedCapacity())->toBe(7)
-        ->and($departure->remainingCapacity())->toBe(3)
-        ->and($departure->isBookable(3))->toBeTrue()
-        ->and($departure->isBookable(4))->toBeFalse();
+    expect($departure->isBookable())->toBeTrue()
+        ->and($departure->fresh()->capacity)->toBe(10);
 
-    // Capacity is independent: a fully filled sibling departure leaves this
-    // one untouched (D4 — no shared pools).
     $sibling = egm005Departure($tour, $other, [
         'starts_at' => '2026-12-02 08:00:00',
         'local_date' => '2026-12-02',
@@ -267,8 +256,8 @@ it('computes bookability from status, cutoff and independent per-departure capac
         'capacity' => 2,
     ]);
     egm005Booking($tour, $sibling, 2, Booking::STATUS_CONFIRMED);
-    expect($sibling->isBookable(1))->toBeFalse()
-        ->and($departure->remainingCapacity())->toBe(3);
+    expect($sibling->isBookable())->toBeTrue()
+        ->and($departure->isBookable())->toBeTrue();
 });
 
 it('refuses bookings once the cutoff window has passed or the departure is inactive', function () {
@@ -311,7 +300,7 @@ it('refuses bookings once the cutoff window has passed or the departure is inact
     expect($imminent->isBookable())->toBeTrue();
 });
 
-it('floors remaining capacity at zero when holds exceed the departure capacity', function () {
+it('keeps an occurrence bookable when historical capacity is below recorded party totals', function () {
     $tour = egm005Tour();
     $option = egm005Option($tour);
     $departure = egm005Departure($tour, $option, [
@@ -324,9 +313,9 @@ it('floors remaining capacity at zero when holds exceed the departure capacity',
     egm005Booking($tour, $departure, 2, Booking::STATUS_CONFIRMED);
     egm005Booking($tour, $departure, 2, Booking::STATUS_PENDING_PAYMENT, now()->addHour());
 
-    expect($departure->reservedCapacity())->toBe(4)
-        ->and($departure->remainingCapacity())->toBe(0)
-        ->and($departure->isBookable(1))->toBeFalse();
+    expect($departure->fresh()->capacity)->toBe(2)
+        ->and($departure->bookings()->count())->toBe(2)
+        ->and($departure->isBookable())->toBeTrue();
 });
 
 it('scopes pricing tiers to options with participant ranges and authoritative cents', function () {
@@ -467,15 +456,14 @@ it('persists booking departure, pricing tier and the immutable pricing snapshot'
         'pricing_tier_id' => $tier->id,
     ]);
 
-    // Snapshot round-trips through the array cast and the live relations
-    // resolve; the departure's capacity accounting sees the booking.
+    // The purchased party size and price round-trip through their stored binding.
     $booking = $booking->fresh();
     expect($booking->departure->id)->toBe($departure->id)
         ->and($booking->pricingTier->id)->toBe($tier->id)
         ->and($booking->pricing_snapshot)->toEqual($snapshot)
         ->and($departure->bookings()->count())->toBe(1)
-        ->and($departure->reservedCapacity())->toBe(3)
-        ->and($departure->remainingCapacity())->toBe(7);
+        ->and($departure->bookings()->firstOrFail()->participant_count)->toBe(3)
+        ->and($departure->fresh()->capacity)->toBe(10);
 
     // A snapshot survives the live tier being re-priced: the booking keeps
     // what the traveler was sold.
@@ -484,8 +472,7 @@ it('persists booking departure, pricing tier and the immutable pricing snapshot'
     expect($booking->pricing_snapshot['unit_price_cents'])->toBe(800)
         ->and($booking->pricingTier->unitPriceCents())->toBe(850);
 
-    // Legacy bookings with no departure keep working and stay outside the
-    // departure capacity accounting.
+    // Historical bookings without a departure remain readable without a date binding.
     $legacy = Booking::create([
         'reference' => Booking::generateReference(),
         'traveler_id' => User::factory()->traveler()->create()->id,
@@ -502,7 +489,7 @@ it('persists booking departure, pricing tier and the immutable pricing snapshot'
         ->and($legacy->pricing_snapshot)->toBeNull()
         ->and($legacy->departure)->toBeNull()
         ->and($legacy->pricingTier)->toBeNull()
-        ->and($departure->reservedCapacity())->toBe(3);
+        ->and($departure->bookings()->count())->toBe(1);
 });
 
 it('exposes the EGM-005 column shapes declared by the migrations', function () {
@@ -532,19 +519,19 @@ it('exposes the EGM-005 column shapes declared by the migrations', function () {
     }
 });
 
-it('enforces Wave 3A PostgreSQL unique draft index, capacity check constraint, and booking index', function () {
+it('enforces Wave 3A PostgreSQL draft, booking and optionless identity indexes after capacity retirement', function () {
     $indexes = collect(DB::select(
-        "SELECT indexname FROM pg_indexes WHERE tablename IN ('tour_drafts', 'bookings')"
+        "SELECT indexname FROM pg_indexes WHERE tablename IN ('tour_drafts', 'bookings', 'tour_departures')"
     ))->pluck('indexname')->all();
 
     expect($indexes)->toContain('tour_drafts_partner_id_creation_id_unique')
-        ->and($indexes)->toContain('bookings_departure_status_expiry_idx');
+        ->and($indexes)->toContain('bookings_departure_status_expiry_idx', 'tour_departures_optionless_start_unique');
 
     $constraints = collect(DB::select(
         "SELECT conname FROM pg_constraint WHERE conrelid = 'tour_departures'::regclass AND contype = 'c'"
     ))->pluck('conname')->all();
 
-    expect($constraints)->toContain('tour_departures_capacity_check');
+    expect($constraints)->not->toContain('tour_departures_capacity_check');
 
     $partner1 = makePartner();
     $partner2 = Partner::create([
@@ -596,30 +583,31 @@ it('enforces Wave 3A PostgreSQL unique draft index, capacity check constraint, a
     expect($dupException)->toBeInstanceOf(QueryException::class)
         ->and($dupException->errorInfo[0] ?? null)->toBe('23505');
 
-    // tour_departures CHECK (capacity >= 1) rejects 0 and negative values (SQLSTATE 23514).
     $tour = egm005Tour($partner1);
-    $option = egm005Option($tour);
+    $otherTour = egm005Tour($partner2);
+    $attributes = [
+        'tour_id' => $tour->id,
+        'tour_option_id' => null,
+        'starts_at' => now('UTC')->addDays(7)->setTime(8, 0),
+        'timezone' => 'UTC',
+        'local_date' => now('UTC')->addDays(7)->toDateString(),
+        'local_time' => '08:00:00',
+        'booking_cutoff_hours' => 2,
+        'status' => TourDeparture::STATUS_ACTIVE,
+        'authored_manually' => true,
+    ];
+    $first = TourDeparture::create($attributes);
+    $other = TourDeparture::create(array_replace($attributes, ['tour_id' => $otherTour->id]));
+    expect($first->fresh()->capacity)->toBeNull()->and($other->id)->not->toBe($first->id);
 
-    $zeroCapException = null;
+    $duplicate = null;
     try {
-        DB::transaction(fn () => egm005Departure($tour, $option, ['capacity' => 0]));
+        DB::transaction(fn () => TourDeparture::create($attributes));
     } catch (QueryException $e) {
-        $zeroCapException = $e;
+        $duplicate = $e;
     }
-    expect($zeroCapException)->toBeInstanceOf(QueryException::class)
-        ->and($zeroCapException->errorInfo[0] ?? null)->toBe('23514');
-
-    $negCapException = null;
-    try {
-        DB::transaction(fn () => egm005Departure($tour, $option, [
-            'starts_at' => now()->addDays(8)->setTime(8, 0, 0),
-            'capacity' => -2,
-        ]));
-    } catch (QueryException $e) {
-        $negCapException = $e;
-    }
-    expect($negCapException)->toBeInstanceOf(QueryException::class)
-        ->and($negCapException->errorInfo[0] ?? null)->toBe('23514');
+    expect($duplicate)->toBeInstanceOf(QueryException::class)
+        ->and($duplicate->errorInfo[0] ?? null)->toBe('23505');
 });
 
 it('serializes departure, pricing snapshot, and option in PartnerBookingResource while keeping legacy fallback', function () {

@@ -136,16 +136,6 @@ class BookingResource extends Resource
                         app(TransitionBookingStatusAction::class)->execute(auth()->user(), $record, Booking::STATUS_COMPLETED);
                         Notification::make()->title('Booking marked completed')->success()->send();
                     }),
-                Tables\Actions\Action::make('mark_no_show')
-                    ->label('Mark No-Show')
-                    ->icon('heroicon-o-x-circle')
-                    ->color('gray')
-                    ->requiresConfirmation()
-                    ->visible(fn (Booking $record) => auth()->user()?->can('transition', $record) && $record->canTransitionTo(Booking::STATUS_NO_SHOW))
-                    ->action(function (Booking $record) {
-                        app(TransitionBookingStatusAction::class)->execute(auth()->user(), $record, Booking::STATUS_NO_SHOW);
-                        Notification::make()->title('Booking marked no-show')->warning()->send();
-                    }),
                 Tables\Actions\Action::make('mark_expired')
                     ->label('Mark Expired')
                     ->icon('heroicon-o-clock')

@@ -155,7 +155,7 @@ if (! function_exists('createReviewForEditTest')) {
 }
 
 if (! function_exists('makeSearchableTour')) {
-    function makeSearchableTour(string $status = 'published', ?string $slug = null): Tour
+    function makeSearchableTour(string $status = 'published', ?string $slug = null, ?bool $available = true): Tour
     {
         $partner = makePartner();
 
@@ -164,7 +164,7 @@ if (! function_exists('makeSearchableTour')) {
             ['name' => 'Adventure', 'is_active' => true, 'display_order' => 1],
         );
 
-        return Tour::create([
+        $tour = Tour::create([
             'partner_id' => $partner->id,
             'category_id' => $category->id,
             'slug' => $slug ?? ('tour-' . uniqid()),
@@ -177,6 +177,12 @@ if (! function_exists('makeSearchableTour')) {
             'price_amount' => 5000,
             'status' => $status,
         ]);
+
+        if ($available !== null) {
+            $tour->forceFill(['availability_enabled' => $available])->save();
+        }
+
+        return $tour;
     }
 }
 
@@ -211,6 +217,7 @@ if (! function_exists('addAvailabilityRule')) {
             'rule_type' => 'recurring',
             'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
             'start_time' => '09:00:00',
+            'timezone' => 'UTC',
             'start_date' => null,
             'end_date' => null,
             'capacity' => $tour->group_size_max ?? 10,

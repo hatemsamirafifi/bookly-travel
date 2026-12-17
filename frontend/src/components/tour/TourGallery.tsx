@@ -102,6 +102,7 @@ export default function TourGallery({ images, title, contentLocale }: TourGaller
   const [viewerIndex, setViewerIndex] = useState(0);
   const [failedUrls, setFailedUrls] = useState<readonly string[]>([]);
   const trackRef = useRef<HTMLDivElement>(null);
+  const requestedRailIndex = useRef<number | null>(null);
 
   const activeRailIndex = total === 0 ? 0 : Math.min(Math.max(railIndex, 0), total - 1);
   const boundedViewerIndex = total === 0 ? 0 : Math.min(Math.max(viewerIndex, 0), total - 1);
@@ -160,25 +161,31 @@ export default function TourGallery({ images, title, contentLocale }: TourGaller
     [viewerOpen, stepViewer],
   );
 
-  const scrollTrackTo = useCallback(
-    (index: number) => {
-      if (total === 0) return;
-      const bounded = (index + total) % total;
-      setRailIndex(bounded);
-      const track = trackRef.current;
-      if (!track) return;
-      const width = track.clientWidth || 0;
-      if (width <= 0) return;
-      const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches;
-      track.scrollTo({ left: bounded * width, behavior: reducedMotion ? 'auto' : 'smooth' });
-    },
-    [total],
-  );
+  const stepRail = (direction: -1 | 1) => {
+    if (total === 0) return;
+    const current = Math.min(requestedRailIndex.current ?? activeRailIndex, total - 1);
+    const next = (current + direction + total) % total;
+    requestedRailIndex.current = next;
+    setRailIndex(next);
+    const track = trackRef.current;
+    if (!track || track.clientWidth === 0) return;
+    const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY).matches;
+    track.scrollTo({ left: next * track.clientWidth, behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
+
+  const releaseRailTarget = () => {
+    requestedRailIndex.current = null;
+  };
 
   const handleTrackScroll = useCallback(
     (event: UIEvent<HTMLDivElement>) => {
       const track = event.currentTarget;
       const width = track.clientWidth || 1;
+      const requested = requestedRailIndex.current;
+      // Smooth scrolling emits offsets for the slides it passes. Keep the
+      // requested slide until the track reaches it or direct input takes over.
+      if (requested !== null && Math.abs(track.scrollLeft - requested * width) > 1) return;
+      requestedRailIndex.current = null;
       const next = Math.round(track.scrollLeft / width);
       setRailIndex(Math.min(Math.max(next, 0), Math.max(total - 1, 0)));
     },
@@ -203,6 +210,11 @@ export default function TourGallery({ images, title, contentLocale }: TourGaller
       <div
         ref={trackRef}
         onScroll={handleTrackScroll}
+        onPointerDown={releaseRailTarget}
+        onWheel={releaseRailTarget}
+        onKeyDown={(event) => {
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Tab'].includes(event.key)) releaseRailTarget();
+        }}
         data-testid="tour-gallery-track"
         className="flex snap-x snap-mandatory overflow-x-auto lg:grid lg:grid-cols-4 lg:gap-2 lg:overflow-visible lg:snap-none"
       >
@@ -237,7 +249,7 @@ export default function TourGallery({ images, title, contentLocale }: TourGaller
         <>
           <button
             type="button"
-            onClick={() => scrollTrackTo(activeRailIndex - 1)}
+            onClick={() => stepRail(-1)}
             aria-label={t('previous')}
             className="absolute left-2 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-surface/90 p-2 text-primary shadow-modal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:hidden"
           >
@@ -247,7 +259,7 @@ export default function TourGallery({ images, title, contentLocale }: TourGaller
           </button>
           <button
             type="button"
-            onClick={() => scrollTrackTo(activeRailIndex + 1)}
+            onClick={() => stepRail(1)}
             aria-label={t('next')}
             className="absolute right-2 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full bg-surface/90 p-2 text-primary shadow-modal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:hidden"
           >

@@ -36,7 +36,7 @@ export function resolveBookingReasonMessage(
     case 'tour-unavailable':
       return { scope: 'tour', key: 'unavailable' };
     case 'no-offered-dates':
-      return { scope: 'tour', key: 'unavailableHint' };
+      return { scope: 'tour', key: 'booking.noFutureDates' };
     case 'invalid-price':
     case 'unsupported-currency':
     case 'invalid-estimate':

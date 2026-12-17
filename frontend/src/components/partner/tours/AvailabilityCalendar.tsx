@@ -127,6 +127,7 @@ interface AvailabilityRuleCardProps {
 
 function AvailabilityRuleCard({ rule, onChange, onRemove, disabled }: AvailabilityRuleCardProps) {
   const t = useTranslations('partner.tours.availability');
+  const tSchedule = useTranslations('partner.tours.schedule');
 
   const toggleDay = (dayValue: number) => {
     const days = rule.days_of_week.includes(dayValue)
@@ -205,18 +206,12 @@ function AvailabilityRuleCard({ rule, onChange, onRemove, disabled }: Availabili
             placeholder={t('indefinitePlaceholder')}
           />
         </div>
-        <div className="space-y-1">
-          <Label htmlFor={`rule-capacity-${rule.id}`}>{t('capacity')}</Label>
-          <Input
-            id={`rule-capacity-${rule.id}`}
-            type="number"
-            min="1"
-            value={rule.capacity}
-            onChange={(e) => onChange({ capacity: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-            disabled={disabled}
-          />
-        </div>
       </div>
+
+      <label className="block space-y-1 text-sm">
+        <span>{tSchedule('timezone')}</span>
+        <Input value={rule.timezone ?? 'UTC'} onChange={(event) => onChange({ timezone: event.target.value })} disabled={disabled} />
+      </label>
 
       {rule.rule_type === 'weekly' && (
         <div className="space-y-1">
@@ -329,18 +324,7 @@ function ExceptionCard({ exception, onChange, onRemove, disabled }: ExceptionCar
                 disabled={disabled}
               />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor={`exc-capacity-${exception.id}`}>{t('capacity')}</Label>
-              <Input
-                id={`exc-capacity-${exception.id}`}
-                type="number"
-                min="1"
-                value={exception.capacity}
-                onChange={(e) => onChange({ capacity: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                disabled={disabled}
-              />
-            </div>
-            <div className="space-y-1">
+                <div className="space-y-1">
               <Label htmlFor={`exc-multiplier-${exception.id}`}>{t('priceMultiplier')}</Label>
               <Input
                 id={`exc-multiplier-${exception.id}`}

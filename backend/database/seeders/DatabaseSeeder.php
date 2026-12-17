@@ -40,11 +40,6 @@ class DatabaseSeeder extends Seeder
             ]);
 
             $this->seedTravelerBookings($traveler);
-
-            // Valid-shape fixtures for the public voucher verification
-            // surface (Spec 014). BKO-TESTxx references violate the
-            // reference alphabet, so /v/ needs dedicated fixtures.
-            $this->call(VoucherVerificationSeeder::class);
         }
     }
 

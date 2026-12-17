@@ -19,6 +19,8 @@ This is the actual existing route from backend bootstrap/public routes and front
 | Archived tour previously published | 410 |
 | Existing detail rate limit exceeded | Existing 429 response/headers |
 
+> **Annotation — 2026-11-30 (owner-supplied Final Owner Decisions & Phase A Implementation Master Prompt, Decision 01; target field mapping in the [Phase A design](../../../docs/designs/private-marketplace-phase-a-owner-decisions-and-design.md)).** The Spec 019 delivered contract below is preserved. Reconciled target deltas affecting its options/availability/pricing surfaces: the availability projection is the **offered operating-dates** display (Modes A–D with start/end/duration/time/cutoff and per-party D5 quotes), publicly advisory only — never an inventory statement. `group_size`/option `capacity` fields are audited to mean private-party participant bounds; any seats-left/capacity-count display is excluded, and the tour-wide availability switch appears as the published-tour "currently unavailable for new bookings" state per the existing FR-002.12/ADR-0024 contract. Spec numbering unchanged.
+
 Owner-approved exception, 2026-11-14: [ADR 0024](../../../docs/adr/0024-tour-content-governance.md) requires fresh owner eligibility before cached public content is served. Search, detail APIs, SSR, SEO and caches must not expose an ineligible-owner tour, and new booking creation must independently refuse it. Eligibility changes invalidate affected cached representations. Existing suspension still changes the partner's published tours to draft; other established 404/410/unavailable behavior and existing booking snapshots remain unchanged. This is a target contract pending implementation verification.
 
 ## Additive Fields and Preserved Semantics

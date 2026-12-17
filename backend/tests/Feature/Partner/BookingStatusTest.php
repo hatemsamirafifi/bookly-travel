@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\patchJson;
+use function Pest\Laravel\postJson;
 
 uses(RefreshDatabase::class);
 
@@ -87,18 +88,37 @@ it('cannot mark future bookings as completed', function () {
     $response->assertStatus(409);
 });
 
-it('requests cancellation for a confirmed booking', function () {
+it('rejects supplier attendance after the tour date without changing the booking or audit trail', function () {
     $response = patchJson('/api/partner/bookings/' . $this->booking->reference . '/status', [
-        'status' => 'no_show',
+        'status' => Booking::STATUS_NO_SHOW,
     ], [
         'Authorization' => 'Bearer ' . $this->token,
     ]);
 
-    $response->assertStatus(200)
-        ->assertJsonPath('data.status', 'no_show');
+    $response->assertUnprocessable()->assertJsonValidationErrors('status');
+
+    expect($this->booking->fresh()->status)->toBe(Booking::STATUS_CONFIRMED);
+    $this->assertDatabaseMissing('booking_audit_logs', ['booking_id' => $this->booking->id]);
 });
 
-it('cannot request cancellation for already cancelled booking', function () {
+it('still accepts a supplier cancellation request and audits the cancellation status', function () {
+    postJson('/api/partner/bookings/' . $this->booking->reference . '/cancellation-request', [
+        'reason' => 'Tour cancelled by the guide',
+        'status' => Booking::STATUS_NO_SHOW,
+    ], [
+        'Authorization' => 'Bearer ' . $this->token,
+    ])->assertOk()->assertJsonPath('reference', $this->booking->reference);
+
+    expect($this->booking->fresh()->status)->toBe(Booking::STATUS_CANCELLATION_REQUESTED);
+    $this->assertDatabaseHas('booking_audit_logs', [
+        'booking_id' => $this->booking->id,
+        'action' => 'request_cancellation',
+        'before_state' => Booking::STATUS_CONFIRMED,
+        'after_state' => Booking::STATUS_CANCELLATION_REQUESTED,
+    ]);
+});
+
+it('cannot mark an already-cancelled booking as completed', function () {
     $this->booking->update(['status' => Booking::STATUS_CANCELLED]);
 
     $response = patchJson('/api/partner/bookings/' . $this->booking->reference . '/status', [

@@ -57,6 +57,7 @@ function createWebhookPayment(string $intentId): Payment
         'status' => Booking::STATUS_PENDING_PAYMENT,
         'idempotency_key' => Str::uuid()->toString(),
         'stripe_payment_intent_id' => $intentId,
+        'pending_expires_at' => now()->addMinutes(15),
     ]);
 
     return Payment::create([
@@ -96,10 +97,14 @@ it('processes payment_intent.succeeded webhook', function () {
     $payload = [
         'id' => 'evt_test_123',
         'type' => 'payment_intent.succeeded',
+        'livemode' => false,
         'data' => [
             'object' => [
                 'id' => 'pi_test_webhook',
-                'charges' => ['data' => []],
+                'latest_charge' => 'ch_test_webhook',
+                'amount_received' => 10000,
+                'currency' => 'eur',
+                'status' => 'succeeded',
             ],
         ],
     ];
@@ -154,7 +159,11 @@ it('marks webhook event as processed', function () {
     $payload = [
         'id' => 'evt_processed_test',
         'type' => 'payment_intent.succeeded',
-        'data' => ['object' => ['id' => 'pi_test', 'charges' => ['data' => []]]],
+        'livemode' => false,
+        'data' => ['object' => [
+            'id' => 'pi_test', 'latest_charge' => 'ch_processed_test', 'amount_received' => 10000,
+            'currency' => 'eur', 'status' => 'succeeded',
+        ]],
     ];
 
     $this->postJson('/api/public/webhooks/stripe', $payload, stripeSignatureHeader($payload))

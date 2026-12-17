@@ -25,7 +25,7 @@ export const availabilityRuleSchema = z.object({
   start_time: z.string().regex(/^\d{2}:\d{2}$/, { message: 'partner.tours.errors.invalidTime' }),
   start_date: z.string().min(1, { message: 'partner.tours.errors.startDateRequired' }),
   end_date: z.string().optional().or(z.literal('')),
-  capacity: z.number().int().min(1, { message: 'partner.tours.errors.capacityMin' }),
+  timezone: z.string().trim().min(1).optional(),
 });
 
 export const availabilityExceptionSchema = z.object({
@@ -33,7 +33,6 @@ export const availabilityExceptionSchema = z.object({
   exception_type: z.enum(['blackout', 'specific']),
   date: z.string().min(1, { message: 'partner.tours.errors.dateRequired' }),
   start_time: z.string().regex(/^\d{2}:\d{2}$/, { message: 'partner.tours.errors.invalidTime' }),
-  capacity: z.number().int().min(0),
   price_multiplier: z.string().refine((val) => !isNaN(Number(val)) && Number(val) >= 0, {
     message: 'partner.tours.errors.multiplierNonNegative',
   }),

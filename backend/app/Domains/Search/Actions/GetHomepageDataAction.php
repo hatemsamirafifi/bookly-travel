@@ -71,7 +71,7 @@ class GetHomepageDataAction
             ->whereHas('translations', fn ($q) => $q
                 ->where('locale', $locale)
                 ->orWhereRaw('tour_translations.locale = COALESCE(tours.source_locale, ?)', [Tour::DEFAULT_SOURCE_LOCALE]))
-            ->with(['translations', 'translationStates', 'category', 'availabilityRules', 'availabilityExceptions', 'options'])
+            ->with(['translations', 'translationStates', 'category', 'availabilityRules', 'availabilityExceptions', 'scheduleDepartureProjection', 'options'])
             ->latest()
             ->limit($limit);
 

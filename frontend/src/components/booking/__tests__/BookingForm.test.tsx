@@ -131,6 +131,30 @@ function bookingTour(overrides: Partial<TourDetail> = {}): { data: TourDetail } 
   };
 }
 
+function mockAuthoredDates() {
+  jest.mocked(getPublicTourDepartures).mockImplementation(async (_slug, query) => {
+    const response: { data: TourDetail } = await jest.mocked(getTourDetail).mock.results.at(-1)?.value;
+    const tour = response.data;
+    const option = tour.options?.find((item) => item.id === query.option_id);
+    const availability = option?.availability ?? tour.availability;
+    if (availability.is_unavailable || !availability.available_dates.includes(query.date_from)) {
+      return { data: [] };
+    }
+    const price = (option?.pricing ?? tour.pricing).base_price;
+    return {
+      data: [{
+        id: 401, tour_id: 1, tour_option_id: option?.id ?? null,
+        starts_at: `${query.date_from}T09:00:00Z`, local_date: query.date_from, local_time: '09:00:00',
+        timezone: 'UTC', booking_cutoff_hours: 2, is_bookable: true,
+        pricing: {
+          mode: 'base_price', tier_id: null, tier_name: null, min_participants: 1, max_participants: null,
+          unit_price_cents: price.amount, total_price_cents: price.amount * (query.participants ?? 1), currency: price.currency,
+        },
+      }],
+    };
+  });
+}
+
 const successResult: CreateBookingResult = {
   data: {
     reference: 'BKO-TEST',
@@ -161,6 +185,12 @@ function renderForm() {
   return render(<BookingForm locale="en" todayUtc={TODAY_UTC} />);
 }
 
+async function confirmPayButton() {
+  const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+}
+
 describe('BookingForm', () => {
   beforeEach(() => {
     mockQuery = `tour=rome-food-walk&date=${FUTURE_DATE}&participants=2`;
@@ -168,6 +198,7 @@ describe('BookingForm', () => {
     mockCachedParams = null;
     mockUseAuth.mockReturnValue({ user: { id: 7 }, token: 'token', isLoading: false });
     jest.mocked(getTourDetail).mockResolvedValue(bookingTour());
+    mockAuthoredDates();
     jest.mocked(createBooking).mockResolvedValue(successResult);
     jest.mocked(confirmDeterministicPayment).mockResolvedValue({
       data: { reference: 'BKO-TEST', status: 'confirmed' },
@@ -184,7 +215,7 @@ describe('BookingForm', () => {
   it('submits only once when the confirm button is double-clicked', async () => {
     renderForm();
 
-    const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
+    const button = await confirmPayButton();
     expect(button).not.toBeDisabled();
 
     fireEvent.click(button);
@@ -217,7 +248,7 @@ describe('BookingForm', () => {
 
     expect(await screen.findByText('Partenza del mattino')).toHaveAttribute('lang', 'it');
     expect(screen.getByText(/arabo/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm & Pay' }));
+    fireEvent.click(await confirmPayButton());
 
     await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(1));
     expect(jest.mocked(createBooking).mock.calls[0][0]).toMatchObject({
@@ -246,7 +277,7 @@ describe('BookingForm', () => {
     jest.mocked(createBooking).mockRejectedValueOnce(new ApiError('Unauthorized', 401));
     renderForm();
 
-    const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
+    const button = await confirmPayButton();
     fireEvent.click(button);
 
     await waitFor(() => {
@@ -286,7 +317,7 @@ describe('BookingForm', () => {
     mockQuery = `tour=rome-food-walk&date=${FUTURE_DATE}`;
     renderForm();
 
-    const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
+    const button = await confirmPayButton();
     expect(button).not.toBeDisabled();
     expect(screen.queryByText(/Invalid booking details/)).not.toBeInTheDocument();
   });
@@ -389,7 +420,7 @@ describe('BookingForm', () => {
     );
     renderForm();
 
-    const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
+    const button = await confirmPayButton();
     expect(button).not.toBeDisabled();
     // Per-person label plus the breakdown totals all carry the exact value;
     // the conflicting supplied string appears nowhere.
@@ -406,14 +437,14 @@ describe('BookingForm', () => {
     jest.mocked(createBooking).mockRejectedValueOnce(new ApiError('Server error', 500));
     renderForm();
 
-    const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
+    const button = await confirmPayButton();
     fireEvent.click(button);
     await waitFor(() => {
       expect(createBooking).toHaveBeenCalledTimes(1);
     });
     expect(screen.getByText('Something went wrong. Please try again.')).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm & Pay' }));
+    fireEvent.click(await confirmPayButton());
     await waitFor(() => {
       expect(createBooking).toHaveBeenCalledTimes(2);
     });
@@ -430,6 +461,7 @@ describe('BookingForm', () => {
   // continuation instead of posting into a 401.
   it('offers safe login continuation with the full query instead of submitting when signed out', async () => {
     mockUseAuth.mockReturnValue({ user: null, token: null, isLoading: false });
+    mockQuery += '&departure=401';
     renderForm();
 
     const button = await screen.findByRole('button', { name: 'Confirm & Pay' });
@@ -437,7 +469,7 @@ describe('BookingForm', () => {
     expect(
       screen.getByText(/Sign in to continue booking/),
     ).toBeInTheDocument();
-    const bookingPath = `/en/booking?tour=rome-food-walk&participants=2&date=${FUTURE_DATE}`;
+    const bookingPath = `/en/booking?tour=rome-food-walk&participants=2&date=${FUTURE_DATE}&departure=401`;
     expect(screen.getByRole('link', { name: 'Sign In' })).toHaveAttribute(
       'href',
       `/en/auth/login?returnUrl=${encodeURIComponent(bookingPath)}`,
@@ -469,7 +501,7 @@ describe('BookingForm', () => {
     jest.mocked(confirmDeterministicPayment).mockRejectedValueOnce(new ApiError('Unauthorized', 401));
     renderForm();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm & Pay' }));
+    fireEvent.click(await confirmPayButton());
 
     const payButton = await screen.findByRole('button', { name: 'Complete test payment' });
     expect(payButton).not.toBeDisabled();
@@ -506,7 +538,7 @@ describe('BookingForm', () => {
     // A is fully loaded and submittable on its own facts.
     expect(await screen.findByText('Hidden Gems of Rome Walking Tour')).toBeInTheDocument();
     expect(screen.getAllByText('€178.00').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('button', { name: 'Confirm & Pay' })).not.toBeDisabled();
+    await confirmPayButton();
 
     // Transition to B while B's response is still pending.
     let resolveB!: (value: { data: TourDetail }) => void;
@@ -537,7 +569,7 @@ describe('BookingForm', () => {
     expect(await screen.findByText('B Course Walk')).toBeInTheDocument();
     expect(screen.getByText('€50.00 / person')).toBeInTheDocument();
     expect(screen.queryByText('€0.01 / person')).not.toBeInTheDocument();
-    const button = screen.getByRole('button', { name: 'Confirm & Pay' });
+    const button = await confirmPayButton();
     expect(button).not.toBeDisabled();
     expect(createBooking).not.toHaveBeenCalled();
 
@@ -556,7 +588,7 @@ describe('BookingForm', () => {
   it('withholds an absent-count default when the query changes to an explicitly empty count', async () => {
     mockQuery = `tour=rome-food-walk&date=${FUTURE_DATE}`;
     const { rerender } = renderForm();
-    expect(await screen.findByRole('button', { name: 'Confirm & Pay' })).toBeEnabled();
+    await confirmPayButton();
 
     let resolveCurrent!: (response: { data: TourDetail }) => void;
     jest.mocked(getTourDetail).mockImplementationOnce(
@@ -623,7 +655,7 @@ describe('BookingForm', () => {
     expect(screen.getByText('€70.00 / person')).toBeInTheDocument();
     expect(screen.queryByText('€150.00')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm & Pay' }));
+    fireEvent.click(await confirmPayButton());
     await waitFor(() => {
       expect(createBooking).toHaveBeenCalledTimes(1);
     });
@@ -644,7 +676,7 @@ describe('BookingForm Wave 3D departures and price drift decline', () => {
       isLoading: false,
     });
     jest.mocked(getTourDetail).mockResolvedValue(bookingTour());
-    jest.mocked(getPublicTourDepartures).mockResolvedValue({ data: [] });
+    mockAuthoredDates();
   });
 
   it('renders explicit departure radios, selects chosen departure, and submits tour_departure_id + tiered page_load_price', async () => {
@@ -658,9 +690,6 @@ describe('BookingForm Wave 3D departures and price drift decline', () => {
           timezone: 'Europe/Rome',
           local_date: FUTURE_DATE,
           local_time: '09:00:00',
-          capacity: 6,
-          reserved_spots: 2,
-          available_spots: 4,
           booking_cutoff_hours: 2,
           is_bookable: true,
           pricing: {
@@ -682,9 +711,6 @@ describe('BookingForm Wave 3D departures and price drift decline', () => {
           timezone: 'Europe/Rome',
           local_date: FUTURE_DATE,
           local_time: '14:00:00',
-          capacity: 6,
-          reserved_spots: 1,
-          available_spots: 5,
           booking_cutoff_hours: 2,
           is_bookable: true,
           pricing: {
@@ -736,7 +762,7 @@ describe('BookingForm Wave 3D departures and price drift decline', () => {
     });
   });
 
-  it('blocks submission when returned departures are sold out or cutoff-closed', async () => {
+  it('blocks submission when the offered departure is past its booking cutoff', async () => {
     jest.mocked(getPublicTourDepartures).mockResolvedValue({
       data: [
         {
@@ -747,9 +773,6 @@ describe('BookingForm Wave 3D departures and price drift decline', () => {
           timezone: 'Europe/Rome',
           local_date: FUTURE_DATE,
           local_time: '09:00:00',
-          capacity: 2,
-          reserved_spots: 2,
-          available_spots: 0,
           booking_cutoff_hours: 2,
           is_bookable: false,
           pricing: {
@@ -800,7 +823,7 @@ describe('BookingForm Wave 3D departures and price drift decline', () => {
     });
 
     renderForm();
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm & Pay' }));
+    fireEvent.click(await confirmPayButton());
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     const dialogButtons = screen.getAllByRole('button');

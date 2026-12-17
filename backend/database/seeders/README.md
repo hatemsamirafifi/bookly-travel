@@ -8,7 +8,7 @@ Creates development and browser fixtures, marketplace demo content, admin access
 
 ## Interface
 
-- `DatabaseSeeder` groups the partner, blog browser, traveler booking and voucher verification fixtures for local/testing. [DatabaseSeeder.php](./DatabaseSeeder.php#L25)
+- `DatabaseSeeder` groups the partner, blog browser and traveler booking fixtures for local/testing. [DatabaseSeeder.php](./DatabaseSeeder.php#L25)
 - `AdminRbacSeeder` aliases `AdminRoleSeeder`, which calls `AdminRole::ensureSystemRoles()`. [AdminRbacSeeder.php](./AdminRbacSeeder.php#L10), [AdminRoleSeeder.php](./AdminRoleSeeder.php#L15)
 - [AdminE2EFixtureSeeder.php](./AdminE2EFixtureSeeder.php#L29) declares `AdminE2EFixtureSeeder`, `AdminE2EFixtureSeeder::run()`.
 - [AdminRbacSeeder.php](./AdminRbacSeeder.php#L10) declares `AdminRbacSeeder`.
@@ -19,7 +19,6 @@ Creates development and browser fixtures, marketplace demo content, admin access
 - [DatabaseSeeder.php](./DatabaseSeeder.php#L18) declares `DatabaseSeeder`, `DatabaseSeeder::run()`.
 - [DemoContentSeeder.php](./DemoContentSeeder.php#L17) declares `DemoContentSeeder`, `DemoContentSeeder::run()`.
 - [PartnerSeeder.php](./PartnerSeeder.php#L22) declares `PartnerSeeder`, `PartnerSeeder::run()`.
-- [VoucherVerificationSeeder.php](./VoucherVerificationSeeder.php#L25) declares `VoucherVerificationSeeder`, `VoucherVerificationSeeder::run()`.
 
 ## Invariants
 
@@ -27,7 +26,7 @@ Creates development and browser fixtures, marketplace demo content, admin access
 
 ## Side Effects
 
-- Seeders persist records for users, access flags, marketplace content and booking fixtures. [AdminUserSeeder.php](./AdminUserSeeder.php#L41), [DemoContentSeeder.php](./DemoContentSeeder.php#L351), [BlogContentSeeder.php](./BlogContentSeeder.php#L279), [VoucherVerificationSeeder.php](./VoucherVerificationSeeder.php#L27)
+- Seeders persist records for users, access flags, marketplace content and booking fixtures. [AdminUserSeeder.php](./AdminUserSeeder.php#L41), [DemoContentSeeder.php](./DemoContentSeeder.php#L351), [BlogContentSeeder.php](./BlogContentSeeder.php#L279)
 
 ## Verification
 

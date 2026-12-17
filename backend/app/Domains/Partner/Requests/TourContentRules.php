@@ -309,6 +309,24 @@ class TourContentRules
         ];
     }
 
+    /** @return array<string, string> */
+    public static function availabilityRules(): array
+    {
+        return [
+            'availability_rules' => 'nullable|array',
+            'availability_rules.*' => 'array',
+            'availability_rules.*.rule_type' => 'required|in:daily,weekly,monthly,recurring,specific_date',
+            'availability_rules.*.days_of_week' => 'nullable|array',
+            'availability_rules.*.days_of_week.*' => 'integer|between:0,6',
+            'availability_rules.*.start_time' => 'nullable|date_format:H:i,H:i:s',
+            'availability_rules.*.start_date' => 'nullable|date_format:Y-m-d',
+            'availability_rules.*.end_date' => 'nullable|date_format:Y-m-d|after_or_equal:availability_rules.*.start_date',
+            'availability_rules.*.timezone' => 'nullable|timezone:all',
+            'availability_rules.*.calendar_days' => 'nullable|integer|between:1,365',
+            'availability_rules.*.capacity' => 'prohibited',
+        ];
+    }
+
     /**
      * The id field must be absent on create (every option is a new row) and,
      * on update, must reference an option of the tour being edited. This pair

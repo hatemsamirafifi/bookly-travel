@@ -22,8 +22,6 @@
         @endif
     </table>
 
-    <p>A PDF voucher with your booking details and QR code will be sent in a separate email. Please present it on the day of your tour.</p>
-
     <p style="text-align: center;">
         <a href="{{ config('app.url') }}/en/my-bookings/{{ $booking->reference }}" class="cta-button">
             View Booking Details

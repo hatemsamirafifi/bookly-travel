@@ -10,7 +10,7 @@ use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Services\TourRevisionService;
 use App\Domains\Partner\Services\TourService;
 use App\Domains\Partner\Services\TourTranslationService;
-use App\Domains\Payment\Actions\WebhookHandlers\HandlePaymentSucceeded;
+use App\Domains\Payment\DTOs\ChargeFacts;
 use App\Domains\Payment\Listeners\ConfirmBookingOnPayment;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Services\StripeService;
@@ -27,6 +27,7 @@ use App\Models\TourTranslationState;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -35,7 +36,6 @@ use function Pest\Laravel\getJson;
 use function Pest\Laravel\postJson;
 use function Pest\Laravel\putJson;
 
-use Stripe\Event;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\Spec019FakeTranslator;
 
@@ -69,11 +69,14 @@ if (! function_exists('optionsHeaders')) {
 if (! function_exists('optionsAvailabilityRule')) {
     function optionsAvailabilityRule(Tour $tour): AvailabilityRule
     {
+        $tour->forceFill(['availability_enabled' => true])->save();
+
         return AvailabilityRule::create([
             'tour_id' => $tour->id,
             'rule_type' => 'recurring',
             'days_of_week' => [0, 1, 2, 3, 4, 5, 6],
             'start_time' => '09:00:00',
+            'timezone' => 'UTC',
             'start_date' => null,
             'end_date' => null,
             'capacity' => $tour->group_size_max ?? 10,
@@ -592,6 +595,7 @@ it('captures the currently served option text and its locale on option bookings'
     $traveler = User::factory()->traveler()->create();
 
     // Requested booking locale en, derivative current → derivative snapshot.
+    Auth::forgetGuards();
     $created = postJson('/api/public/bookings', [
         'tour_slug' => $tour->slug,
         'tour_date' => '2026-06-15',
@@ -617,6 +621,7 @@ it('captures the currently served option text and its locale on option bookings'
     ]);
 
     // Partner and traveler detail resources expose the same snapshot.
+    Auth::forgetGuards();
     $partnerDetail = getJson('/api/partner/bookings/' . $created->json('data.reference'), optionsHeaders($this->token))
         ->assertOk();
     expect($partnerDetail->json('data.option.id'))->toBe($option->id)
@@ -626,6 +631,7 @@ it('captures the currently served option text and its locale on option bookings'
         // row exists (the tour-level chain), the snapshot text is option-level.
         ->and($partnerDetail->json('data.tour.title'))->toBe('Cata de vinos en la Toscana (en)');
 
+    Auth::forgetGuards();
     $travelerDetail = getJson('/api/public/traveler/bookings/' . $created->json('data.reference'), [
         'Authorization' => 'Bearer ' . $traveler->createToken('test')->plainTextToken,
     ])->assertOk();
@@ -638,14 +644,9 @@ it('captures the currently served option text and its locale on option bookings'
     $originalBooking = Booking::where('reference', $created->json('data.reference'))->firstOrFail();
     $originalSnapshot = $originalBooking->bookingOption();
     $payment = Payment::where('booking_id', $originalBooking->id)->firstOrFail();
-    $paid = Event::constructFrom([
-        'id' => 'evt_egm003_snapshot_' . $originalBooking->id,
-        'type' => 'payment_intent.succeeded',
-        'data' => ['object' => ['id' => $payment->stripe_payment_intent_id, 'charges' => ['data' => []]]],
-    ]);
-    $events = app(HandlePaymentSucceeded::class)->execute($paid, $paid->id);
-    expect($events)->toHaveCount(1);
-    app(ConfirmBookingOnPayment::class)->handle($events[0]);
+    $capture = new ChargeFacts('ch_egm003_snapshot_' . $payment->id, $payment->stripe_payment_intent_id,
+        $payment->amount, $payment->currency, 'platform', false);
+    expect(app(ConfirmBookingOnPayment::class)->confirmVerifiedCapture($payment, $capture))->toBeTrue();
     expect($originalBooking->fresh()->status)->toBe('confirmed');
 
     optionsApproveTextRevision($tour, $this->admin, [

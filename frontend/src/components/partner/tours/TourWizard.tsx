@@ -22,6 +22,7 @@ import { TourContentPreview } from './TourContentPreview';
 import { PricingTierForm } from './PricingTierForm';
 import { BookingOptionsForm } from './BookingOptionsForm';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
+import { SchedulePreview } from './SchedulePreview';
 import { PartnerRichTextEditor } from './PartnerRichTextEditor';
 import {
   createTour,
@@ -33,6 +34,9 @@ import {
   getGeneralDraft,
   resumeGeneralDraft,
   discardGeneralDraft,
+  previewDraftSchedule,
+  type DraftSchedulePreviewInput,
+  type PartnerSchedulePreview,
 } from '@/lib/api/partner';
 import { ValidationError, ConflictError, NotFoundError } from '@/lib/api/client';
 import { getAuthToken } from '@/lib/auth/token';
@@ -143,6 +147,8 @@ export function TourWizard() {
   const [showCreationIdConflict, setShowCreationIdConflict] = useState(false);
   const [isSyncingDraft, setIsSyncingDraft] = useState(false);
   const [serverAuthoredLock, setServerAuthoredLock] = useState(false);
+  const [isPreviewingSchedule, setIsPreviewingSchedule] = useState(false);
+  const [schedulePreview, setSchedulePreview] = useState<{ key: string; result: PartnerSchedulePreview | null } | null>(null);
   // FR021/US4: a pending over-long English alt draft stays local inside the
   // media step and must block Next/save until fixed or discarded.
   const [mediaAltValid, setMediaAltValid] = useState(true);
@@ -497,6 +503,47 @@ export function TourWizard() {
 
   // Authored booking options: an empty add-row placeholder is excluded.
   const submittedOptionRows = getSubmittedOptionRows(formData.options);
+
+  const previewInput: DraftSchedulePreviewInput = {
+    tour_id: tourId,
+    availability_rules: formData.availability_rules.map((rule) => ({
+      rule_type: 'recurring',
+      start_date: rule.start_date,
+      end_date: rule.end_date || null,
+      start_time: rule.start_time,
+      timezone: rule.timezone ?? 'UTC',
+      days_of_week: rule.days_of_week,
+      calendar_days: rule.calendar_days,
+    })),
+    options: submittedOptionRows.map((option) => ({
+      id: option.server_id,
+      title: option.title.trim(),
+      start_time: option.start_time.trim() || null,
+      days_of_week: option.weekdays,
+    })),
+    availability_exceptions: formData.availability_exceptions.map((exception) => ({
+      exception_type: exception.exception_type,
+      date: exception.date,
+      start_time: exception.start_time || null,
+    })),
+  };
+  const previewKey = JSON.stringify(previewInput);
+  const currentSchedulePreview = schedulePreview?.key === previewKey ? schedulePreview : null;
+
+  async function showSchedulePreview() {
+    if (!validateStep('availability')) return;
+
+    setIsPreviewingSchedule(true);
+    setSchedulePreview(null);
+    try {
+      setSchedulePreview({ key: previewKey, result: await previewDraftSchedule(previewInput) });
+    } catch {
+      setSchedulePreview({ key: previewKey, result: null });
+    } finally {
+      setIsPreviewingSchedule(false);
+    }
+  }
+
   const toOptionPayload = (row: BookingOptionFormInput): PartnerBookingOptionInput => ({
     // Persistent ids round-trip for edits; new rows arrive without one.
     ...(row.server_id !== undefined ? { id: row.server_id } : {}),
@@ -547,8 +594,22 @@ export function TourWizard() {
       min_participants: tier.min_participants,
       max_participants: tier.max_participants,
     })),
-    availability_rules: formData.availability_rules,
-    availability_exceptions: formData.availability_exceptions,
+    availability_rules: formData.availability_rules.map((rule) => ({
+      rule_type: rule.rule_type,
+      days_of_week: rule.days_of_week,
+      start_time: rule.start_time,
+      start_date: rule.start_date,
+      end_date: rule.end_date,
+      timezone: rule.timezone ?? 'UTC',
+      calendar_days: rule.calendar_days,
+    })),
+    availability_exceptions: formData.availability_exceptions.map((exception) => ({
+      exception_type: exception.exception_type,
+      date: exception.date,
+      start_time: exception.start_time,
+      price_multiplier: exception.price_multiplier,
+      note: exception.note,
+    })),
     group_size_min: formData.group_size_min,
     group_size_max: formData.group_size_max,
   });
@@ -1180,6 +1241,14 @@ export function TourWizard() {
         return (
           <div className="space-y-4">
             <AvailabilityCalendar disabled={isSubmitting} />
+            <Button type="button" variant="outline" disabled={isSubmitting || isPreviewingSchedule} onClick={showSchedulePreview}>
+              {t('schedule.preview')}
+            </Button>
+            {currentSchedulePreview && (currentSchedulePreview.result ? (
+              <SchedulePreview preview={currentSchedulePreview.result} />
+            ) : (
+              <p className="text-sm text-red-600" role="alert">{t('schedule.previewError')}</p>
+            ))}
             {validationErrors['availability_rules'] && (
               <p className="text-xs text-red-600 mt-1" role="alert">{formatError(validationErrors['availability_rules'])}</p>
             )}
@@ -1211,6 +1280,7 @@ export function TourWizard() {
               <dt className="text-gray-500">{t('form.recurringSchedule')}:</dt>
               <dd>{formData.availability_rules.length} defined</dd>
             </dl>
+            {currentSchedulePreview?.result && <SchedulePreview preview={currentSchedulePreview.result} />}
             <TourContentPreview
               sourceLocale={sourceLocale}
               title={formData.title}

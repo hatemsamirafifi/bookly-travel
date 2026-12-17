@@ -29,14 +29,7 @@ export default function AvailabilityCalendar({
 }: AvailabilityCalendarProps) {
   const t = useTranslations('tour');
 
-  if (offeredDates.length === 0) {
-    return (
-      <div className="rounded-lg border border-warning/30 bg-warning/10 p-4">
-        <p className="text-sm font-medium text-warning">{t('unavailable')}</p>
-        <p className="mt-1 text-sm text-warning">{t('unavailableHint')}</p>
-      </div>
-    );
-  }
+  if (offeredDates.length === 0) return null;
 
   return (
     <div className="rounded-lg border border-border bg-surface p-4">

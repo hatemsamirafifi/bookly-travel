@@ -58,7 +58,7 @@ beforeEach(function () {
 
     $this->category = Category::firstOrCreate(['slug' => 'wine-food'], ['name' => 'Wine & Food']);
     $this->traveler = User::factory()->traveler()->create();
-    $this->tour = Tour::create([
+    $this->tour = Tour::forceCreate([
         'partner_id' => makePartner()->id,
         'category_id' => $this->category->id,
         'slug' => 'options-test-tour-' . uniqid(),
@@ -69,6 +69,7 @@ beforeEach(function () {
         'group_size_max' => 10,
         'price_amount' => 8900,
         'status' => 'published',
+        'availability_enabled' => true,
         'cover_image_url' => 'https://cdn.bookly.com/tours/42/cover.jpg',
     ]);
     addAvailabilityRule($this->tour); // operates every day, 09:00 start
@@ -184,7 +185,7 @@ it('requires an option once the tour exposes active options', function () {
 it('rejects forged and foreign option ids', function () {
     makeBookingOptionFixture($this->tour);
 
-    $otherTour = Tour::create([
+    $otherTour = Tour::forceCreate([
         'partner_id' => makePartner()->id,
         'category_id' => $this->category->id,
         'slug' => 'options-test-other-tour-' . uniqid(),
@@ -195,6 +196,7 @@ it('rejects forged and foreign option ids', function () {
         'group_size_max' => 10,
         'price_amount' => 4900,
         'status' => 'published',
+        'availability_enabled' => true,
     ]);
     addAvailabilityRule($otherTour);
     $foreign = makeBookingOptionFixture($otherTour);
@@ -227,13 +229,13 @@ it('intersects the option weekdays with the tour operating dates', function () {
         'tour_option_id' => $mondayOnly->id,
         'tour_date' => '2026-06-16',
     ])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['tour_option_id']);
+        ->assertConflict()
+        ->assertJsonPath('message', 'SCHEDULE_UNAVAILABLE');
 
     expect(Booking::count())->toBe(1);
 });
 
-it('counts capacity per option so one departure pool never blocks another', function () {
+it('enforces the party size of each option across independent bookings', function () {
     $small = makeBookingOptionFixture($this->tour, ['title' => 'Small group', 'group_size_max' => 2]);
     $other = makeBookingOptionFixture($this->tour, ['title' => 'Second departure', 'group_size_max' => 2]);
 
@@ -242,19 +244,19 @@ it('counts capacity per option so one departure pool never blocks another', func
         'participant_count' => 2,
     ])->assertStatus(201);
 
-    // Same option, same date → full.
+    // The same option and date accept another independent private booking.
     postBookingRequest($this->tour, $this->traveler, [
         'tour_option_id' => $small->id,
         'participant_count' => 1,
-    ])->assertStatus(409);
+    ])->assertStatus(201);
 
-    // The other option on the same tour/date keeps its own seats.
+    // The other option is independently bookable.
     postBookingRequest($this->tour, $this->traveler, [
         'tour_option_id' => $other->id,
         'participant_count' => 1,
     ])->assertStatus(201);
 
-    // Above the option capacity is a validation error, not a late 409.
+    // The party maximum still applies to each individual booking.
     postBookingRequest($this->tour, $this->traveler, [
         'tour_option_id' => $other->id,
         'participant_count' => 3,
@@ -262,7 +264,7 @@ it('counts capacity per option so one departure pool never blocks another', func
         ->assertStatus(422)
         ->assertJsonValidationErrors(['participant_count']);
 
-    expect(Booking::count())->toBe(2);
+    expect(Booking::count())->toBe(3);
 });
 
 it('keeps option-less booking behavior for tours without options', function () {
