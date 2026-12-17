@@ -162,3 +162,7 @@ Sitemap: https://bookly.com/sitemap.xml
   "sameAs": []
 }
 ```
+
+## Negotiated root policy (owner revision, December 7, 2026)
+
+`/` uses a temporary 307 to the locale selected by next-intl, with `Cache-Control: private, no-store` and `Vary: Cookie, Accept-Language`. Localized homes keep directly addressable EN/ES/IT URLs and self canonicals, and link to the root as `x-default`. Private booking and account pages use a noindex header. The production site origin must be set by the designated runtime manifest. Historical 301 evidence remains in the release record. [Owner SEO decision](../../../docs/reports/root-locale-307-policy-2026-12-07.md)

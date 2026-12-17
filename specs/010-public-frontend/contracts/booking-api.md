@@ -182,3 +182,7 @@ Confirm payment success from client side (called after `stripe.confirmCardPaymen
 - **Rate limiting**: 3 req/min per IP for booking/payment endpoints (Laravel throttle middleware). Display `Retry-After` header value in error messages.
 - **Auth**: Authenticated users send `Authorization: Bearer {token}` with all requests. Guest users omit the header. Auth users get name/email/phone pre-filled from account; guests enter manually.
 - **Checkout session persistence**: Before the API call, state is in Zustand + sessionStorage. After API response, the store is updated with `payment_intent_id` and `booking_id`.
+
+## Purchased logistics (December 7, 2026 owner revision)
+
+The authenticated single-booking detail returns `data.meeting` with the purchased meeting point, guidance, option pickup instructions, their recorded text locales and authored departure timezone when present. `null` means no logistics were recorded. Older example meeting points derived from live tour content do not govern this read. Tour-level changes take effect only for future eligible purchases. View and purchase contracts do not add any booking-specific meeting mutation.

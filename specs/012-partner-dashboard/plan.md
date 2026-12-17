@@ -227,3 +227,4 @@ backend/tests/Feature/Partner/          # Pest contract tests
 ## Complexity Tracking
 
 No constitution violations requiring justification.
+See the [Phase B1/B2 technical plan](phase-b1-b2/plan.md) for the dependent local development package.

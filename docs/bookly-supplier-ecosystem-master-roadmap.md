@@ -59,7 +59,7 @@ The uploaded supplier plan reports commit `a1e878e`, with language selection, tr
 - Preserve EGM-001/002/003/004 and EGM-005 D1/D2/D3/D5/D6: fixed source locale and revision-bound translations, owner eligibility and audited approval, pre-language draft state, server recovery/first-save idempotency, explicit departures/timezone/horizon, existing tiered per-person pricing, immutable content revisions. Preserve payment configuration fail-closed, webhook/refund idempotency, Connect reversal and after-commit controls.
 - **P0 conflict:** D4 eliminated shared pools across departures, but `TourDeparture::reservedCapacity()` sums `participant_count`; `CreateBookingAction` checks remaining seats against party size and retains an option/day fallback. This is not exclusive private-booking inventory. Supersede only these inventory semantics via approved spec/ADR; preserve locks and historical evidence. No numeric quantity UI without explicit owner approval. No inference from old seat counts.
 - **P0 conflict:** `VoucherService` still creates PDF/QR; public `/v/` and API verification, notifications and booking UI are legacy. A6 retires ticket issuance and public validation through compatibility and data retention, while preserving confirmation, receipt/invoice and payment/booking records.
-- `frontend/src/proxy.ts` changes root locale redirect to 301; preserve unless locale/caching regression is demonstrated. Test locale preferences and old voucher paths during transition.
+- `frontend/src/proxy.ts` uses a temporary root locale redirect under the December 7, 2026 owner correction to SEO-01. Verify local/browser/CDN cache behavior and the old voucher paths during transition.
 - Canonical supplier plan: `docs/superpowers/plans/2026-11-10-bookly-supplier-portal.md`. At the verified baseline it contained historical shared-pool, fixed-group-price and scanner proposals. The review branch reconciles the plan there and retains the baseline as an appendix. The main baseline used PRD v2.2.0 and Constitution v3.0.0.
 
 See [Private Marketplace Alignment](private-marketplace-alignment-plan.md), [Regression and Acceptance Matrix](private-marketplace-regression-matrix.md) and [Repository Baseline](reports/private-marketplace-baseline-2026-11-29.md).
@@ -139,12 +139,12 @@ These are supplier roadmap workstreams, not Spec Kit numbers or a strictly seque
 |---|---|
 | B1 Action center | Real upcoming bookings, product warnings, missing instructions, unread messages, account/payment issues; clear actions; no invented metrics. |
 | B2 Booking list/detail | Filters, search, dates, option snapshots, participants, confirmation status, audit timeline, resend confirmation; no attendance state. |
-| B3 Meeting/pickup details | Supplier may set or update instructions for a confirmed booking, notify affected traveler, preserve history; no grouping, dispatch, vehicle or route allocation. |
+| B3 — Immutable Meeting & Pickup Information (B2 Extension) | Authorized suppliers and travelers can view their applicable purchased meeting and pickup information. Later approved tour edits apply to future bookings. Existing snapshots and historical missing values are preserved. |
 | B4 Messaging | Booking-bound traveler/supplier conversation, guest access with secure proof, notification and deduplication, abuse/reporting and support escalation, platform booking anti-bypass controls. |
 | B5 Quality | Content completeness, availability freshness, review issues, admin corrective actions and sales suspension with reason; quality state independent of publishing; no attendance tracking. |
 | B6 Basic finance & support | Truthful payment/refund summary by currency, Stripe account readiness, booking support requests; no invented earnings/payout status. |
 
-**Gate B:** supplier sees only own bookings, can notify a traveler of updated meeting instructions, exchange messages and resolve quality issues; other suppliers cannot access data; suspension stops new sales while retaining authorized existing reservations.
+**Gate B:** authorized suppliers and travelers can view the immutable purchased meeting and pickup information applicable to their bookings. Later tour edits do not alter accepted bookings. Suppliers can exchange authorized messages and resolve quality issues. Other suppliers cannot access data. Suspension stops new sales while retaining authorized existing reservations.
 
 ### C — Commercial Growth & Analytics (P1/P2)
 

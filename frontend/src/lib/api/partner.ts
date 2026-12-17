@@ -17,6 +17,9 @@ import type {
 import type {
   Tour,
   PartnerBooking,
+  PartnerBookingListResponse,
+  PartnerActionCenter,
+  BookingPeriod,
   PartnerReview,
   ReviewResponse,
   Notification,
@@ -338,17 +341,24 @@ export function getBookings(filters?: {
   date_to?: string;
   search?: string;
   page?: number;
+  period?: BookingPeriod;
 }) {
   const params = new URLSearchParams();
   params.set('page', String(filters?.page ?? 1));
-  params.set('per_page', '20');
+  if (filters?.period) params.set('period', filters.period);
   if (filters?.status) params.set('status', filters.status);
   if (filters?.tour_id) params.set('tour_id', String(filters.tour_id));
   if (filters?.date_from) params.set('date_from', filters.date_from);
   if (filters?.date_to) params.set('date_to', filters.date_to);
   if (filters?.search) params.set('search', filters.search);
-  return apiClient<PaginatedPartnerResponse<PartnerBooking>>(`/api/partner/bookings?${params}`, {
+  return apiClient<PartnerBookingListResponse>(`/api/partner/bookings?${params}`, {
     headers: authHeaders(),
+  });
+}
+
+export function getPartnerActionCenter(locale: string) {
+  return apiClient<{ data: PartnerActionCenter }>('/api/partner/action-center', {
+    headers: authHeaders({ 'Accept-Language': locale }),
   });
 }
 

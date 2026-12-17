@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Domains\Partner\Support;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+
+final class PartnerReadAccess
+{
+    public const READ_ONLY = 'partner:read-only';
+
+    public const DASHBOARD = 'partner:dashboard:read';
+
+    public const LIST = 'partner:bookings:list';
+
+    public const DETAIL = 'partner:bookings:read';
+
+    public const CONTACT = 'partner:bookings:contact';
+
+    public const AUDIT = 'partner:bookings:audit';
+
+    public static function isRestricted(User $user): bool
+    {
+        return ! $user->tokenCan('*') && (
+            $user->tokenCan(self::READ_ONLY)
+            || $user->tokenCan(self::DASHBOARD)
+            || $user->tokenCan(self::LIST)
+            || $user->tokenCan(self::DETAIL)
+            || $user->tokenCan(self::CONTACT)
+            || $user->tokenCan(self::AUDIT)
+        );
+    }
+
+    public static function allows(Request $request, string $ability): bool
+    {
+        $user = $request->user();
+
+        return ! self::isRestricted($user)
+            || ($user->tokenCan(self::READ_ONLY) && $user->tokenCan($ability));
+    }
+
+    public static function authorizeRoute(Request $request, User $user): void
+    {
+        if (! self::isRestricted($user)) {
+            return;
+        }
+
+        $ability = match ($request->route()?->getName()) {
+            'partner.action-center' => self::DASHBOARD,
+            'partner.bookings.index' => self::LIST,
+            'partner.bookings.show' => self::DETAIL,
+            default => null,
+        };
+
+        abort_unless(
+            $ability !== null
+                && in_array($request->method(), ['GET', 'HEAD'], true)
+                && self::allows($request, $ability),
+            403,
+        );
+    }
+}

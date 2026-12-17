@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { locales } from '@/i18n/routing';
 import { getHomepageData } from '@/lib/api/homepage';
 import { getBlogPosts } from '@/lib/api/blog';
 import { OrganizationSchema } from '@/components/seo/StructuredData';
@@ -22,10 +23,19 @@ interface HomePageProps {
 export async function generateMetadata({ params }: HomePageProps): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'home' });
+  const origin = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://bookly.com';
+  const alternates = {
+    canonical: new URL(`/${locale}`, origin),
+    languages: {
+      ...Object.fromEntries(locales.map((language) => [language, new URL(`/${language}`, origin)])),
+      'x-default': new URL('/', origin),
+    },
+  };
 
   try {
     const data = await getHomepageData(locale);
     return {
+      alternates,
       title: data.meta.seo.meta_title,
       description: data.meta.seo.meta_description,
       openGraph: {
@@ -36,6 +46,7 @@ export async function generateMetadata({ params }: HomePageProps): Promise<Metad
     };
   } catch {
     return {
+      alternates,
       title: `${t('heroTitle')} | Bookly`,
       description: t('heroSubtitle'),
     };

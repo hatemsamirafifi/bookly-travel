@@ -3,6 +3,7 @@
 namespace App\Domains\Partner\Services;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Booking\Models\BookingNotificationIntent;
 use App\Domains\Booking\Services\AuditService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -66,14 +67,38 @@ class BookingService
      * @param  string  $reference  The booking reference
      * @param  int  $partnerId  The authenticated partner's ID
      */
-    public function getForPartner(string $reference, int $partnerId): ?Booking
+    public function getForPartner(string $reference, int $partnerId, bool $canContact = true, bool $canAudit = true): ?Booking
     {
-        return Booking::with(['tour.translations', 'traveler', 'guestIdentity', 'payment', 'departure'])
+        $booking = Booking::forSupplier($partnerId)
+            ->with([
+                'tour:id,slug,cover_image_url,source_locale',
+                'tour.translations:id,tour_id,locale,title',
+                'supplierCharge:payments.id,payments.booking_id,payments.status',
+                'departure:id,tour_id,tour_option_id,local_date,local_time,timezone,starts_at',
+            ])
+            ->when($canContact, fn ($query) => $query->with(['traveler:id,name,email,phone', 'guestIdentity:id,name,email,phone']))
             ->where('reference', $reference)
-            ->whereHas('tour', function ($q) use ($partnerId) {
-                $q->where('partner_id', $partnerId);
-            })
             ->first();
+
+        if ($booking === null) {
+            return null;
+        }
+
+        if ($canAudit) {
+            $booking->setRelation('auditLogs', $booking->auditLogs()->latest('created_at')->latest('id')->limit(31)
+                ->get(['id', 'actor_type', 'action', 'before_state', 'after_state', 'created_at']));
+        }
+
+        $intent = BookingNotificationIntent::query()
+            ->where('booking_id', $booking->id)
+            ->where('purpose', BookingNotificationIntent::CONFIRMATION)
+            ->where('recipient_kind', BookingNotificationIntent::TRAVELER)
+            ->latest('id')
+            ->first(['id', 'sent_at', 'skipped_at', 'ambiguous_at']);
+
+        $booking->setRelation('partnerConfirmationIntent', $intent);
+
+        return $booking;
     }
 
     /**

@@ -863,7 +863,7 @@ git commit -m "feat: apply Bookly design system to admin"
 - [ ] Maintain Lighthouse Performance >=90 on homepage, search, tour detail, and blog detail.
 
 Apply the [private-marketplace matrix](private-marketplace-regression-matrix.md)
-to affected phases. Include EN/ES/IT root 301/cache behavior, exclusive
+to affected phases. Include EN/ES/IT root 307/cache behavior under the December 7, 2026 SEO-01 correction, exclusive
 inventory, confirmation, refunds, access controls and legacy voucher links.
 Keep new staging results separate from the dated EGM reports.
 

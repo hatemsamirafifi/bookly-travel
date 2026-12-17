@@ -1,5 +1,7 @@
 # Private Marketplace Phase A — Staging Acceptance Package (S1–S8), Owner Handoff
 
+The December 7, 2026 owner correction changes prospective SEO-01 root acceptance to HTTP 307 with private, no-store. References below to 301 document the original requirement and historical testing. [Current owner policy](root-locale-307-policy-2026-12-07.md)
+
 > **Date** 2026-11-30, updated 2026-12-01. This package defines staging acceptance. S1–S8 remain pending. The [current performance and candidate handoff](private-marketplace-phase-a-performance-and-candidate-2026-12-01.md) records exact working-tree evidence separately from the [pre-implementation local baseline](private-marketplace-phase-a-local-baseline-2026-11-30.md).
 > **Authorization boundary:** staging changes, live **or staging** Stripe use, production, push, merge and deployment remain **separately unauthorized** — the owner record's approvals cover controlled local development after the design gates only ([Owner Policy record](../designs/private-marketplace-phase-a-owner-policy.md) §4; design §18-5). **Every staging gate S1–S8 is pending authorization and execution.**
 > **Open decisions and prerequisites** Formal candidate designation, U7 target preflight and approval of actual data dispositions, U8 environment and sign-off ownership, staging backup and restore evidence, and exact-candidate acceptance.

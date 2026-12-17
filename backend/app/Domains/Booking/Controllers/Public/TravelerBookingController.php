@@ -63,8 +63,8 @@ class TravelerBookingController
         }
 
         return response()->json([
-            'data' => BookingResponseDTO::fromBooking($booking),
-        ]);
+            'data' => BookingResponseDTO::fromBooking($booking) + ['meeting' => $booking->purchasedMeeting()],
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function cancel(Request $request, string $reference, CancelBookingAction $action): JsonResponse

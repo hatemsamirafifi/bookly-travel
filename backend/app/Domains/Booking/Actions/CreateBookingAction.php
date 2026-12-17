@@ -138,6 +138,14 @@ class CreateBookingAction
             $departureSnapshot = $departure->timingSnapshot($tour) + [
                 'requested_departure_id' => $dto->tourDepartureId,
             ];
+            $content = $this->translations->currentTranslation($tour, $dto->locale) ?? $tour->sourceTranslation();
+            if ($content !== null) {
+                $departureSnapshot['meeting'] = [
+                    'meeting_point' => $content->meeting_point,
+                    'instructions' => $content->important_information ?? [],
+                    'content_locale' => $content->locale,
+                ];
+            }
 
             // F3 + F8: rely on the unique indexes (idempotency_key, reference)
             // as the source of truth for the concurrent same-key race. The

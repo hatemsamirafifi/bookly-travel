@@ -237,3 +237,5 @@ The partner dashboard has a dedicated layout with a sidebar navigation and heade
   `0.0` compatibility placeholder because no tour-view denominator exists;
   measured conversion analytics are deferred to Spec `025`.
 - Real-time notifications use WebSockets or Server-Sent Events (SSE) via the `usePartnerRealtime` hook.
+
+The [Phase B1/B2 continuation](phase-b1-b2/spec.md) extends the dashboard and booking reads for the approved local development package.

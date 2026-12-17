@@ -362,7 +362,7 @@ The following requirements define the target; historical requirement IDs remain 
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-015.1 | Action center with actual upcoming bookings, product/availability warnings, account and payment issues, unread messages and actionable links | High |
-| FR-015.2 | Booking search/filter/detail, audit timeline, resend confirmation and booking-specific meeting/pickup instruction updates with notification | High |
+| FR-015.2 | Booking search/filter/detail, audit timeline, resend confirmation and role-scoped reads of immutable purchased meeting/pickup information (B3 owner revision, December 7, 2026) | High |
 | FR-015.3 | Booking-bound messaging, secure guest access, abuse reporting, deduplication and anti-bypass controls | High |
 | FR-015.4 | Quality issues and admin corrective actions/sales suspension; preserve access to existing reservations | High |
 | FR-015.5 | Spec 031: team invitations, role permissions, revocation, tenant isolation and restricted accountant access; compliance documents and expiry tracking; no staff scheduling | High |
