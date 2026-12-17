@@ -3,17 +3,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/lib/hooks/useAuth';
 import type { BookingMessage, BookingMessageThread } from '@/lib/api/booking-messages';
+import { setBookingMessageScope } from '@/lib/booking-messages/send-attempts';
 import { BookingConversation } from '../BookingConversation';
 import { BookingMessageInbox } from '../BookingMessageInbox';
 
 jest.mock('@/lib/hooks/useAuth', () => ({ useAuth: jest.fn() }));
 jest.mock('next-intl', () => ({
-  useLocale: () => 'en',
+  useLocale: () => mockLocale,
   useTranslations: () => (key: string, values?: { count: number }) =>
     key === 'unread' ? `unread:${values?.count}` : key,
 }));
 
 const mockAuth = useAuth as jest.Mock;
+let mockLocale = 'en';
 const originalFetch = global.fetch;
 const request = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
 const incoming: BookingMessage = {
@@ -33,7 +35,7 @@ function reply(body: unknown, status = 200) {
 function thread(overrides: Partial<BookingMessageThread> = {}) {
   return reply({
     data: {
-      messages: [], unread_count: 0, next_before: null,
+      messages: [], unread_count: 0, next_before: null, read_through_id: 0,
       can_send: true, can_mark_read: true, can_report: true, ...overrides,
     },
   });
@@ -49,11 +51,14 @@ function view(node: ReactNode) {
 beforeEach(() => {
   global.fetch = request;
   request.mockReset();
+  mockLocale = 'en';
+  setBookingMessageScope({ actorId: 1, audience: 'traveler', token: 'traveler-fixture' });
   mockAuth.mockReturnValue({ user: { id: 1, role: 'traveler' }, token: 'traveler-fixture', sessionVersion: 1 });
 });
 
 afterEach(() => {
   global.fetch = originalFetch;
+  setBookingMessageScope(null);
   window.history.replaceState({}, '', '/');
 });
 
@@ -81,12 +86,16 @@ it('sends trimmed text, keeps the same UUID for an ambiguous retry, and accepts 
     client_request_id: expect.stringMatching(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/),
   });
 
+  fireEvent.change(screen.getByRole('textbox', { name: 'composeLabel' }), { target: { value: 'Another draft' } });
+  expect(screen.getByRole('button', { name: 'send' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'retrySend' }));
   expect(await screen.findByRole('button', { name: 'sending' })).toBeDisabled();
   expect(request.mock.calls[2][1]?.body).toBe(first?.body);
   await act(async () => complete(reply({ data: outgoing })));
   expect(await screen.findByText('sent')).toBeInTheDocument();
   expect(await screen.findByText(outgoing.body)).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'composeLabel' })).toHaveValue('Another draft');
+  expect(screen.queryByRole('button', { name: 'retrySend' })).not.toBeInTheDocument();
 });
 
 it('renders text literally and lets a read-only traveler advance the incoming read cursor', async () => {
@@ -95,14 +104,14 @@ it('renders text literally and lets a read-only traveler advance the incoming re
     if (url.endsWith('/read')) return reply({ data: { unread_count: 0 } });
     const alreadyRead = request.mock.calls.some(([readUrl]) => String(readUrl).endsWith('/read'));
     expect(options?.headers).toMatchObject({ Authorization: 'Bearer traveler-fixture' });
-    return thread({ messages: [outgoing, incoming], can_send: false, unread_count: alreadyRead ? 0 : 1 });
+    return thread({ messages: [outgoing, incoming], can_send: false, unread_count: alreadyRead ? 0 : 1, read_through_id: alreadyRead ? 12 : 0 });
   });
   window.history.replaceState({}, '', '/en/my-bookings/BOOK-1#booking-conversation');
   const { container } = view(<BookingConversation audience="traveler" reference="BOOK-1" />);
   expect(await screen.findByText(incoming.body)).toBeInTheDocument();
   expect(container.querySelector('strong')).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'https://example.test/payment' })).not.toBeInTheDocument();
-  expect(screen.getByRole('region', { name: 'conversationTitle' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('region', { name: 'conversationTitle' })).toHaveFocus());
   expect(screen.getByText('sender.supplier')).toBeInTheDocument();
   expect(screen.getByText('readOnly')).toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: 'composeLabel' })).not.toBeInTheDocument();
@@ -155,26 +164,75 @@ it('clears prior private history when the same user switches to credentials with
     expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer restricted-fixture' }) }));
 });
 
-it('searches and pages suppliers through server cursors while using the authoritative total', async () => {
-  mockAuth.mockReturnValue({ user: { id: 2, role: 'partner' }, token: 'supplier-fixture', sessionVersion: 1 });
+it.each([
+  { role: 'partner', api: '/api/partner', detail: '/en/partner/bookings' },
+  { role: 'traveler', api: '/api/public/traveler', detail: '/en/my-bookings' },
+] as const)('searches and pages a $role inbox through server cursors using the authoritative total', async ({ role, api, detail }) => {
+  mockAuth.mockReturnValue({ user: { id: 2, role }, token: 'inbox-fixture', sessionVersion: 1 });
   const row = { booking_reference: 'BOOK-1', title: 'Rome & ruins', last_message_at: incoming.created_at, unread_count: 1 };
   request
     .mockResolvedValueOnce(reply({ data: [row], next_before: null, unread_count: 4 }))
     .mockResolvedValueOnce(reply({ data: [row], next_before: 12, unread_count: 4 }))
     .mockResolvedValueOnce(reply({ data: [], next_before: null, unread_count: 4 }));
-  view(<BookingMessageInbox audience="partner" />);
+  view(<BookingMessageInbox audience={role} />);
   expect(await screen.findByText('unread:4')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Rome & ruins/ })).toHaveAttribute(
-    'href', '/en/partner/bookings/BOOK-1#booking-conversation',
+    'href', `${detail}/BOOK-1#booking-conversation`,
   );
   fireEvent.change(screen.getByRole('searchbox', { name: 'search' }), { target: { value: ' Rome & ruins ' } });
   fireEvent.click(screen.getByRole('button', { name: 'searchButton' }));
   fireEvent.click(await screen.findByRole('button', { name: 'older' }));
   expect(await screen.findByText('noSearchResults')).toBeInTheDocument();
   const urls = request.mock.calls.map(([url]) => new URL(String(url)));
-  expect(urls.map((url) => url.pathname)).toEqual(Array(3).fill('/api/partner/booking-messages'));
+  expect(urls.map((url) => url.pathname)).toEqual(Array(3).fill(`${api}/booking-messages`));
   expect(urls[1].searchParams.get('search')).toBe('Rome & ruins');
   expect(urls[2].searchParams.get('search')).toBe('Rome & ruins');
   expect(urls[2].searchParams.get('before')).toBe('12');
   await waitFor(() => expect(screen.getByText('unread:4')).toBeInTheDocument());
+});
+
+it('retains an unresolved attempt across booking and locale navigation and clears it on sign-out', async () => {
+  request
+    .mockResolvedValueOnce(thread())
+    .mockRejectedValueOnce(new TypeError('Network interrupted'))
+    .mockResolvedValue(thread());
+
+  const rendered = view(<BookingConversation audience="traveler" reference="BOOK-1" />);
+  fireEvent.change(await screen.findByRole('textbox', { name: 'composeLabel' }), { target: { value: 'Original text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'send' }));
+  expect(await screen.findByText('Original text', { selector: 'p' })).toBeInTheDocument();
+  const originalPayload = request.mock.calls[1][1]?.body;
+
+  rendered.replace(<BookingConversation audience="traveler" reference="BOOK-2" />);
+  await screen.findByRole('textbox', { name: 'composeLabel' });
+  expect(screen.queryByText('Original text', { selector: 'p' })).not.toBeInTheDocument();
+  mockLocale = 'it';
+  rendered.replace(<BookingConversation audience="traveler" reference="BOOK-1" />);
+  const retry = await screen.findByRole('button', { name: 'retrySend' });
+  request.mockRejectedValueOnce(new TypeError('Network interrupted again'));
+  fireEvent.click(retry);
+  await waitFor(() => expect(request).toHaveBeenLastCalledWith(expect.stringMatching(/BOOK-1\/messages$/),
+    expect.objectContaining({ method: 'POST', body: originalPayload, headers: expect.objectContaining({ 'Accept-Language': 'it' }) })));
+  expect(await screen.findByText('Original text', { selector: 'p' })).toBeInTheDocument();
+  expect(localStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(0);
+
+  act(() => setBookingMessageScope(null));
+  expect(screen.queryByRole('button', { name: 'retrySend' })).not.toBeInTheDocument();
+  act(() => setBookingMessageScope({ actorId: 1, audience: 'traveler', token: 'traveler-fixture' }));
+  expect(screen.queryByText('Original text', { selector: 'p' })).not.toBeInTheDocument();
+});
+
+it('omits mark-read on older already-read messages while newer messages remain unread', async () => {
+  request
+    .mockResolvedValueOnce(thread({ messages: [incoming], unread_count: 1, read_through_id: 8, next_before: 12 }))
+    .mockResolvedValueOnce(thread({
+      messages: [{ ...incoming, id: 8, body: 'Earlier message' }], unread_count: 1, read_through_id: 8,
+    }));
+  view(<BookingConversation audience="traveler" reference="BOOK-1" />);
+  expect(await screen.findByRole('button', { name: 'markRead' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'older' }));
+  expect(await screen.findByText('Earlier message')).toBeInTheDocument();
+  expect(screen.getByText('unread:1')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'markRead' })).not.toBeInTheDocument();
 });

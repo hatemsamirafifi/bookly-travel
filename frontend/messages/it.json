@@ -38,6 +38,7 @@
     "send": "Invia messaggio",
     "sending": "Invio in corso…",
     "retrySend": "Riprova a inviare",
+    "previousMessage": "Messaggio precedente in attesa di conferma",
     "sent": "Messaggio inviato.",
     "report": "Segnala messaggio",
     "reportReason": "Motivo della segnalazione",

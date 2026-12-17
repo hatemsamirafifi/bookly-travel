@@ -14,6 +14,8 @@ import { BookingMessagePages, useBookingMessagePages } from './BookingMessagePag
 import { BookingMessageReport } from './BookingMessageReport';
 import { bookingMessageDateFormat, bookingMessageError, bookingMessageInboxPath, bookingMessageLinkClass } from './booking-message-ui';
 
+const conversationHash = '#booking-conversation';
+
 export function BookingConversation({ audience, reference, anchorReady = true }: {
   audience: BookingMessageAudience; reference: string; anchorReady?: boolean;
 }) {
@@ -25,10 +27,20 @@ export function BookingConversation({ audience, reference, anchorReady = true }:
   const allowed = Boolean(reference && user?.role === audience && token);
 
   useEffect(() => {
-    if (!allowed || !anchorReady || window.location.hash !== '#booking-conversation') return;
-    section.current?.scrollIntoView?.();
-    section.current?.focus({ preventScroll: true });
-  }, [allowed, anchorReady, reference]);
+    if (!allowed || !anchorReady) return;
+
+    const frame = requestAnimationFrame(() => {
+      // Next can append the fragment again when navigating a cached booking route.
+      if (window.location.hash === conversationHash.repeat(2)) {
+        window.history.replaceState(null, '', conversationHash);
+      }
+      if (window.location.hash === conversationHash) {
+        section.current?.scrollIntoView?.();
+        section.current?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [allowed, anchorReady, locale, reference]);
 
   if (!allowed || !user || !token) return null;
 
@@ -76,9 +88,15 @@ function Thread({
     mutationFn: (messageId: number) => markBookingMessagesRead(session, reference, messageId),
     retry: false,
     gcTime: 0,
-    onSuccess: ({ data }) => {
+    onSuccess: ({ data }, messageId) => {
       queryClient.setQueriesData<{ data: BookingMessageThread }>({ queryKey: threadKey }, (previous) =>
-        previous ? { data: { ...previous.data, unread_count: data.unread_count } } : previous,
+        previous ? {
+          data: {
+            ...previous.data,
+            unread_count: data.unread_count,
+            read_through_id: Math.max(previous.data.read_through_id, messageId),
+          },
+        } : previous,
       );
       refreshThread();
       updateInbox();
@@ -104,7 +122,7 @@ function Thread({
           <div className="flex flex-wrap items-center justify-between gap-x-3">
             <p role="status" className="text-sm font-medium text-primary">{t('unread', { count: data.unread_count })}</p>
             <div className="flex flex-wrap gap-2">
-              {data.can_mark_read && data.unread_count > 0 && newestIncoming && (
+              {data.can_mark_read && !thread.isPlaceholderData && newestIncoming && newestIncoming.id > data.read_through_id && (
                 <Button variant="outline" size="sm" type="button" loading={markRead.isPending}
                   disabled={thread.isFetching} onClick={() => markRead.mutate(newestIncoming.id)}>{t('markRead')}</Button>
               )}
@@ -137,7 +155,7 @@ function Thread({
       {!data && problem && <Button type="button" variant="outline" onClick={refreshThread}>{t('retry')}</Button>}
       <BookingMessagePages {...pages} nextBefore={thread.isPlaceholderData ? undefined : data?.next_before} />
       <BookingMessageComposer canSend={data?.can_send}
-        session={session} reference={reference} onSendDenied={refreshThread}
+        session={session} actorId={actorId} reference={reference} onSendDenied={refreshThread}
         onSent={() => {
           pages.reset();
           void queryClient.invalidateQueries({ queryKey: threadKey });

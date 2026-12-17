@@ -1,13 +1,18 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { sendBookingMessage, type BookingMessageDraft, type BookingMessageSession } from '@/lib/api/booking-messages';
+import { sendBookingMessage, type BookingMessageSession } from '@/lib/api/booking-messages';
+import {
+  getBookingMessageAttempt, replaceBookingMessageAttempt, subscribeBookingMessageAttempts,
+  type BookingMessageAttempt,
+} from '@/lib/booking-messages/send-attempts';
 import { bookingMessageError } from './booking-message-ui';
 
 const messageLimit = 2000;
+const noServerAttempt = () => null;
 
 function createRequestId() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -21,10 +26,11 @@ function createRequestId() {
 }
 
 export function BookingMessageComposer({
-  canSend, session, reference, onSent, onSendDenied,
+  canSend, session, actorId, reference, onSent, onSendDenied,
 }: {
   canSend: boolean | undefined;
   session: BookingMessageSession;
+  actorId: number;
   reference: string;
   onSent: () => void;
   onSendDenied: () => void;
@@ -32,46 +38,73 @@ export function BookingMessageComposer({
   const t = useTranslations('bookingMessages');
   const id = useId();
   const [draft, setDraft] = useState('');
-  const attempt = useRef<BookingMessageDraft>(null);
+  const scope = { actorId, audience: session.audience, token: session.token };
+  const attempt = useSyncExternalStore(
+    subscribeBookingMessageAttempts,
+    () => getBookingMessageAttempt(scope, reference),
+    noServerAttempt,
+  );
 
   const send = useMutation({
-    mutationFn: async (payload: BookingMessageDraft) => { await sendBookingMessage(session, reference, payload); },
+    mutationFn: async ({ payload }: BookingMessageAttempt & { status: 'sending' }) => {
+      await sendBookingMessage(session, reference, payload);
+    },
     gcTime: 0,
     retry: false,
-    onSuccess: () => {
-      attempt.current = null;
-      setDraft('');
+    onSuccess: (_, pending) => {
+      if (!replaceBookingMessageAttempt(scope, reference, pending, null)) return;
+      setDraft((current) => current.trim() === pending.payload.body ? '' : current);
       onSent();
     },
-    onError: (error) => {
+    onError: (error, pending) => {
       const kind = bookingMessageError(error);
+      const failed: BookingMessageAttempt | null = kind === 'requestFailed' || kind === 'rateLimited' || (kind === 'unavailable' && pending.retrying)
+        ? { payload: pending.payload, status: 'failed', error: kind }
+        : null;
+      if (!replaceBookingMessageAttempt(scope, reference, pending, failed)) return;
       if (kind === 'unavailable' || kind === 'conflict') onSendDenied();
     },
   });
 
   const body = draft.trim();
   const length = [...body].length;
-  const error = send.error && bookingMessageError(send.error);
-  const retry = send.isError && send.variables?.body === body;
-  const retryable = canSend !== undefined && retry && (error === 'requestFailed' || error === 'rateLimited');
-  const allowSubmit = canSend || retryable;
+  const pending = attempt?.status === 'sending';
+  const failed = attempt?.status === 'failed' ? attempt : null;
+  const error = pending ? null : failed?.error ?? (send.error && bookingMessageError(send.error));
 
-  if (canSend === undefined && !send.isPending && !error) return null;
+  const sendMessage = () => {
+    if (!canSend || attempt || !length || length > messageLimit) return;
+    const next = {
+      payload: { body, client_request_id: createRequestId() },
+      status: 'sending' as const,
+      retrying: false,
+    };
+    if (replaceBookingMessageAttempt(scope, reference, null, next)) send.mutate(next);
+  };
+
+  const retryMessage = () => {
+    if (!failed || canSend === undefined) return;
+    const next = { payload: failed.payload, status: 'sending' as const, retrying: true };
+    if (replaceBookingMessageAttempt(scope, reference, failed, next)) send.mutate(next);
+  };
+
+  if (canSend === undefined) return null;
 
   return (
     <div className="space-y-2 border-t border-border pt-4">
       {canSend === false && <p role="status" className="text-sm text-text-muted">{t('readOnly')}</p>}
-      {(canSend || send.isPending || retryable) && (
-        <form className="space-y-2" onSubmit={(event) => {
-          event.preventDefault();
-          if (send.isPending || !allowSubmit || !length || length > messageLimit) return;
-          if (attempt.current?.body !== body) {
-            attempt.current = { body, client_request_id: createRequestId() };
-          }
-          send.mutate(attempt.current);
-        }}>
+      {error && <p role="alert" className="text-sm text-error">{t(error)}</p>}
+      {failed && (
+        <div className="space-y-2 rounded-lg bg-surface-alt p-3">
+          <p className="text-sm font-medium text-primary">{t('previousMessage')}</p>
+          <p dir="auto" className="whitespace-pre-wrap text-sm text-primary [overflow-wrap:anywhere]">{failed.payload.body}</p>
+          <Button type="button" variant="outline" onClick={retryMessage}>{t('retrySend')}</Button>
+        </div>
+      )}
+      {canSend && (
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
           <label htmlFor={id} className="block text-sm font-medium text-primary">{t('composeLabel')}</label>
-          <textarea id={id} rows={4} value={draft} readOnly={!canSend || send.isPending}
+          <textarea id={id} rows={4} value={draft}
             onChange={(event) => setDraft(event.target.value)} aria-describedby={`${id}-length`}
             aria-invalid={length > messageLimit || undefined}
             className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-primary focus-visible:outline-2 focus-visible:outline-focus" />
@@ -79,14 +112,14 @@ export function BookingMessageComposer({
             <p id={`${id}-length`} className={`text-sm ${length > messageLimit ? 'text-error' : 'text-text-muted'}`}>
               {t('length', { count: length, max: messageLimit })}
             </p>
-            <Button type="submit" loading={send.isPending} disabled={!allowSubmit || !length || length > messageLimit}>
-              {t(send.isPending ? 'sending' : retry ? 'retrySend' : 'send')}
+            <Button type="submit" loading={pending} disabled={Boolean(failed) || !length || length > messageLimit}>
+              {t(pending ? 'sending' : 'send')}
             </Button>
           </div>
         </form>
       )}
-      {error && <p role="alert" className="text-sm text-error">{t(error)}</p>}
-      {send.isSuccess && <p role="status" className="text-sm text-text-muted">{t('sent')}</p>}
+      {pending && <p role="status" className={canSend ? 'sr-only' : 'text-sm text-text-muted'}>{t('sending')}</p>}
+      {send.isSuccess && !attempt && <p role="status" className="text-sm text-text-muted">{t('sent')}</p>}
     </div>
   );
 }

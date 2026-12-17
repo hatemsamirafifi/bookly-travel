@@ -8,6 +8,7 @@ import { setTokenGetter } from '../auth/token';
 import { z } from 'zod';
 import { loginSchema, registerSchema } from '../validators/auth';
 import { syncGuestWishlistToAccount, clearGuestWishlist } from '@/lib/wishlist/guestWishlist';
+import { setBookingMessageScope } from '@/lib/booking-messages/send-attempts';
 
 interface AuthContextType {
   user: User | null;
@@ -21,6 +22,10 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function setMessagingSession(user: User, token: string) {
+  setBookingMessageScope(user.role === 'admin' ? null : { actorId: user.id, audience: user.role, token });
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -38,12 +43,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const restoreSession = useCallback(async () => {
     const storedToken = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
     if (!storedToken) {
+      setBookingMessageScope(null);
       setIsLoading(false);
       return;
     }
 
     try {
       const user = await authApi.me(storedToken);
+      if (localStorage.getItem('auth_token') !== storedToken) return;
+      setMessagingSession(user, storedToken);
       setUser(user);
       setToken(storedToken);
       setSessionVersion((version) => version + 1);
@@ -61,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       // Token missing, invalid, or expired — clear local auth state.
+      if (localStorage.getItem('auth_token') !== storedToken) return;
+      setBookingMessageScope(null);
       setUser(null);
       setToken(null);
       localStorage.removeItem('auth_token');
@@ -73,7 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         router.push(`/${locale}/auth/login?sessionExpired=1&returnUrl=${returnUrl}`);
       }
     } finally {
-      setIsLoading(false);
+      const currentToken = localStorage.getItem('auth_token');
+      if (currentToken === storedToken || !currentToken) setIsLoading(false);
     }
   }, [locale, router]);
 
@@ -84,36 +95,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Cross-tab auth state sync
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'auth_token') {
-        if (e.newValue) {
-          // Token set in another tab — re-hydrate session
-          void restoreSession();
-        } else {
-          // Token removed in another tab — log out
-          setUser(null);
-          setToken(null);
-        }
-      }
+      if (e.key !== 'auth_token' || localStorage.getItem('auth_token') !== e.newValue) return;
+
+      setBookingMessageScope(null);
+      setUser(null);
+      setToken(null);
+      setIsLoading(Boolean(e.newValue));
+      if (e.newValue) void restoreSession();
     };
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, [restoreSession]);
 
   const setAuth = (newUser: User, newToken: string) => {
+    setMessagingSession(newUser, newToken);
     setUser(newUser);
     setToken(newToken);
     setSessionVersion((version) => version + 1);
     localStorage.setItem('auth_token', newToken);
+    setIsLoading(false);
   };
 
-  // NOTE: login/register/logout intentionally do NOT toggle the global
-  // `isLoading` flag. That flag represents session RESTORATION (initial page
-  // load) and AuthGuard unmounts its children while it is true. Toggling it
-  // around a form submission unmounted the submitting form mid-request, so
-  // any server-side error state set after the response (invalid credentials,
-  // duplicate email, lockout) was discarded with the unmounted instance and
-  // users saw no feedback at all. Forms already disable their own submit
-  // buttons via react-hook-form's `isSubmitting`.
+  // The loading flag represents session restoration. Forms keep their own pending
+  // state so AuthGuard leaves them mounted while they handle submission feedback.
   const login = async (credentials: z.infer<typeof loginSchema>) => {
     const response = await authApi.login(credentials);
     setAuth(response.data, response.token);
@@ -133,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         console.error('Logout failed', e);
       } finally {
+        setBookingMessageScope(null);
         setUser(null);
         setToken(null);
         localStorage.removeItem('auth_token');

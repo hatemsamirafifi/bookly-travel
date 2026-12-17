@@ -38,6 +38,7 @@
     "send": "Send message",
     "sending": "Sending…",
     "retrySend": "Retry sending",
+    "previousMessage": "Previous message awaiting confirmation",
     "sent": "Message sent.",
     "report": "Report message",
     "reportReason": "Reason for reporting",

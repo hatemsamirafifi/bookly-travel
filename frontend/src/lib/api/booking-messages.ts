@@ -30,6 +30,7 @@ export interface BookingMessageThread {
   can_mark_read: boolean;
   can_report: boolean;
   unread_count: number;
+  read_through_id: number;
 }
 
 export interface BookingMessageDraft {

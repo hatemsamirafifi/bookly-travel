@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams, usePathname, useSearchParams } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { locales } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 
@@ -12,6 +12,7 @@ const LOCALE_LABELS: Record<string, string> = {
 
 export default function LocaleSwitcher() {
   const t = useTranslations('nav');
+  const router = useRouter();
   const params = useParams();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -22,7 +23,7 @@ export default function LocaleSwitcher() {
     const newPath = pathname.replace(new RegExp(`^/${currentLocale}(?=/|$)`), `/${locale}`);
     const qs = searchParams?.toString();
     const targetUrl = qs ? `${newPath}?${qs}` : newPath;
-    window.location.href = targetUrl;
+    router.push(targetUrl + window.location.hash);
   };
 
   return (
