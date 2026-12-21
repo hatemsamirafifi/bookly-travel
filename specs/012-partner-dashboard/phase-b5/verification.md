@@ -1,5 +1,18 @@
 # B5 local verification
 
+## Post-merge acceptance
+
+The owner merged [PR #48](https://github.com/hatemsamirafifi/bookly-travel/pull/48) into main at
+`1e1804664c49c260c963976eb52dfb43156b5456`. Its tree
+`f17da34f03d9925c78beaa915b76a23f45c2bdb6` matches the approved candidate
+and tested synthetic merge. PRs #45, #46, and #47 remain in its ancestry.
+
+- [Post-merge Tests run 50853335066](https://github.com/hatemsamirafifi/bookly-travel/actions/runs/50853335066) passed on the merge SHA. The PHP 8.3 suite passed 1,863 tests and 11,329 assertions. All three Playwright shards and the aggregate gate passed.
+- [Post-merge Lighthouse run 50853335131](https://github.com/hatemsamirafifi/bookly-travel/actions/runs/50853335131) passed all assertions across 18 reports for six routes on the merge SHA.
+- Both migration files, the scheduled recovery registration, and the B5 documentation were verified on main. GitHub listed zero deployments for the merge SHA. The technical-debt issues linked in the roadmap remain open.
+
+B5 is **merged and accepted** for this development gate. Gate A remains **NO-GO**.
+
 ## Final blocker remediation
 
 **PASS — READY FOR DRAFT PR AND EXACT-CANDIDATE CI.** Gate A remains **NO-GO**.

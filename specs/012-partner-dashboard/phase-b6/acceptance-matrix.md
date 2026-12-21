@@ -1,0 +1,15 @@
+# B6 — Draft acceptance criteria
+
+The owner must approve the definitions and policies in the [specification](spec.md) before implementation. The checks below use synthetic records and disposable test services.
+
+| ID | Observable acceptance criterion | Evidence |
+|---|---|---|
+| B6-01 | A supplier with the approved finance capability sees only records for bookings they own. Different tenants, revoked credentials, and unauthorized delegates receive the established deny response without amounts, references, or existence disclosure. | PostgreSQL API and browser tests with two suppliers, a delegated user, and revoked credentials. Check both list and detail across ownership boundaries. |
+| B6-02 | Confirmed payments and completed refunds are separate per-currency amounts in integer minor units. Partial refunds, more than one refund, replayed events, failed or pending funds, and zero activity reconcile to the approved source. An uncertain or missing amount is shown as unavailable or incomplete. | Known-value multi-currency fixtures with independent ledger or event reconciliation and explicit checks that unauthorized or excluded records cannot contribute to totals. |
+| B6-03 | Readiness reflects the approved persisted Connect facts and distinguishes ready, action required, and unknown or stale inputs. The read leaves provider and booking state intact. | Deterministic provider fixtures including missing data and revoked capability. Assert no provider mutation or network call on the readiness read. |
+| B6-04 | Eligible suppliers can submit a request for their own booking and read its approved status. Replay behavior follows the approved policy. Only authorized staff can take recorded lifecycle actions. Cross-tenant access is denied and internal-only information stays private. | API and browser tests for request creation, replay, staff status transition and audit, and role/ownership denial. Exercise the approved retention behavior. |
+| B6-05 | B6 leaves B4 private messages, abuse reports, existing reservations, booking snapshots and payment/refund behavior intact. B5 suspension continues to stop new sales while preserving authorized existing booking access. | Re-run targeted B4 and B5 regressions, plus booking, ledger, webhook and refund suites with deterministic payment fixtures. |
+| B6-06 | The supplier views present accurate labels, formatted currencies, empty and unavailable states, and keyboard-operable actions in EN, ES, and IT across desktop and mobile. | Jest and Playwright assertions, accessibility checks, production build and unchanged Lighthouse gate. |
+| B6-07 | Any approved migration preserves existing bookings, financial records and audit history, with safe rollback or an approved forward-recovery plan. | Disposable PostgreSQL apply and upgrade rehearsal, invariant checks, rollback or forward-recovery exercise, and documented results. |
+
+Release readiness requires approved owner decisions, passing applicable repository gates and verified candidate identity across CI. Gate A remains **NO-GO**.

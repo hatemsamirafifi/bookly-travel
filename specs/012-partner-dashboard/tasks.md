@@ -269,3 +269,11 @@
 | 18: Validation | T111–T120 | ✅ Complete (10/10) |
 | **Total** | **T001–T120** | **120/120 complete** |
 See [Phase B1/B2 implementation tasks](phase-b1-b2/tasks.md) for the dependent development package.
+
+
+### Supplier roadmap continuation status
+
+- B1–B3 previously merged through [PR #46](https://github.com/hatemsamirafifi/bookly-travel/pull/46), followed by B4 through [PR #47](https://github.com/hatemsamirafifi/bookly-travel/pull/47).
+- B5 merged and passed post-merge verification. See the [B5 verification record](phase-b5/verification.md).
+- B6 is the next planning phase. The [draft specification](phase-b6/spec.md) and [implementation plan](phase-b6/plan.md) await owner approval.
+- Technical debt remains tracked in [issues #49–#52](../../docs/bookly-supplier-ecosystem-master-roadmap.md#phase-b-implementation-status). Gate A remains **NO-GO**.
