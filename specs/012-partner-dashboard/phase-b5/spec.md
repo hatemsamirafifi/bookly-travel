@@ -40,10 +40,15 @@ are explicitly excluded.
 8. **Discovery exclusion**: suspended tours are omitted from categories,
    destinations/destination listings, homepage featured/rails, related tours and
    search/facets.
-9. **Cache correctness**: transitions trigger reliable post-commit catalog
-   generation rotation, homepage tag flush, detail-key eviction and search index
-   reconciliation dispatch; fresh read guards re-check persisted suspension even
-   when a cache envelope is current; Next.js public reads stay `no-store`.
+9. **Projection recovery**: the sales transition, governance audit and a
+   revision-specific PostgreSQL pending marker commit together. The post-commit
+   path attempts reconciliation promptly. A recurring scheduler discovers
+   pending markers through PostgreSQL even when Redis is unavailable. Recovery
+   retries catalog generation rotation, homepage tag flush, detail-key eviction
+   and search reconciliation against current tour state. Only successful work
+   for the marker's revision can clear it. Public read guards re-check persisted
+   suspension even when a cache envelope is current. Next.js public reads stay
+   `no-store`. See [ADR 0025](../../../docs/adr/0025-tour-sales-projection-recovery.md).
 10. **Reinstatement** clears only suspension; normal owner approval, publication,
     pricing, availability enablement and booking cutoff checks continue to gate
     booking.
@@ -78,7 +83,8 @@ tour in Filament. Submitting a reason atomically locks owner then tour, sets the
 tour's sales-suspended state, and appends `tour.sales_suspended` governance audit
 with before/after state and reason. Without `manage_tours` the action is hidden
 and forged direct calls are rejected server-side. Repeating the same request is
-idempotent: no duplicate state change or audit row.
+idempotent: no duplicate state change or audit row. After successful suspension,
+the Filament row shows the reinstatement action without a page reload.
 
 ### US4 — Suspended tour public behavior
 A traveler opening an otherwise eligible published suspended tour receives 200
@@ -95,7 +101,9 @@ As an authorized admin I see "Reinstate sales" on a suspended tour,
 provide a reason, and clear suspension atomically with `tour.sales_reinstated`
 audit. Reinstatement does not bypass publication/owner/pricing/availability/
 cutoff checks, and repeated requests are idempotent under lock. Discovery and
-detail caches/search are refreshed after commit.
+detail caches/search are refreshed after commit. When the reinstated tour is
+eligible for suspension, the Filament row shows the suspension action without
+a page reload.
 
 ## Permission matrix
 

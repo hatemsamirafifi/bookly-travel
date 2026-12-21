@@ -104,18 +104,6 @@ class Tour extends Model
                 (string) $tour->slug,
                 $previousSlug !== null && $previousSlug !== '' ? (string) $previousSlug : null,
             );
-
-            // B5: a tour-level sales suspension transition changes discovery,
-            // detail availability and search visibility. Reuse the existing
-            // after-commit catalog rotation, homepage flush, detail eviction and
-            // search reconciliation dispatch.
-            if ($tour->wasChanged('sales_suspended_at')) {
-                app(TourPublicCacheService::class)->invalidateOwnerTargetsAfterCommit([[
-                    'id' => (int) $tour->id,
-                    'slug' => (string) $tour->slug,
-                    'content_version' => (int) ($tour->content_version ?? 0),
-                ]]);
-            }
         });
 
         static::deleted(function (Tour $tour) {

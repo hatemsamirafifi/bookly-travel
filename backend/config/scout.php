@@ -31,6 +31,8 @@ return [
 
     'prefix' => env('SCOUT_PREFIX', ''),
 
+    'sales_projection_queue' => env('TOUR_SALES_PROJECTION_QUEUE', 'default'),
+
     /*
     |--------------------------------------------------------------------------
     | Queue Data Syncing

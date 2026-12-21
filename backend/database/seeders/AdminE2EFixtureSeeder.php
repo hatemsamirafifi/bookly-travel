@@ -180,6 +180,7 @@ class AdminE2EFixtureSeeder extends Seeder
             ]
         );
         $this->preparePrivateBookingTours($approvedPartner);
+        $this->prepareTourSalesFixtures($approvedPartner);
 
         PartnerProfile::query()->updateOrCreate(
             ['partner_id' => $approvedPartner->id],
@@ -478,6 +479,56 @@ class AdminE2EFixtureSeeder extends Seeder
                 'last_error_message' => 'Simulated timeout for E2E monitoring verification',
             ]
         );
+    }
+
+    private function prepareTourSalesFixtures(Partner $partner): void
+    {
+        $category = Category::query()->updateOrCreate(
+            ['slug' => 'e2e-tour-sales'],
+            ['name' => 'E2E Tour Sales', 'display_order' => 999, 'is_active' => true],
+        );
+
+        foreach (['chromium', 'mobile'] as $project) {
+            // Playwright CI allows two retries. Each attempt owns its sales state.
+            foreach (range(0, 2) as $attempt) {
+                $tour = Tour::query()->updateOrCreate(
+                    ['slug' => "e2e-sales-{$project}-{$attempt}"],
+                    [
+                        'partner_id' => $partner->id,
+                        'category_id' => $category->id,
+                        'location' => 'Sales Fixture, Italy',
+                        'location_slug' => 'e2e-tour-sales',
+                        'duration_minutes' => 120,
+                        'duration_label' => '2 hours',
+                        'group_size_min' => 1,
+                        'group_size_max' => 8,
+                        'price_amount' => 4500,
+                        'currency' => 'EUR',
+                        'status' => 'published',
+                        'published_at' => now()->subDays(60),
+                        'is_featured' => false,
+                        'availability_enabled' => true,
+                        'sales_suspended_at' => null,
+                        'sales_suspended_by' => null,
+                        'sales_suspension_reason' => null,
+                    ],
+                );
+
+                TourTranslation::query()->updateOrCreate(
+                    ['tour_id' => $tour->id, 'locale' => 'en'],
+                    [
+                        'title' => "E2E Tour Sales {$project} {$attempt}",
+                        'description' => 'Guided walking tour for the browser sales transition test.',
+                        'meeting_point' => 'Test visitor centre',
+                    ],
+                );
+
+                AvailabilityRule::query()->updateOrCreate(
+                    ['tour_id' => $tour->id, 'rule_type' => 'daily', 'start_time' => '10:00:00'],
+                    ['start_date' => now()->toDateString(), 'timezone' => 'Europe/Rome', 'capacity' => 8],
+                );
+            }
+        }
     }
 
     private function preparePrivateBookingTours(Partner $partner): void

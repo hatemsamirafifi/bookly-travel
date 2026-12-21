@@ -4,10 +4,12 @@ namespace App\Domains\Admin\Actions;
 
 use App\Domains\Admin\Services\GovernanceAuditService;
 use App\Domains\Admin\Services\TourPublicationGuardService;
+use App\Domains\Search\Services\TourSalesProjectionRecovery;
 use App\Models\Tour;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,6 +26,7 @@ class SuspendTourSalesAction
     public function __construct(
         private readonly GovernanceAuditService $audit,
         private readonly TourPublicationGuardService $guard,
+        private readonly TourSalesProjectionRecovery $projectionRecovery,
     ) {}
 
     public function execute(User $actor, Tour $tour, string $reason): Tour
@@ -51,7 +54,7 @@ class SuspendTourSalesAction
                 'sales_suspended_at' => now(),
                 'sales_suspended_by' => (int) $authorizedActor->id,
                 'sales_suspension_reason' => $reason,
-            ])->save();
+            ])->saveQuietly();
 
             $this->audit->log(
                 $authorizedActor,
@@ -65,13 +68,15 @@ class SuspendTourSalesAction
                 ['reason' => $reason],
             );
 
+            $this->projectionRecovery->record($locked);
+
             return $locked;
         });
     }
 
     private function validatedReason(string $reason): string
     {
-        $reason = trim($reason);
+        $reason = Str::trim($reason);
 
         if ($reason === '' || mb_strlen($reason) > 500) {
             throw ValidationException::withMessages([

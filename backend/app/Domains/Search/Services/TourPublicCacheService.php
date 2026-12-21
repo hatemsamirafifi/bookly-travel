@@ -182,6 +182,18 @@ class TourPublicCacheService
     }
 
     /**
+     * @param  array{id: int, slug: string, content_version: int}  $target
+     */
+    public function invalidateSalesProjection(array $target): void
+    {
+        $this->rotateCatalogGeneration();
+        if (Cache::supportsTags() && ! Cache::tags(['homepage'])->flush()) {
+            throw new RuntimeException('The homepage cache could not be invalidated.');
+        }
+        $this->forgetCapturedDetails([$target]);
+    }
+
+    /**
      * Evict captured keys even after deletion, plus current ID-matched keys
      * after a rename/promotion. Batch current facts rather than querying per tour.
      *

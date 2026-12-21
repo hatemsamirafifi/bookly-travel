@@ -1,11 +1,15 @@
 <?php
 
 use App\Domains\Admin\Actions\ApproveTourRevisionAction;
+use App\Domains\Admin\Actions\ReinstateTourSalesAction;
+use App\Domains\Admin\Actions\SuspendTourSalesAction;
 use App\Domains\Partner\Contracts\TourContentTranslator;
 use App\Domains\Partner\Jobs\GenerateTourTranslationJob;
 use App\Domains\Partner\Services\TourRevisionService;
 use App\Domains\Partner\Services\TourTranslationService;
 use App\Domains\Search\Actions\IndexTourAction;
+use App\Domains\Search\Services\TourPublicEligibilityService;
+use App\Domains\Search\Services\TourPublicProjectionService;
 use App\Models\Tour;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
@@ -109,4 +113,45 @@ it('repairs an actually stale recorded search document through refresh-ready wit
     expect($engine->documents[$tour->id]['title_it'])->toBe('it: Evening walking tour');
     expect($tour->fresh()->translations()->orderBy('locale')->get()->map(fn ($row) => $row->getRawOriginal())->all())->toBe($beforeRows);
     expect($tour->fresh()->translationStates()->orderBy('locale')->get()->map(fn ($row) => $row->getRawOriginal())->all())->toBe($beforeStates);
+});
+
+it('guards stale B5 search results and reconciles duplicate jobs against the latest sales state', function () {
+    Queue::fake();
+    $engine = new Spec019RecordingProjectionEngine;
+    app(EngineManager::class)->extend('b5_recording', fn () => $engine);
+    config(['scout.driver' => 'b5_recording', 'scout.queue' => false]);
+
+    $tour = Tour::withoutSyncingToSearch(function () {
+        $tour = makeSearchableTour('published');
+        addTranslation($tour);
+        addAvailabilityRule($tour);
+
+        return $tour->fresh();
+    });
+    $admin = TourRevisionFixtures::admin('manage_tours');
+    $cached = ['data' => [['id' => $tour->id, 'slug' => $tour->slug]]];
+    $eligibility = app(TourPublicEligibilityService::class);
+    $projection = app(TourPublicProjectionService::class);
+
+    $earlierJob = new IndexTourAction($tour->id);
+    $laterJob = new IndexTourAction($tour->id);
+    $earlierJob->handle();
+    expect($engine->documents)->toHaveKey($tour->id);
+
+    app(SuspendTourSalesAction::class)->execute($admin, $tour, 'Inspect the availability calendar');
+    expect($engine->documents)->toHaveKey($tour->id)
+        ->and($eligibility->guardTourList($cached)['data'])->toBeEmpty()
+        ->and($projection->hydrateAndTransformCards(collect([$tour]), 'en'))->toBeEmpty();
+
+    app(ReinstateTourSalesAction::class)->execute($admin, $tour, 'Availability calendar verified');
+    $laterJob->handle();
+    $earlierJob->handle();
+    $earlierJob->handle();
+    expect(array_keys($engine->documents))->toBe([$tour->id])
+        ->and($eligibility->guardTourList($cached))->toBe($cached);
+
+    app(SuspendTourSalesAction::class)->execute($admin, $tour, 'Follow-up coverage review');
+    $earlierJob->handle();
+    $laterJob->handle();
+    expect($engine->documents)->toBeEmpty();
 });
