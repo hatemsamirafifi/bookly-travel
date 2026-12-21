@@ -6,6 +6,7 @@ use App\Domains\Booking\Services\BookingMessaging;
 use App\Domains\Booking\Support\BookingMessageAccess;
 use App\Domains\Partner\Services\ActionCenterService;
 use App\Domains\Partner\Support\PartnerReadAccess;
+use App\Domains\Partner\Support\ReviewResponderAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -17,10 +18,14 @@ final class ActionCenterController
 
         $partner = $request->attributes->get('partner_context');
         $user = $request->user();
+        abort_unless(($user->status ?? 'active') === 'active', 403, 'Active account required.');
         $data = $service->read($partner, $locale);
         $isOwner = ! PartnerReadAccess::isRestricted($user);
         $data['messages'] = BookingMessageAccess::allows($user, BookingMessageAccess::READ)
             ? ['unread_count' => $messaging->unreadCount(BookingMessageAccess::SUPPLIER, $user->id, $partner->id)]
+            : null;
+        $data['reviews'] = ReviewResponderAccess::allows($user, $partner)
+            ? ['unanswered_visible_count' => $service->unansweredVisibleReviewCount($partner)]
             : null;
         if (! $isOwner) {
             $data['account']['stripe'] = null;

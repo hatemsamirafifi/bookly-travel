@@ -336,3 +336,20 @@ describe('TouristTrip visible-content agreement (Spec 020 US6)', () => {
     expect(schema.description).not.toContain('Meeting point');
   });
 });
+
+it('keeps the tour entry and omits offers when sales are temporarily suspended', () => {
+  const { container } = render(<TouristTripSchema tour={{
+    ...tour,
+    availability: {
+      next_available_date: null,
+      available_dates: [],
+      is_unavailable: true,
+      booking_unavailable: 'temporarily_unavailable',
+    },
+  }} locale="en" />);
+  const schema = JSON.parse(container.querySelector('script[type="application/ld+json"]')?.textContent ?? '{}');
+
+  expect(schema.name).toBe(tour.title);
+  expect(schema.offers).toBeUndefined();
+  expect(schema.mainEntityOfPage['@id']).toMatch(/\/en\/tours\//);
+});

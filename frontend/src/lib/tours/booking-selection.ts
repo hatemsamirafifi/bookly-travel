@@ -125,7 +125,7 @@ export function isOfferedFutureDate(
 
 /** Fail-closed: only an explicit false flag is bookable. */
 export function isBookableAvailability(availability: AvailabilityInfo): boolean {
-  return availability?.is_unavailable === false;
+  return availability?.is_unavailable === false && availability.booking_unavailable !== 'temporarily_unavailable';
 }
 
 /** Initial selection for the card's future UTC-day date list. A valid
@@ -294,7 +294,10 @@ export function getBookingInvalidReasons(input: BookingSelectionInput): BookingI
   const reasons: BookingInvalidReason[] = [];
   const { slug, locale, pricing, availability, groupMin, groupMax, selectedDate, participantCount, todayUtc } = input;
 
-  if (!input.bookableOccurrence && !isBookableAvailability(availability)) reasons.push('tour-unavailable');
+  if (availability?.booking_unavailable === 'temporarily_unavailable'
+    || (!input.bookableOccurrence && !isBookableAvailability(availability))) {
+    reasons.push('tour-unavailable');
+  }
   if (!isSupportedLocale(locale) || !isNonEmptyString(slug)) reasons.push('invalid-route');
 
   if (!isPriceAmountValid(pricing)) reasons.push('invalid-price');
@@ -485,7 +488,8 @@ export interface BookingWithOptionView {
  * option's own coordinates define dates/price, so they never appear early.
  */
 export function getBookingWithOptionView(input: BookingWithOptionInput): BookingWithOptionView {
-  const options = Array.isArray(input.options) ? input.options : [];
+  const suspended = input.availability?.booking_unavailable === 'temporarily_unavailable';
+  const options = !suspended && Array.isArray(input.options) ? input.options : [];
   const resolution = resolveSelectedOption(options, input.selectedOptionId);
   const strayParameter = hasStrayOptionParameter(options, input.selectedOptionId);
 

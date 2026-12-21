@@ -81,6 +81,7 @@ class GetTourDetailAction
         // (tour-detail-api.md:115-116: 200 with "Currently Unavailable") but
         // flag it so the frontend hides the Book Now CTA instead of offering a
         // mispriced/unavailable booking.
+        $isSalesSuspended = $tour->isSalesSuspended();
         $isUnavailable = ! $tour->isPubliclyBookable();
 
         // Reuse the eager-loaded `translations` collection (no extra query).
@@ -236,6 +237,7 @@ class GetTourDetailAction
                 'next_available_date' => $availableDates[0] ?? null,
                 'available_dates' => $availableDates,
                 'is_unavailable' => $isUnavailable,
+                ...($isSalesSuspended ? ['booking_unavailable' => 'temporarily_unavailable'] : []),
             ],
             // `rating` mirrors the TourCard contract (TourDetail extends TourCard)
             // so the frontend can render the listing-style StarRating uniformly.

@@ -232,11 +232,17 @@ export interface PartnerActionCenter {
   };
   products: {
     counts: Record<string, number>;
-    warnings: { id: number; title: string | null; issues: string[] }[];
+    warnings: {
+      id: number;
+      title: string | null;
+      issues: string[];
+    }[];
     horizon_days: number;
   };
   account: { approval: 'approved'; stripe: 'ready' | 'incomplete' | 'not_connected' | null };
   messages: { unread_count: number } | null;
+  /** Null when the requester is not an authorized review responder. */
+  reviews?: { unanswered_visible_count: number } | null;
   navigation: { bookings: boolean; details: boolean; products: boolean };
 }
 

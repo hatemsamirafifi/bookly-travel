@@ -4,7 +4,9 @@ namespace App\Filament\Resources;
 
 use App\Domains\Admin\Actions\ApproveTourAction;
 use App\Domains\Admin\Actions\ArchiveTourAction;
+use App\Domains\Admin\Actions\ReinstateTourSalesAction;
 use App\Domains\Admin\Actions\RejectTourAction;
+use App\Domains\Admin\Actions\SuspendTourSalesAction;
 use App\Domains\Admin\Actions\UnpublishTourAction;
 use App\Domains\Admin\Services\AdminAuthorizationService;
 use App\Domains\Booking\Models\Booking;
@@ -226,6 +228,11 @@ class TourResource extends Resource
                         'danger' => 'rejected',
                         'secondary' => 'archived',
                     ]),
+                Tables\Columns\TextColumn::make('sales_status')
+                    ->label('Sales')
+                    ->getStateUsing(fn (Tour $record): string => $record->isSalesSuspended() ? 'Suspended' : 'Not suspended')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'Suspended' ? 'danger' : 'gray'),
                 Tables\Columns\TextColumn::make('price_amount')
                     ->label('Price')
                     ->formatStateUsing(fn ($state) => $state ? Tour::formatPrice((int) $state, 'EUR') : '—')
@@ -299,6 +306,44 @@ class TourResource extends Resource
                     ->action(function (Tour $record) {
                         app(UnpublishTourAction::class)->execute(auth()->user(), $record);
                         Notification::make()->title('Tour unpublished')->warning()->send();
+                    }),
+                Tables\Actions\Action::make('suspend_sales')
+                    ->label('Suspend Sales')
+                    ->icon('heroicon-o-pause-circle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Suspend Tour Sales')
+                    ->modalDescription('New bookings are stopped immediately. The public page remains published and existing bookings/pending payments are unchanged. A mandatory reason is recorded in the governance audit.')
+                    ->form([
+                        Forms\Components\Textarea::make('reason')
+                            ->label('Suspension Reason')
+                            ->required()
+                            ->maxLength(500)
+                            ->placeholder('Explain the corrective reason for suspending new sales...'),
+                    ])
+                    ->visible(fn (Tour $record) => auth()->user()?->can('suspendSales', $record) && $record->status === 'published' && ! $record->isSalesSuspended())
+                    ->action(function (Tour $record, array $data) {
+                        app(SuspendTourSalesAction::class)->execute(auth()->user(), $record, (string) $data['reason']);
+                        Notification::make()->title('Tour sales suspended')->danger()->send();
+                    }),
+                Tables\Actions\Action::make('reinstate_sales')
+                    ->label('Reinstate Sales')
+                    ->icon('heroicon-o-play-circle')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('Reinstate Tour Sales')
+                    ->modalDescription('Clears the sales suspension. Normal publication, owner, pricing, availability and booking cutoff checks still apply.')
+                    ->form([
+                        Forms\Components\Textarea::make('reason')
+                            ->label('Reinstatement Reason')
+                            ->required()
+                            ->maxLength(500)
+                            ->placeholder('Explain why sales can be reinstated...'),
+                    ])
+                    ->visible(fn (Tour $record) => auth()->user()?->can('reinstateSales', $record) && $record->isSalesSuspended())
+                    ->action(function (Tour $record, array $data) {
+                        app(ReinstateTourSalesAction::class)->execute(auth()->user(), $record, (string) $data['reason']);
+                        Notification::make()->title('Tour sales reinstated')->success()->send();
                     }),
                 Tables\Actions\Action::make('archive')
                     ->label('Archive')
@@ -497,6 +542,14 @@ class TourResource extends Resource
                     ->columns(3),
                 Infolists\Components\Section::make('Status & Dates')
                     ->schema([
+                        Infolists\Components\TextEntry::make('sales_status')
+                            ->label('Sales')
+                            ->getStateUsing(fn (Tour $record): string => $record->isSalesSuspended() ? 'Suspended' : 'Not suspended')
+                            ->badge()
+                            ->color(fn (string $state): string => $state === 'Suspended' ? 'danger' : 'gray'),
+                        Infolists\Components\TextEntry::make('sales_suspension_reason')
+                            ->label('Suspension Reason')
+                            ->placeholder('—'),
                         Infolists\Components\TextEntry::make('status')
                             ->badge()
                             ->color(fn (string $state): string => match ($state) {

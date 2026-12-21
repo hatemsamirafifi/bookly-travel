@@ -101,3 +101,22 @@ test.describe('Partner Action Center', () => {
     expect(hasHorizontalOverflow).toBe(false);
   });
 });
+
+test('opens the reviews screen from localized supplier quality signals', async ({ page }) => {
+  for (const [locale, linkName] of [
+    ['en', 'View reviews'],
+    ['es', 'Ver reseñas'],
+    ['it', 'Vedi le recensioni'],
+  ] as const) {
+    const dashboard = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === '/api/partner/action-center' && response.ok());
+    await page.goto(`/${locale}/partner`);
+    const { data } = await (await dashboard).json();
+    expect(data.reviews.unanswered_visible_count).toBeGreaterThanOrEqual(0);
+    const reviewLink = page.getByRole('link', { name: linkName, exact: true });
+    await expect(reviewLink).toBeVisible();
+    await expect(reviewLink).toHaveAttribute('href', `/${locale}/partner/reviews`);
+  }
+  await page.getByRole('link', { name: 'Vedi le recensioni', exact: true }).click();
+  await expect(page).toHaveURL(/\/it\/partner\/reviews$/);
+});

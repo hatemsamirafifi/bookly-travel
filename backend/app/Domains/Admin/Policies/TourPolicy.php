@@ -68,6 +68,16 @@ class TourPolicy
         return $this->can($user);
     }
 
+    public function suspendSales(User $user, Tour $tour): bool
+    {
+        return $this->can($user);
+    }
+
+    public function reinstateSales(User $user, Tour $tour): bool
+    {
+        return $this->can($user);
+    }
+
     public function bulkPublish(User $user): bool
     {
         return $this->can($user);

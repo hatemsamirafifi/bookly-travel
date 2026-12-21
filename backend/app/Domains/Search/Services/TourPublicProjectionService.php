@@ -85,8 +85,13 @@ class TourPublicProjectionService
 
             $cached = Cache::get($key);
 
+            // The transition commits before cache eviction. Compare the cached
+            // payload with the sales state on the locked row on every read.
             if (is_array($cached)) {
-                return $this->eligibility->guardDetail($cached);
+                $cachedSuspension = ($cached['data']['availability']['booking_unavailable'] ?? null) === 'temporarily_unavailable';
+                if ($cachedSuspension === $tour->isSalesSuspended()) {
+                    return $this->eligibility->guardDetail($cached);
+                }
             }
 
             $result = $build($tour, $locale);
@@ -168,7 +173,12 @@ class TourPublicProjectionService
     public function hydrateAndTransformPublishedEligibleCards(Collection $tours, string $locale, int $limit = 6): array
     {
         return $this->hydrateAndTransformWithPredicate($tours, $locale,
-            fn (Tour $tour): bool => $tour->status === 'published' && $tour->hasEligiblePublicOwner(), null, $limit);
+            fn (Tour $tour): bool => $tour->status === 'published'
+                && $tour->hasEligiblePublicOwner()
+                && ! $tour->isSalesSuspended(),
+            null,
+            $limit,
+        );
     }
 
     /**

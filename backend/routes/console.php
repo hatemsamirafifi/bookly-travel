@@ -8,6 +8,7 @@ use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Payment\Actions\ProcessRefundAction;
 use App\Domains\Payment\Actions\ReconcileStripeFinancialEvents;
 use App\Domains\Payment\Jobs\ExpirePendingBookingsJob;
+use App\Domains\Search\Services\TourSalesProjectionRecovery;
 use App\Jobs\AnonymizeStaleGuestIdentities;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -16,6 +17,10 @@ use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Run before other events probe Redis-backed mutexes, which can abort the tick.
+Schedule::call(fn () => app(TourSalesProjectionRecovery::class)->recoverPending())
+    ->everyMinute()->name('recover-tour-sales-projections');
 
 // FR-029: anonymize personal identifiers on bookings 90+ days past tour date
 Schedule::job(new AnonymizeExpiredBookingData)

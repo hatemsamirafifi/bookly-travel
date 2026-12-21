@@ -225,3 +225,19 @@ test('detail calculates reading_time correctly', function () {
     $response->assertStatus(200)
         ->assertJsonPath('data.reading_time', 2);
 });
+
+test('related tour cards exclude sales-suspended tours while public detail remains accessible', function () {
+    $post = makeBlogPost(['slug' => 'sales-suspended-related-blog']);
+    $tour = makeSearchableTour('published', 'sales-suspended-related-tour');
+    addTranslation($tour, 'en', 'Editorially published tour');
+    $post->relatedTours()->attach($tour->id, ['sort_order' => 0]);
+
+    $blogPath = "/api/public/blog/{$post->slug}?locale=en";
+    $this->getJson($blogPath)->assertOk()->assertJsonCount(1, 'data.related_tours');
+
+    DB::table('tours')->where('id', $tour->id)->update(['sales_suspended_at' => now()]);
+    $this->getJson($blogPath)->assertOk()->assertJsonCount(0, 'data.related_tours');
+    $this->getJson("/api/public/tours/{$tour->slug}?locale=en")
+        ->assertOk()
+        ->assertJsonPath('data.availability.booking_unavailable', 'temporarily_unavailable');
+});

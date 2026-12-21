@@ -115,7 +115,9 @@ export default function TourDetail({ tour, locale, todayUtc }: TourDetailProps) 
             guideLanguages={tour.guide_languages}
           />
 
-          <DatesAndPrices tour={tour} locale={locale} today={todayUtc ?? new Date().toISOString().slice(0, 10)} />
+          {tour.availability.booking_unavailable !== 'temporarily_unavailable' && (
+            <DatesAndPrices tour={tour} locale={locale} today={todayUtc ?? new Date().toISOString().slice(0, 10)} />
+          )}
 
           {present.has('highlights') && (
             <TourHighlights items={tour.highlights} contentLocale={tour.content_locale} />

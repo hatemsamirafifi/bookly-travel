@@ -279,6 +279,7 @@
     "selectDate": "Seleziona Data",
     "nextAvailable": "Prossimo disponibile",
     "unavailable": "Non Disponibile",
+    "temporarilyUnavailable": "Prenotazioni temporaneamente non disponibili",
     "unavailableHint": "Nessuna data disponibile per questo tour. Torna a controllare presto.",
     "bookNow": "Prenota Ora",
     "participants": "Partecipanti",
@@ -853,11 +854,17 @@
         "financeUnavailable": "I guadagni e i saldi degli accrediti non sono disponibili qui.",
         "issues": {
           "review_requested": "Modifiche richieste",
-          "content_incomplete": "Titolo o prezzo incompleto",
+          "content_incomplete": "Titolo, descrizione o prezzo incompleti",
           "closed_sales": "Vendite chiuse",
+          "sales_suspended": "Vendite sospese da Bookly. Contatta l’assistenza per riattivarle.",
           "missing_schedule": "Calendario incompleto",
+          "ended_schedule": "Il calendario è terminato",
           "no_eligible_dates": "Nessuna data disponibile nei prossimi {days} giorni"
         },
+        "reviews": "Recensioni in attesa di risposta",
+        "openReviews": "Vedi le recensioni",
+        "unansweredReviews": "{count, plural, one {# recensione visibile attende la tua risposta} other {# recensioni visibili attendono la tua risposta}}",
+        "noUnansweredReviews": "Nessuna recensione visibile in attesa di risposta.",
         "connect": "Stripe Connect"
       }
     },

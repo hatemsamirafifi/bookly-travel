@@ -4,15 +4,21 @@ namespace App\Domains\Partner\Services;
 
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Queries\SupplierBookingSchedule;
+use App\Domains\Partner\Models\AvailabilityRule;
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Reviews\Models\Review;
 use App\Models\Tour;
 use App\Models\TourRevisionRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class ActionCenterService
 {
-    public function __construct(private readonly TourDepartureService $schedule) {}
+    public function __construct(
+        private readonly TourDepartureService $schedule,
+        private readonly TourRevisionPayloadService $payloads,
+    ) {}
 
     public function read(Partner $partner, string $locale): array
     {
@@ -85,7 +91,8 @@ class ActionCenterService
     private function productWarnings(Partner $partner, string $locale): array
     {
         $counts = array_fill_keys([
-            'review_requested', 'content_incomplete', 'closed_sales', 'missing_schedule', 'no_eligible_dates',
+            'review_requested', 'content_incomplete', 'closed_sales', 'sales_suspended',
+            'missing_schedule', 'ended_schedule', 'no_eligible_dates',
         ], 0);
         $warnings = [];
 
@@ -96,6 +103,10 @@ class ActionCenterService
                 'revisionRequests as has_open_review' => fn (Builder $query) => $query->where('state', TourRevisionRequest::STATE_OPEN),
                 'departures as has_authored_departures' => fn (Builder $query) => $query->where('authored_manually', true),
             ])
+            ->withMax(
+                ['departures as latest_authored_departure_at' => fn (Builder $query) => $query->where('authored_manually', true)],
+                'starts_at',
+            )
             ->with(['translations', 'options', 'availabilityRules', 'availabilityExceptions', 'scheduleDepartureProjection'])
             ->chunkById(25, function ($tours) use ($locale, &$counts, &$warnings): void {
                 foreach ($tours as $tour) {
@@ -118,6 +129,20 @@ class ActionCenterService
         return ['counts' => $counts, 'warnings' => $warnings, 'horizon_days' => 90];
     }
 
+    /**
+     * Count visible reviews without any supplier response across the partner's
+     * tours. Hidden/flagged reviews and restricted readers are never counted
+     * (the controller omits the whole block unless ReviewResponderAccess allows).
+     */
+    public function unansweredVisibleReviewCount(Partner $partner): int
+    {
+        return Review::query()
+            ->where('status', 'visible')
+            ->whereHas('tour', fn (Builder $query) => $query->where('partner_id', $partner->id))
+            ->whereDoesntHave('reviewResponse')
+            ->count();
+    }
+
     /** @return list<string> */
     private function tourIssues(Tour $tour): array
     {
@@ -126,21 +151,108 @@ class ActionCenterService
             return $issues;
         }
 
-        $hasSchedule = $tour->availabilityRules->contains(fn ($rule) => filled($rule->timezone))
-            || $tour->getAttribute('has_authored_departures');
-        $hasValidContent = filled($tour->sourceTranslation()?->title) && $tour->hasValidPricing();
+        $hasValidContent = $this->hasValidContent($tour);
         if (! $hasValidContent) {
             $issues[] = 'content_incomplete';
         }
-        if (! $tour->acceptsNewBookings()) {
+        if ($tour->availability_enabled !== true) {
             $issues[] = 'closed_sales';
         }
+        if ($tour->isSalesSuspended()) {
+            $issues[] = 'sales_suspended';
+        }
+
+        $hasSchedule = $this->hasSchedule($tour);
         if (! $hasSchedule) {
             $issues[] = 'missing_schedule';
+        } elseif ($tour->availability_enabled === true && $this->hasEndedSchedule($tour)) {
+            $issues[] = 'ended_schedule';
         } elseif ($tour->acceptsNewBookings() && $hasValidContent && ! $this->schedule->hasProjectedDate($tour, 90)) {
             $issues[] = 'no_eligible_dates';
         }
 
         return $issues;
+    }
+
+    /**
+     * Required source fields intentionally reuse TourRevisionPayloadService's
+     * full-snapshot validation semantics (required title/description bounds)
+     * instead of inventing a second content rule set.
+     */
+    private function hasValidContent(Tour $tour): bool
+    {
+        if (! $tour->hasValidPricing()) {
+            return false;
+        }
+
+        $source = $tour->sourceTranslation();
+        if ($source === null) {
+            return false;
+        }
+
+        $errors = $this->payloads->validateFullSnapshot([
+            'source' => [
+                'title' => $source->title,
+                'description' => $source->description,
+            ],
+            'options' => [],
+        ]);
+
+        return $errors === [];
+    }
+
+    private function hasSchedule(Tour $tour): bool
+    {
+        return $this->scheduleRules($tour)->isNotEmpty()
+            || (bool) $tour->getAttribute('has_authored_departures');
+    }
+
+    /**
+     * A schedule is ended when every persisted definition has finished:
+     * authored manual departures all started in the past and every enabled
+     * recurring/specific-date rule range ended before today in its timezone.
+     */
+    private function hasEndedSchedule(Tour $tour): bool
+    {
+        $hasOpenDefinition = false;
+
+        foreach ($this->scheduleRules($tour) as $rule) {
+            if (! $this->ruleHasEnded($rule)) {
+                $hasOpenDefinition = true;
+                break;
+            }
+        }
+
+        if (! $hasOpenDefinition && $tour->getAttribute('has_authored_departures')) {
+            $latest = $tour->getAttribute('latest_authored_departure_at');
+            $hasOpenDefinition = $latest !== null
+                && Carbon::parse($latest, 'UTC')->greaterThan(Carbon::now('UTC'));
+        }
+
+        return ! $hasOpenDefinition;
+    }
+
+    /** @return Collection<int, AvailabilityRule> */
+    private function scheduleRules(Tour $tour)
+    {
+        return $tour->availabilityRules
+            ->filter(fn (AvailabilityRule $rule): bool => filled($rule->timezone))
+            ->values();
+    }
+
+    private function ruleHasEnded(AvailabilityRule $rule): bool
+    {
+        $timezone = filled($rule->timezone) ? (string) $rule->timezone : 'UTC';
+        $localToday = Carbon::today($timezone)->toDateString();
+
+        if ($rule->rule_type === 'specific_date') {
+            $date = $rule->start_date?->toDateString();
+
+            return $date !== null && $date < $localToday;
+        }
+
+        $end = $rule->end_date?->toDateString();
+
+        return $end !== null && $end < $localToday;
     }
 }

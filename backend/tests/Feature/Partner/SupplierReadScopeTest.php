@@ -5,6 +5,7 @@ use App\Domains\Booking\Models\BookingAuditLog;
 use App\Domains\Booking\Models\BookingNotificationIntent;
 use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Partner\Support\PartnerReadAccess;
+use App\Domains\Reviews\Models\Review;
 use App\Models\TourDeparture;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -246,4 +247,48 @@ it('keeps manual dashboard availability in parity with public scheduling cutoffs
     $date->update(['booking_cutoff_hours' => 1]);
     expect($schedules->hasProjectedDate($withSchedule(), 90))->toBeFalse()
         ->and($schedules->projectedDates($withSchedule(), 90, 1))->toBe([]);
+});
+
+it('reports ended schedules and missing required content as tenant-scoped advisory issues', function (): void {
+    $this->tour->forceFill(['availability_enabled' => true])->save();
+    TourDeparture::create([
+        'tour_id' => $this->tour->id,
+        'starts_at' => '2026-12-05T13:00:00+00:00',
+        'local_date' => '2026-12-05',
+        'local_time' => '14:00:00',
+        'timezone' => 'Europe/Rome',
+        'status' => TourDeparture::STATUS_ACTIVE,
+        'authored_manually' => true,
+    ]);
+    supplierRequest($this, 'GET', 'action-center', $this->ownerToken)->assertOk()
+        ->assertJsonPath('data.products.counts.ended_schedule', 1)
+        ->assertJsonPath('data.products.counts.content_incomplete', 1)
+        ->assertJsonPath('data.products.warnings.0.id', $this->tour->id)
+        ->assertJsonMissing(['id' => $this->otherTour->id]);
+    expect($this->tour->fresh()->status)->toBe('published')
+        ->and($this->tour->fresh()->acceptsNewBookings())->toBeTrue();
+});
+
+it('counts unanswered visible reviews for authorized responders without exposing review records', function (): void {
+    foreach ([[$this->own, 'visible'], [$this->other, 'visible'], [$this->conflicting, 'hidden']] as [$booking, $status]) {
+        Review::create([
+            'booking_id' => $booking->id,
+            'tour_id' => $booking->tour_id,
+            'traveler_id' => $booking->traveler_id,
+            'rating' => 3,
+            'comment' => 'Synthetic review text',
+            'status' => $status,
+            'locale' => 'en',
+        ]);
+    }
+    supplierRequest($this, 'GET', 'action-center', $this->ownerToken)->assertOk()
+        ->assertJsonPath('data.reviews.unanswered_visible_count', 1)
+        ->assertDontSee('Synthetic review text');
+
+    $reader = $this->owner->user->createToken('dashboard reader', [
+        'partner', PartnerReadAccess::READ_ONLY, PartnerReadAccess::DASHBOARD,
+    ])->plainTextToken;
+    supplierRequest($this, 'GET', 'action-center', $reader)->assertOk()->assertJsonPath('data.reviews', null);
+    $this->owner->user->update(['status' => 'suspended']);
+    supplierRequest($this, 'GET', 'action-center', $this->ownerToken)->assertForbidden();
 });

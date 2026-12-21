@@ -2,6 +2,7 @@
 
 namespace App\Domains\Partner\Requests;
 
+use App\Domains\Partner\Support\ReviewResponderAccess;
 use Illuminate\Contracts\Validation\Rule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -12,7 +13,10 @@ class StoreReviewResponseRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return ReviewResponderAccess::allows(
+            $this->user(),
+            $this->attributes->get('partner_context'),
+        );
     }
 
     /**
