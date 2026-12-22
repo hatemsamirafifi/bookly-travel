@@ -47,6 +47,7 @@ return [
 
     'payment' => [
         'gateway' => env('PAYMENT_GATEWAY', 'stripe'),
+        'financial_recovery_scheduler_enabled' => filter_var(env('FINANCIAL_RECOVERY_SCHEDULER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'gemini' => [
