@@ -1,6 +1,6 @@
 # B6 implementation plan
 
-**Status:** D1–D10 policy approved. Implementation and rollout await separate authorization. Gate A remains **NO-GO**. The application baseline is the accepted B5 merge `1e1804664c49c260c963976eb52dfb43156b5456`. The original planning baseline is `fad222c9d23ce12e1b81367e6681cfda4a9a8407`.
+**Status:** D1–D10 policy approved. Implementation and rollout await separate authorization. Gate A remains **NO-GO**. The application baseline is verified main `64cf37d7381415d00c1dde9e6a53ddcac474a628` after [PR #55](https://github.com/hatemsamirafifi/bookly-travel/pull/55). The accepted B5 merge `1e1804664c49c260c963976eb52dfb43156b5456` remains the acceptance provenance. The original planning baseline is `fad222c9d23ce12e1b81367e6681cfda4a9a8407`.
 
 ## Work sequence
 

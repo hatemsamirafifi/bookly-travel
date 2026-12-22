@@ -15,4 +15,8 @@ The policy approval covers D1–D10. The [specification](spec.md) records the re
 | D9 | Localized idempotent notification, plain text limits, queue owner and privacy review, no automatic deletion before formal approval | T01, T02, T06–T09 | B6-04, B6-07, B6-09 |
 | D10 | Planning-only approval, exact candidate evidence after implementation approval, additive migration and recovery, deferred register and unchanged Gate A | T01–T02, T09–T10 | B6-08, B6-09, B6-10 |
 
+## Historical financial evidence gaps
+
+The accepted local infrastructure baseline retains eight unresolved historical recovery entries and the eight corresponding unsent administrator alert intents. Under D1 and D7, keep the entries as unresolved legacy evidence gaps. Preserve incomplete coverage where these gaps apply, and require the existing provider-effect and immutable-ledger evidence before treating a payment or refund as verified. Preserve attempts, leases, amounts, ledger records and alert disposition during B6 rehearsal. Scheduled financial recovery remains disabled in canonical development. Issue #53 tracks retry and quarantine policy separately.
+
 [Tasks](tasks.md) · [Acceptance evidence](acceptance-matrix.md) · [Migration plan](migration.md) · [Deferred scope](deferred-scope.md) · [Implementation readiness](implementation-readiness.md)
