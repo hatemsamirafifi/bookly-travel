@@ -10,8 +10,11 @@ use App\Domains\Payment\Actions\ReconcileStripeFinancialEvents;
 use App\Domains\Payment\Jobs\ExpirePendingBookingsJob;
 use App\Domains\Search\Services\TourSalesProjectionRecovery;
 use App\Jobs\AnonymizeStaleGuestIdentities;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -33,11 +36,21 @@ Schedule::job(new ExpirePendingBookingsJob)
     ->name('expire-pending-bookings')
     ->withoutOverlapping(10);
 
-Schedule::call(fn () => app(ReconcileStripeFinancialEvents::class)->recoverPending())
-    ->everyMinute()->name('reconcile-stripe-financial-events')->withoutOverlapping(10);
+if (config('services.payment.financial_recovery_scheduler_enabled', true)) {
+    Schedule::call(fn () => app(ReconcileStripeFinancialEvents::class)->recoverPending())
+        ->everyMinute()->name('reconcile-stripe-financial-events')->withoutOverlapping(10);
 
-Schedule::call(fn () => app(ProcessRefundAction::class)->recoverPending())
-    ->everyMinute()->name('reconcile-provider-refunds')->withoutOverlapping(10);
+    Schedule::call(fn () => app(ProcessRefundAction::class)->recoverPending())
+        ->everyMinute()->name('reconcile-provider-refunds')->withoutOverlapping(10);
+} else {
+    Event::listen(CommandStarting::class, static function (CommandStarting $event): void {
+        if (in_array($event->command, ['schedule:work', 'schedule:list'], true)) {
+            Log::notice('Scheduled financial recovery disabled', [
+                'setting' => 'FINANCIAL_RECOVERY_SCHEDULER_ENABLED',
+            ]);
+        }
+    });
+}
 
 Schedule::call(fn () => app(BookingNotificationIntents::class)->recoverPending())
     ->everyMinute()->name('recover-booking-notifications')->withoutOverlapping(10);
