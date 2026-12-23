@@ -42,6 +42,7 @@ class EditAdminRole extends EditRecord
                     true,
                 );
                 AdminRoleResource::authorizeBookingMessageReportGrantChange($lockedRole, $data['slug'], $permissions);
+                AdminRoleResource::authorizeBookingSupportGrantChange($lockedRole, $data['slug'], $permissions);
 
                 $lockedRole->slug = $data['slug'];
                 $lockedRole->permissions = $permissions;

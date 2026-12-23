@@ -6,6 +6,7 @@ use App\Domains\Admin\Models\GovernanceAuditLog;
 use App\Domains\Admin\Models\StaticPage;
 use App\Domains\Admin\Policies\AuthAuditLogPolicy;
 use App\Domains\Admin\Policies\BookingPolicy;
+use App\Domains\Admin\Policies\BookingSupportRequestPolicy;
 use App\Domains\Admin\Policies\CategoryPolicy;
 use App\Domains\Admin\Policies\ContentRevisionPolicy;
 use App\Domains\Admin\Policies\GovernanceAuditPolicy;
@@ -20,6 +21,7 @@ use App\Domains\Blog\Policies\BlogCategoryPolicy;
 use App\Domains\Blog\Policies\BlogPostPolicy;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\BookingMessageReport;
+use App\Domains\Booking\Models\BookingSupportRequest;
 use App\Domains\CMS\Models\ContentRevision;
 use App\Domains\Media\Models\MediaAsset;
 use App\Domains\Media\Models\MediaFolder;
@@ -105,6 +107,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Tour::class, TourPolicy::class);
         Gate::policy(Partner::class, PartnerPolicy::class);
         Gate::policy(Booking::class, BookingPolicy::class);
+        Gate::policy(BookingSupportRequest::class, BookingSupportRequestPolicy::class);
         Gate::policy(GovernanceAuditLog::class, GovernanceAuditPolicy::class);
         Gate::policy(AuthAuditLog::class, AuthAuditLogPolicy::class);
         Gate::policy(StaticPage::class, StaticPagePolicy::class);
@@ -132,6 +135,7 @@ class AppServiceProvider extends ServiceProvider
             'media_folder' => MediaFolder::class,
             'media_tag' => MediaTag::class,
             'booking_message_report' => BookingMessageReport::class,
+            'booking_support_request' => BookingSupportRequest::class,
             'content_revision' => ContentRevision::class,
             'blog_tag' => BlogTag::class,
             'author_profile' => AuthorProfile::class,

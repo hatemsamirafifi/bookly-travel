@@ -20,6 +20,7 @@ class CreateAdminRole extends CreateRecord
             true,
         );
         AdminRoleResource::authorizeBookingMessageReportGrantChange(null, $slug, $permissions);
+        AdminRoleResource::authorizeBookingSupportGrantChange(null, $slug, $permissions);
 
         $role = AdminRole::create([
             'name' => $data['name'],

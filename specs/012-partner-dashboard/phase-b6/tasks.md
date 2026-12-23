@@ -1,11 +1,11 @@
 # B6 implementation tasks
 
-**Status:** Owner authorized. B6-T01 Done (Confirmed); B6-T02 authorized/pending (no code exists in this commit). B6-T03–B6-T10 remain queued/pending. Gate A remains NO-GO.
+**Status:** Owner authorized. B6-T01 Done (Confirmed); B6-T02 Done (Verified on disposable PostgreSQL). B6-T03–B6-T10 remain queued/pending. Gate A remains NO-GO.
 
 | Task ID | Work and completion artifact | Prerequisites | Acceptance |
 |---|---|---|---|
 | B6-T01 | Confirm API names, data model, evidence semantics and ops ownership. Record approval and any resolved proposal changes. | Final owner implementation approval | B6-10 — Done (Confirmed): contracts frozen in [implementation-readiness.md](implementation-readiness.md), schema/rollback guards in [migration.md](migration.md), ADR [0026](../../../docs/adr/0026-b6-financial-authority-and-support.md). |
-| B6-T02 | Apply proposed additive support/readiness migrations on disposable PostgreSQL. Implement constraints, indexes and rollback guards. | T01 | B6-03, B6-04, B6-10 |
+| B6-T02 | Apply proposed additive support/readiness migrations on disposable PostgreSQL. Implement constraints, indexes and rollback guards. | T01 | B6-03, B6-04, B6-10 — Done (Verified): 2 additive migrations, 2 models, foundational auth/policy, and PostgreSQL tests verified (rehearsal, 11 B6 tests, 88 regression tests, PHPStan, Pint all exit 0). |
 | B6-T03 | Wire explicit capabilities and per-record scope. Validate current credential and account on every entry point, including Filament. | T01 | B6-01 |
 | B6-T04 | Implement strict finance summary/detail projection, provenance, completeness, lifecycle mapping and currency/date rules. Add compatibility regressions for the existing API. | T03 | B6-01, B6-02, B6-05, B6-06 |
 | B6-T05 | Record trustworthy successful Connect observations in existing flows. Project state and freshness; wire explicit owner onboarding with approved callbacks. | T02, T03 | B6-01, B6-03 |

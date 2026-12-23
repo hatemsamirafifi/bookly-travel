@@ -18,6 +18,8 @@ class AdminAuthorizationService
 {
     public const REVIEW_BOOKING_MESSAGE_REPORTS = 'review_booking_message_reports';
 
+    public const HANDLE_BOOKING_SUPPORT_REQUESTS = 'handle_booking_support_requests';
+
     public const FLAGS = [
         'manage_tours',
         // EGM-003 (ADR 0024): the exceptional-correction permission. Granted
@@ -44,6 +46,7 @@ class AdminAuthorizationService
         'manage_translations',
         'manage_revisions',
         'view_system_health',
+        self::HANDLE_BOOKING_SUPPORT_REQUESTS,
     ];
 
     public function can(User $user, string $permission): bool

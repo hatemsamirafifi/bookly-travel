@@ -30,6 +30,7 @@ final class PartnerReadAccess
             || $user->tokenCan(self::CONTACT)
             || $user->tokenCan(self::AUDIT)
             || BookingMessageAccess::hasScopedAbility($user)
+            || PartnerFinanceSupportAccess::hasScopedAbility($user)
         );
     }
 
@@ -46,6 +47,13 @@ final class PartnerReadAccess
         $messageAbility = BookingMessageAccess::supplierRouteAbility($request->route()?->getName());
         if ($messageAbility !== null) {
             abort_unless(BookingMessageAccess::allows($user, $messageAbility), 403);
+
+            return;
+        }
+
+        $b6Ability = PartnerFinanceSupportAccess::supplierRouteAbility($request->route()?->getName());
+        if ($b6Ability !== null) {
+            abort_unless(PartnerFinanceSupportAccess::allows($user, $b6Ability), 403);
 
             return;
         }
