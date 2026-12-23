@@ -2,6 +2,7 @@
 
 namespace App\Domains\Partner\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -9,6 +10,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Read-only record of a trustworthy Stripe Connect readiness observation for a
  * partner account and provider mode. Observations are written by verified
  * Connect flows; this model exposes them for finance readiness reads.
+ *
+ * @property int $id
+ * @property int $partner_id
+ * @property string $stripe_account_id
+ * @property bool $livemode
+ * @property CarbonImmutable $observed_at
+ * @property string $source
+ * @property string|null $source_event_id
+ * @property CarbonImmutable|null $source_event_created_at
+ * @property int|null $source_sequence
+ * @property bool $charges_enabled
+ * @property bool $payouts_enabled
+ * @property bool $details_submitted
+ * @property bool $onboarding_completed
+ * @property bool $is_conflicting
  */
 class PartnerStripeReadinessObservation extends Model
 {

@@ -171,6 +171,9 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
     Route::get('finance/summary', [PartnerFinanceController::class, 'summary'])
         ->name('partner.finance.summary')
         ->middleware('throttle:booking.get');
+    Route::get('finance/connect-readiness', [PartnerFinanceController::class, 'connectReadiness'])
+        ->name('partner.finance.connect-readiness')
+        ->middleware('throttle:booking.get');
     Route::get('bookings/{reference}/finance', [PartnerFinanceController::class, 'booking'])
         ->name('partner.bookings.finance')
         ->middleware('throttle:booking.get');

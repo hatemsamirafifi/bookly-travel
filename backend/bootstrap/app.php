@@ -75,6 +75,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 'api/partner/bookings/*/messages',
                 'api/partner/bookings/*/messages/*',
                 'api/partner/finance/*',
+                'api/partner/stripe/onboard',
                 'api/partner/bookings/*/finance',
                 'api/partner/bookings/*/support-requests',
                 'api/partner/bookings/*/support-requests/*',

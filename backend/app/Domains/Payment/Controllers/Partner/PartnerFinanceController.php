@@ -3,7 +3,9 @@
 namespace App\Domains\Payment\Controllers\Partner;
 
 use App\Domains\Partner\Support\PartnerFinanceSupportAccess;
+use App\Domains\Partner\Support\PartnerReadAccess;
 use App\Domains\Payment\Services\PartnerFinanceProjectionService;
+use App\Domains\Payment\Services\StripeConnectReadinessService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +39,16 @@ final class PartnerFinanceController
 
         return response()
             ->json($result)
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function connectReadiness(Request $request, StripeConnectReadinessService $readiness): JsonResponse
+    {
+        $partner = PartnerFinanceSupportAccess::authorizeRequest($request, PartnerFinanceSupportAccess::FINANCE_READ);
+        $canInitiateOnboarding = ! PartnerReadAccess::isRestricted($request->user());
+
+        return response()
+            ->json($readiness->readiness($partner, $canInitiateOnboarding))
             ->header('Cache-Control', 'private, no-store');
     }
 
