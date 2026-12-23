@@ -18,6 +18,7 @@ use App\Domains\Partner\Controllers\TourDepartureController;
 use App\Domains\Partner\Controllers\TourRevisionController;
 use App\Domains\Partner\Controllers\UploadController;
 use App\Domains\Payment\Controllers\Partner\FinancialSummaryController;
+use App\Domains\Payment\Controllers\Partner\PartnerFinanceController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -164,6 +165,14 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
 
     // Financial summary (existing route preserved)
     Route::get('financial-summary', [FinancialSummaryController::class, 'index'])
+        ->middleware('throttle:booking.get');
+
+    // B6 strict supplier finance projections (read-only, separate from legacy summary)
+    Route::get('finance/summary', [PartnerFinanceController::class, 'summary'])
+        ->name('partner.finance.summary')
+        ->middleware('throttle:booking.get');
+    Route::get('bookings/{reference}/finance', [PartnerFinanceController::class, 'booking'])
+        ->name('partner.bookings.finance')
         ->middleware('throttle:booking.get');
 
     // Stripe Connect Payouts & Onboarding
