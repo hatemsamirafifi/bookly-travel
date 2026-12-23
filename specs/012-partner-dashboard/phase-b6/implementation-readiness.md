@@ -59,7 +59,7 @@ Governance audit morph map alias: `booking_support_request` -> `BookingSupportRe
 
 Primary ownership: `bookings.accepted_partner_id`.
 
-Legacy `bookings.accepted_partner_id IS NULL`: requires unambiguous corroborating ownership evidence (`payment_intent_requests.partner_id`, `booking_notification_intents` with `recipient_kind = 'supplier'` and `partner_id`, or `payments.metadata->>'partner_id'`, with zero conflicting partner IDs across those sources); bare `tours.partner_id` alone is insufficient.
+Legacy `bookings.accepted_partner_id IS NULL`: requires unambiguous corroborating ownership evidence (`payment_intent_requests.partner_id`, `booking_notification_intents` with `purpose = 'confirmation'` and `recipient_kind = 'supplier'` and `partner_id`, or scalar numeric/string `payments.metadata->>'partner_id'`, with zero conflicting supplier-recipient intents or payment/request partner IDs across those sources); bare `tours.partner_id` alone and post-transfer cancellation intents are insufficient.
 
 Disjoint `verified_minor` (from `provider_effects` + matching `financial_ledger_entries`) vs `legacy_recorded_minor` (corroborated legacy payment + matching ledger entry), lossless base-10 integer strings, `coverage` (`complete` | `no_activity` | `incomplete`), `date_basis: recorded_utc`, per-currency buckets only.
 

@@ -9,6 +9,7 @@ use App\Domains\Partner\Models\Partner;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Http\Request;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -98,6 +99,38 @@ final class PartnerFinanceSupportAccess
         return self::authorizedPartner($user, $ability) !== null;
     }
 
+    /**
+     * Authorize a supplier HTTP request for a B6 route ability.
+     *
+     * Preserves 401 for unauthenticated requests, 404 for non-partner
+     * principals (existence concealment), and 403 for ineligible, revoked,
+     * suspended, staff/manager, or insufficiently scoped partner tokens.
+     */
+    public static function authorizeRequest(Request $request, string $ability): Partner
+    {
+        $user = $request->user();
+        abort_if($user === null, 401, 'Unauthenticated.');
+
+        abort_unless($user->tokenCan('partner') && Partner::query()->where('user_id', $user->getKey())->exists(), 404);
+
+        $partner = self::authorizedPartner($user, $ability);
+        abort_if($partner === null, 403, 'You are not authorized for this resource.');
+
+        $middlewarePartnerId = $request->attributes->get('partner_id');
+        if ($middlewarePartnerId !== null && (int) $middlewarePartnerId !== (int) $partner->getKey()) {
+            abort(403, 'You are not authorized for this resource.');
+        }
+
+        return $partner;
+    }
+
+    public static function findAuthorizedBooking(Partner $partner, string $reference): ?Booking
+    {
+        return self::authorizedBookings($partner)
+            ->where('bookings.reference', $reference)
+            ->first();
+    }
+
     private static function authorizedPartner(?User $user, string $ability): ?Partner
     {
         if (! in_array($ability, self::ABILITIES, true)) {
@@ -153,6 +186,7 @@ final class PartnerFinanceSupportAccess
                                         $sub->selectRaw('1')
                                             ->from('booking_notification_intents')
                                             ->whereColumn('booking_notification_intents.booking_id', 'bookings.id')
+                                            ->where('booking_notification_intents.purpose', BookingNotificationIntent::CONFIRMATION)
                                             ->where('booking_notification_intents.recipient_kind', BookingNotificationIntent::SUPPLIER)
                                             ->whereNotNull('booking_notification_intents.partner_id')
                                             ->where('booking_notification_intents.partner_id', $partnerKey);
@@ -164,6 +198,7 @@ final class PartnerFinanceSupportAccess
                                             ->whereNotNull('payments.metadata')
                                             ->whereRaw("jsonb_typeof(payments.metadata) = 'object'")
                                             ->whereRaw("jsonb_exists(payments.metadata, 'partner_id')")
+                                            ->whereRaw("jsonb_typeof(payments.metadata->'partner_id') IN ('number', 'string')")
                                             ->whereRaw("NULLIF(btrim(payments.metadata->>'partner_id'), '') IS NOT NULL")
                                             ->whereRaw("btrim(payments.metadata->>'partner_id') = ?", [$partnerId]);
                                     });
@@ -190,8 +225,8 @@ final class PartnerFinanceSupportAccess
                                     ->whereNotNull('payments.metadata')
                                     ->whereRaw("jsonb_typeof(payments.metadata) = 'object'")
                                     ->whereRaw("jsonb_exists(payments.metadata, 'partner_id')")
-                                    ->whereRaw("NULLIF(btrim(payments.metadata->>'partner_id'), '') IS NOT NULL")
-                                    ->whereRaw("btrim(payments.metadata->>'partner_id') <> ?", [$partnerId]);
+                                    ->whereRaw("jsonb_typeof(payments.metadata->'partner_id') <> 'null'")
+                                    ->whereRaw("(jsonb_typeof(payments.metadata->'partner_id') NOT IN ('number', 'string') OR NULLIF(btrim(payments.metadata->>'partner_id'), '') IS NULL OR btrim(payments.metadata->>'partner_id') <> ?)", [$partnerId]);
                             });
                     });
             });
