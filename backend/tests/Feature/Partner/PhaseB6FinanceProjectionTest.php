@@ -263,12 +263,12 @@ it('isolates two suppliers across tour reassignment, B5 suspension, legacy confl
     b6t04Get($this, "/api/partner/bookings/{$conflictBooking->reference}/finance", $tokenA)->assertNotFound();
     b6t04Get($this, "/api/partner/bookings/{$conflictBooking->reference}/finance", $tokenB)->assertNotFound();
 
-    // MANDATORY LEGACY AUDIT (GET /api/partner/financial-summary — audit & report only):
-    // Reproduce cross-tenant disclosure: Partner B (current tour owner) sees Partner A's historical EUR 180.00!
+    // Remediated legacy financial-summary enforces historical accepted-supplier scoping:
+    // Partner A retains EUR 180.00 after tour reassignment; Partner B sees 0 (no cross-tenant disclosure).
     $legacyA = b6t04Get($this, "/api/partner/financial-summary?tour_slug={$tour->slug}", $fullTokenA)->assertOk();
     $legacyB = b6t04Get($this, "/api/partner/financial-summary?tour_slug={$tour->slug}", $fullTokenB)->assertOk();
-    expect($legacyA->json('data.total_revenue.amount'))->toBe(0)
-        ->and($legacyB->json('data.total_revenue.amount'))->toBe(18000);
+    expect($legacyA->json('data.total_revenue.amount'))->toBe(18000)
+        ->and($legacyB->json('data.total_revenue.amount'))->toBe(0);
 });
 
 it('separates verified and legacy recorded amounts, deduplicates overlap, and handles partial/full refunds and late captures', function (): void {

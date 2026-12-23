@@ -3,6 +3,8 @@
 namespace App\Domains\Payment\Controllers\Partner;
 
 use App\Domains\Booking\Models\Booking;
+use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Support\PartnerFinanceSupportAccess;
 use App\Domains\Payment\Models\Payment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -29,8 +31,8 @@ class FinancialSummaryController
 
         // Each verified effect contributes its actual amount. Legacy settled
         // charges stay in the gross total once refunded, with credits shown separately.
-        $chargeRows = $this->aggregate($partner->id, $validated, 'charge', ['succeeded', 'refunded']);
-        $refundRows = $this->aggregate($partner->id, $validated, 'refund', ['refunded']);
+        $chargeRows = $this->aggregate($partner, $validated, 'charge', ['succeeded', 'refunded']);
+        $refundRows = $this->aggregate($partner, $validated, 'refund', ['refunded']);
 
         $currencies = $chargeRows->keys()
             ->merge($refundRows->keys())
@@ -71,9 +73,9 @@ class FinancialSummaryController
     }
 
     /**
-     * Aggregate verified effects and legacy settled payments by currency for this partner's tours.
+     * Aggregate verified effects and legacy settled payments by currency for this partner's authorized historical bookings.
      */
-    private function aggregate(int $partnerId, array $validated, string $type, array $legacyStatuses)
+    private function aggregate(Partner $partner, array $validated, string $type, array $legacyStatuses)
     {
         $currency = 'COALESCE(provider_effects.currency, payments.currency)';
         $count = $type === 'charge' ? 'COUNT(DISTINCT payments.booking_id)' : 'COUNT(*)';
@@ -82,12 +84,9 @@ class FinancialSummaryController
             ->leftJoin('provider_effects', function (JoinClause $join): void {
                 $join->on('provider_effects.payment_id', '=', 'payments.id')->on('provider_effects.type', '=', 'payments.type');
             })
-            ->whereHas('booking.tour', function (Builder $tour) use ($partnerId, $validated) {
-                $tour->where('partner_id', $partnerId);
-                if (! empty($validated['tour_slug'])) {
-                    $tour->where('slug', $validated['tour_slug']);
-                }
-            })
+            ->whereIn('payments.booking_id', PartnerFinanceSupportAccess::authorizedBookings($partner)
+                ->when(! empty($validated['tour_slug']), fn (Builder $bookings) => $bookings->whereRelation('tour', 'slug', $validated['tour_slug']))
+                ->select('bookings.id'))
             ->whereHas('booking', function (Builder $booking) use ($validated) {
                 if (! empty($validated['date_from'])) {
                     $booking->whereDate('created_at', '>=', $validated['date_from']);
