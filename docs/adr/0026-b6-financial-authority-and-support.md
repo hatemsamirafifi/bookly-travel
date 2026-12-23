@@ -1,6 +1,6 @@
 # ADR 0026 — B6 financial authority and support isolation
 
-**Status:** Owner-approved policy. Proposed implementation awaits separate authorization.
+**Status:** Owner-approved policy; B6-T01 and B6-T02 authorized (Gate A remains NO-GO).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # B6 — Basic supplier finance and booking support
 
-**Status:** The owner approved Option A for D1–D10 with the constraints below. The [implementation-readiness package](implementation-readiness.md) awaits final implementation approval. Gate A remains **NO-GO**. The [plan records the verified application baseline](plan.md). [B5 verification](../phase-b5/verification.md) · [Master roadmap](../../../docs/bookly-supplier-ecosystem-master-roadmap.md#phase-b-implementation-status)
+**Status:** Owner approved D1–D10 and authorized B6-T01 and B6-T02 (implementation-readiness package confirms the contracts). Gate A remains **NO-GO**. The [plan records the verified application baseline](plan.md). [B5 verification](../phase-b5/verification.md) · [Master roadmap](../../../docs/bookly-supplier-ecosystem-master-roadmap.md#phase-b-implementation-status)
 
 ## Outcome
 

@@ -1,6 +1,6 @@
 # B6 requirements traceability
 
-The policy approval covers D1–D10. The [specification](spec.md) records the requirements. The contract and schema are proposals for the implementation approval gate. IDs link policy to the work and evidence expected in that gate.
+The policy approval covers D1–D10. The [specification](spec.md) records the requirements. B6-T01 confirmed the contracts and schema for B6-T02. IDs link policy to the work and evidence expected in that gate.
 
 | Owner decision | Contract, control, or boundary | Work | Acceptance |
 |---|---|---|---|

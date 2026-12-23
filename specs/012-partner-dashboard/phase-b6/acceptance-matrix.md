@@ -1,6 +1,6 @@
 # B6 acceptance matrix
 
-**Status:** Owner policy approved. Implementation and all runtime checks are pending. Gate A remains **NO-GO**.
+**Status:** Owner approved D1–D10; B6-T01 contract confirmed and B6-T02 authorized; runtime checks remain pending. Gate A remains **NO-GO**.
 
 | ID | Observable acceptance requirement | Planned evidence |
 |---|---|---|
