@@ -207,6 +207,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('booking.message.report', fn (Request $request) => Limit::perHour(5)->by($request->user()?->id ?: $request->ip()));
 
+        RateLimiter::for('booking.support.create', fn (Request $request) => Limit::perMinute(20)->by($request->user()?->id ?: $request->ip()));
+
         RateLimiter::for('booking.get', function (Request $request) {
             $isBrowserStack = app()->environment('local')
                 || (app()->environment('testing') && (bool) config('app.allow_admin_e2e_fixtures'));

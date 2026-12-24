@@ -2,6 +2,7 @@
 
 use App\Domains\Booking\Controllers\BookingMessagingController;
 use App\Domains\Booking\Controllers\Partner\PartnerBookingController;
+use App\Domains\Booking\Controllers\Partner\PartnerBookingSupportController;
 use App\Domains\Partner\Controllers\ActionCenterController;
 use App\Domains\Partner\Controllers\AnalyticsController;
 use App\Domains\Partner\Controllers\AvailabilityController;
@@ -187,4 +188,16 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
         Route::get('dashboard', [PartnerStripeConnectController::class, 'dashboard'])
             ->middleware('throttle:booking.get');
     });
+
+    // B6 booking support requests
+    Route::get('bookings/{reference}/support-requests', [PartnerBookingSupportController::class, 'index'])
+        ->name('partner.bookings.support-requests.index')
+        ->middleware('throttle:booking.get');
+    Route::post('bookings/{reference}/support-requests', [PartnerBookingSupportController::class, 'store'])
+        ->name('partner.bookings.support-requests.store')
+        ->middleware('throttle:booking.support.create');
+    Route::get('bookings/{reference}/support-requests/{caseReference}', [PartnerBookingSupportController::class, 'show'])
+        ->name('partner.bookings.support-requests.show')
+        ->middleware('throttle:booking.get');
+
 });
