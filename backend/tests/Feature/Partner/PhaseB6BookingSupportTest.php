@@ -630,7 +630,8 @@ it('enforces Filament queue authorization, escaping, optimistic concurrency, aud
     expect($serializedAudits)->not->toContain('SECRETRESOLUTION456');
     expect($audits->first()->metadata['reference'])->toBe($caseRef);
 
-    // Booking row unchanged; zero notifications created in B6-T06 (B6-T07 adds atomic notification).
+    // Booking row unchanged; B6-T07 atomically creates exactly one in-app resolution notification.
     expect(DB::table('bookings')->where('id', $booking->id)->first())->toEqual($bookingBefore);
-    expect(Notification::query()->count())->toBe($notifCountBefore);
+    expect(Notification::query()->count())->toBe($notifCountBefore + 1);
+    expect(Notification::query()->latest('id')->first()?->type)->toBe('booking_support_resolved');
 });

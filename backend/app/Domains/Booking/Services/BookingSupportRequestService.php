@@ -15,7 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class BookingSupportRequestService
 {
-    public function __construct(private readonly GovernanceAuditService $governanceAuditService) {}
+    public function __construct(
+        private readonly GovernanceAuditService $governanceAuditService,
+        private readonly BookingSupportNotificationService $supportNotifications,
+    ) {}
 
     public function listForBooking(Partner $partner, Booking $booking, ?string $cursor, int $limit = 20): array
     {
@@ -265,6 +268,9 @@ class BookingSupportRequestService
             $audit = $this->governanceAuditService->log($actor, $action, $case, before: $before, after: $after, metadata: $metadata);
             if (! $audit->exists) {
                 abort(503, 'The support request audit entry could not be recorded.');
+            }
+            if ($type === 'resolve') {
+                $this->supportNotifications->notifyResolved($case);
             }
 
             return $case->fresh('followUpOf:id,reference');
