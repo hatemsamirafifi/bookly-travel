@@ -1,6 +1,6 @@
 # B6 acceptance matrix
 
-**Status:** Owner approved D1–D10; B6-T01 contract confirmed and B6-T02 authorized; runtime checks remain pending. Gate A remains **NO-GO**.
+**Status:** Owner approved D1–D10; B6-T01 contract confirmed; B6-T02–B6-T09 verified (see B6-T09 observed evidence below). B6-T10 final release-candidate gate remains pending. Gate A remains **NO-GO**.
 
 | ID | Observable acceptance requirement | Planned evidence |
 |---|---|---|
@@ -16,3 +16,22 @@
 | B6-10 | Additive schema preserves legacy and current financial history and has a rehearsed recovery path. Documentation and exact candidate evidence support a separate rollout decision. | Apply/upgrade, invariants, empty rollback/reapply, populated rollback refusal, and forward recovery on disposable PostgreSQL. Run full [plan gates](plan.md#verification-and-release-sequence) and capture exact candidate and tested merge identities. |
 
 The provider-connected sandbox is separately authorized, if needed. Passing local or candidate CI cannot authorize implementation or release by itself.
+
+## B6-T09 Observed Verification Summary
+
+Executed against commit `56fbfd23e01d173fd714ed10044c26542598000c` (tree `fea916689b2e3149504423515b3d1e22e9317aa0`) on isolated disposable stacks (`bookly-b6-t09-test` and `bookly-b6-t09-live`; canonical development database and containers untouched, all disposable stacks torn down cleanly with `down -v`):
+
+| ID | Status | Observed Evidence |
+|---|---|---|
+| B6-01 | PASS | 7 B6 PostgreSQL suites (`PhaseB6FoundationAuthorizationTest`, `PhaseB6AuthorizationIntegrationTest`, `PhaseB6BookingSupportTest`) + live API Flow 3 (15/15 checks: `401` unauth/revoked, `403` `partner:read-only`/suspended/staff, `404` Partner B foreign & reassigned tour, `200` Partner A reassigned & B5 sales-suspended tour, all `Cache-Control: no-store, private`). |
+| B6-02 | PASS | `PhaseB6FinanceProjectionTest` + live summary (`EUR` verified `37500` vs legacy `8000` vs completed refund `3500`, `incomplete` + `unresolved_refund_command`, no cross-currency grand total) + live booking detail (`booking_price` `180.00` separate from payment `150.00` and refund `35.00`). |
+| B6-03 | PASS | `PhaseB6ConnectReadinessTest` + live `GET /api/partner/finance/connect-readiness` (`stale`, `observed_at`, `onboarding_action.allowed === true`, `no-store, private`) rendered on EN/ES/IT `/partner/finance`. |
+| B6-04 | PASS | `PhaseB6BookingSupportTest` + live UI create (`BSR-FS27P6KACX`), live API idempotency replay & `409` conflict, ineligible Filament admin `403`, eligible Filament Assign & Resolve, clean `governance_audit_logs` (`>=2`, no raw text), and linked same-booking follow-up. |
+| B6-05 | PASS | Regression suite (`308 passed, 2,167 assertions` across `VerifiedFinancialEffectsTest`, `LedgerImmutabilityTest`, `RefundTest`, `PaymentCaptureTest`, `PaymentSecurityHardeningTest`, `StripeConnectAndInvoicingTest`, `WebhookHandlerTest`, `WebhookTest`, `ConfirmBookingOnPaymentTest`, `ExpireBookingOnPaymentFailureTest`, `PendingExpiryTest`, `DeterministicPaymentGatewayTest`) + live financial immutability snapshot unchanged before/after Flows 1–4. |
+| B6-06 | PASS | `PhaseB6FinanceProjectionTest` + `PartnerFinancialSummaryTest` + live currency buckets (`EUR`/2, `USD`/2, `JPY`/0, `KWD`/3) and UTC date filter (`no_activity` empty range -> reset). |
+| B6-07 | PASS | `PhaseB6SupportNotificationTest` (incl. concurrent resolve race) + live DB check (`1` `booking_support_resolved` row, zero raw body/resolution/admin PII, `action_url=/en/partner/bookings/BKO-B6EUR01?support_request=BSR-FS27P6KACX`) + live `NotificationBell` click deep-link. |
+| B6-08 | PASS | Full 28-suite regression matrix (`308 passed, 2,167 assertions`, exit `0`) covering `BookingMessagingTest`, `BookingMessageModerationTest`, `BookingNotificationRecoveryTest`, `SupplierReadScopeTest`, `TourSalesSuspensionTest`, `TourProjectionRecoveryTest`, `TourOwnerEligibilityTest` (Booking & Search), `GovernanceAuditTest`, `ConcurrentGovernanceTest`, `PartnerSuspendedAccessTest`, `PartnerSuspensionTest`, `NotificationTest`, `PartnerBookingShowTest`, `BookingListTest`; disposable Redis (`PONG`) and Meilisearch (`available`, 11 searchable / 6 filterable attributes) verified live. |
+| B6-09 | PASS | Live Chrome/Playwright EN/ES/IT `/partner/finance` & `/en/partner/bookings/BKO-B6EUR01` (`16/16` checks across `390px`, `768px`, `1024px`, `1440px`: `0` WCAG 2.1 AA axe violations, `0` horizontal overflow, keyboard Tab focus `A`) + frontend `lint` (`0` errors, `1` pre-existing warning), `typecheck` (`0` errors), Jest (`98/98` suites, `1,106` tests), unmodified Next.js 16.2.3 Turbopack `npm run build` (`98/98` pages, DNS online). |
+| B6-10 | PASS | `scripts/rehearse-migrations.php` (exit `0`) + `PhaseB6MigrationInvariantsTest` (fresh migrate, B5->B6 upgrade preserving 8 unresolved recovery gaps & zero backfill, empty rollback/reapply, populated fail-closed rollback refusal on both B6 tables) + PHPStan level 5 (`0` errors, 434 files) + Pint (`PASS 882 files`). Production code changes: none. |
+
+Canonical development baseline preserved after teardown: `9` `bookly-*` containers Up/healthy, `http://127.0.0.1:8080/up` -> `307`, `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false`, `8|8` unresolved recovery events / unsent admin alerts, `47` Docker volumes, `27` Docker images. Gate A remains **NO-GO**.
