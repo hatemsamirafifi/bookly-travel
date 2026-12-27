@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type BrowserContext } from '@playwright/test';
+import { test, expect, type Browser, type BrowserContext, type Response } from '@playwright/test';
 import {
   apiGet,
   apiPost,
@@ -197,8 +197,48 @@ test('Wave 3E: End-to-end booking confirmation, detail, retired ticket surfaces,
 
     await travelerPage.goto(`/en/tours/${slug}`);
     const datesAndPrices = travelerPage.getByRole('region', { name: 'Dates & Prices' });
-    await datesAndPrices.locator('input[type="month"]').fill(targetDate.slice(0, 7));
-    await datesAndPrices.getByRole('combobox').selectOption('2');
+    await expect(datesAndPrices).toBeVisible({ timeout: 20000 });
+    // Wait for initial client hydration and departures fetch to settle so the
+    // controlled month input cannot revert to its SSR default after filling.
+    await expect(datesAndPrices.getByRole('status')).toHaveCount(0, { timeout: 20000 });
+
+    const targetMonth = targetDate.slice(0, 7);
+    const monthInput = datesAndPrices.locator('input[type="month"]');
+    const partySelect = datesAndPrices.getByRole('combobox');
+
+    const matchesDeparturesRequest = (expectedMonth: string, expectedParticipants: string) =>
+      (resp: Response) => {
+        if (resp.request().method() !== 'GET') return false;
+        const url = new URL(resp.url());
+        return (
+          url.pathname === `/api/public/tours/${slug}/departures`
+          && (url.searchParams.get('date_to') ?? '').startsWith(`${expectedMonth}-`)
+          && url.searchParams.get('participants') === expectedParticipants
+        );
+      };
+
+    if ((await monthInput.inputValue()) !== targetMonth) {
+      const currentParty = await partySelect.inputValue();
+      const monthRespPromise = travelerPage.waitForResponse(
+        matchesDeparturesRequest(targetMonth, currentParty),
+      );
+      await monthInput.fill(targetMonth);
+      const monthResp = await monthRespPromise;
+      expect(monthResp.status()).toBe(200);
+    }
+    await expect(monthInput).toHaveValue(targetMonth);
+
+    if ((await partySelect.inputValue()) !== '2') {
+      const partyRespPromise = travelerPage.waitForResponse(
+        matchesDeparturesRequest(targetMonth, '2'),
+      );
+      await partySelect.selectOption('2');
+      const partyResp = await partyRespPromise;
+      expect(partyResp.status()).toBe(200);
+    }
+    await expect(monthInput).toHaveValue(targetMonth);
+    await expect(partySelect).toHaveValue('2');
+    await expect(datesAndPrices.getByRole('status')).toHaveCount(0, { timeout: 20000 });
     const selection = datesAndPrices.getByRole('link', { name: 'Select date' })
       .and(datesAndPrices.locator(`a[href$="departure=${departureId}&participants=2&option=${optionId}"]`));
     const more = datesAndPrices.getByRole('button', { name: 'Show more dates' });

@@ -306,3 +306,102 @@ it('hides the publish action for rejected tours to enforce the review workflow',
     Livewire::test(TourResource\Pages\ListTours::class)
         ->assertTableActionHidden('publish', $tour);
 });
+
+it('searches and displays tours by persisted partner company name and fallback user name on PostgreSQL', function () {
+    $alphaTour = makeApprovedPartnerTour('published');
+    $alphaTour->partner->user->update(['name' => 'Hidden Alpha Owner']);
+    $alphaTour->partner->profile()->create([
+        'company_name' => 'Venice Canal Guides',
+        'contact_email' => 'alpha@example.test',
+    ]);
+    $alphaTour->update(['location' => 'Venice, Italy']);
+    $alphaTour->translations()->where('locale', 'en')->update(['title' => 'Grand Canal Dawn Walk']);
+
+    $betaTour = makeApprovedPartnerTour('published');
+    $betaTour->partner->user->update(['name' => 'Lorenzo Fallback Host']);
+    $betaTour->update(['location' => 'Naples, Italy']);
+    $betaTour->translations()->where('locale', 'en')->update(['title' => 'Naples Street Food']);
+
+    $gammaTour = makeApprovedPartnerTour('published');
+    $gammaTour->partner->user->update(['name' => 'Hidden Gamma Owner']);
+    $gammaTour->partner->profile()->create([
+        'company_name' => '   ',
+        'contact_email' => 'gamma@example.test',
+    ]);
+    $gammaTour->update(['location' => 'Milan, Italy']);
+    $gammaTour->translations()->where('locale', 'en')->update(['title' => 'Milan Rooftop Tour']);
+
+    // Displays company_name when present, else falls back to user.name.
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->assertSee('Venice Canal Guides')
+        ->assertSee('Lorenzo Fallback Host')
+        ->assertSee('Hidden Gamma Owner')
+        ->assertDontSee('Hidden Alpha Owner');
+
+    // View infolist displays partner_display_name.
+    Livewire::test(TourResource\Pages\ViewTour::class, ['record' => $alphaTour->getRouteKey()])
+        ->assertSee('Venice Canal Guides');
+
+    // Matches persisted company_name (case-insensitive on PostgreSQL).
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('venice canal')
+        ->assertCanSeeTableRecords([$alphaTour])
+        ->assertCanNotSeeTableRecords([$betaTour, $gammaTour]);
+
+    // Does NOT match hidden user.name when company_name is displayed.
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('Hidden Alpha Owner')
+        ->assertCanNotSeeTableRecords([$alphaTour, $betaTour, $gammaTour]);
+
+    // Matches fallback user.name when partner profile is absent or blank.
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('Lorenzo Fallback')
+        ->assertCanSeeTableRecords([$betaTour])
+        ->assertCanNotSeeTableRecords([$alphaTour, $gammaTour]);
+
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('Hidden Gamma Owner')
+        ->assertCanSeeTableRecords([$gammaTour])
+        ->assertCanNotSeeTableRecords([$alphaTour, $betaTour]);
+
+    // Non-matching search returns zero records without SQL error.
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('NoSuchPartnerXYZ123')
+        ->assertCanNotSeeTableRecords([$alphaTour, $betaTour, $gammaTour]);
+
+    // Existing title and location searches remain intact.
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('Grand Canal Dawn')
+        ->assertCanSeeTableRecords([$alphaTour])
+        ->assertCanNotSeeTableRecords([$betaTour, $gammaTour]);
+
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->searchTable('Naples, Italy')
+        ->assertCanSeeTableRecords([$betaTour])
+        ->assertCanNotSeeTableRecords([$alphaTour, $gammaTour]);
+});
+
+it('sorts tours by displayed partner name ascending and descending on PostgreSQL', function () {
+    $zetaTour = makeApprovedPartnerTour('published');
+    $zetaTour->partner->user->update(['name' => 'Alpha Hidden Name']);
+    $zetaTour->partner->profile()->create([
+        'company_name' => 'Zeta Alpine Tours',
+        'contact_email' => 'zeta@example.test',
+    ]);
+
+    $middleTour = makeApprovedPartnerTour('published');
+    $middleTour->partner->user->update(['name' => 'Middle Fallback Partner']);
+
+    $alphaTour = makeApprovedPartnerTour('published');
+    $alphaTour->partner->user->update(['name' => 'Zeta Hidden Name']);
+    $alphaTour->partner->profile()->create([
+        'company_name' => 'Alpha Coastal Walks',
+        'contact_email' => 'alpha-sort@example.test',
+    ]);
+
+    Livewire::test(TourResource\Pages\ListTours::class)
+        ->sortTable('partner_display_name', 'asc')
+        ->assertCanSeeTableRecords([$alphaTour, $middleTour, $zetaTour], inOrder: true)
+        ->sortTable('partner_display_name', 'desc')
+        ->assertCanSeeTableRecords([$zetaTour, $middleTour, $alphaTour], inOrder: true);
+});
