@@ -298,7 +298,7 @@ test('Wave 3E: End-to-end booking confirmation, detail, retired ticket surfaces,
     await expect(partnerPage.getByText(reference)).toBeVisible({ timeout: 20000 });
     await expect(partnerPage.getByText('10:00 (Europe/Rome)')).toBeVisible();
     await expect(partnerPage.getByText('Lifecycle Morning Option')).toBeVisible();
-    await expect(partnerPage.getByText('€140.00')).toBeVisible();
+    await expect(partnerPage.getByText('€140.00', { exact: true }).first()).toBeVisible();
 
     // 8) Cancellation lifecycle: traveler cancels booking
     const cancelResp = await travelerPage.request.post(

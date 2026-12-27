@@ -18,7 +18,7 @@ use Tests\TestCase;
  *
  * Manages schema state directly against the disposable `bookly_test` database
  * rather than wrapping DDL inside RefreshDatabase transactions. Every test
- * leaves the full migrated schema in place.
+ * leaves a clean, empty, fully migrated schema in place.
  */
 class PhaseB6MigrationInvariantsTest extends TestCase
 {
@@ -34,6 +34,20 @@ class PhaseB6MigrationInvariantsTest extends TestCase
         $exit = Artisan::call('migrate:fresh', ['--force' => true]);
         if ($exit !== 0) {
             throw new RuntimeException('migrate:fresh failed: ' . Artisan::output());
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            if (isset($this->app)) {
+                $exit = Artisan::call('migrate:fresh', ['--force' => true]);
+                if ($exit !== 0) {
+                    throw new RuntimeException('tearDown migrate:fresh failed: ' . Artisan::output());
+                }
+            }
+        } finally {
+            parent::tearDown();
         }
     }
 
