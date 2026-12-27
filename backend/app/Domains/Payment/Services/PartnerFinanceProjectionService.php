@@ -314,8 +314,9 @@ final class PartnerFinanceProjectionService
         $unresolvedEvents = DB::table('stripe_webhook_events')
             ->whereNull('reconciled_at')
             ->where(static function (QueryBuilder $query): void {
-                $query->where('processing_status', 'unresolved')
-                    ->orWhereNotNull('unresolved_reason');
+                $query->whereIn('processing_status', ['unresolved', 'quarantined'])
+                    ->orWhereNotNull('unresolved_reason')
+                    ->orWhereNotNull('quarantined_at');
             })
             ->whereNotNull('financial_facts')
             ->get(['id', 'financial_facts', 'created_at']);

@@ -431,7 +431,21 @@ namespace App\Domains\Payment\Models;
  * @property string $processing_status
  * @property string $payload_hash
  * @property string|null $raw_payload
+ * @property array<string, mixed>|null $financial_facts
  * @property \Carbon\Carbon|null $processed_at
+ * @property \Carbon\Carbon|null $reconciled_at
+ * @property \Carbon\Carbon|null $reconcile_due_at
+ * @property \Carbon\Carbon|null $lease_expires_at
+ * @property string|null $lease_token
+ * @property int $reconcile_attempts
+ * @property string|null $unresolved_reason
+ * @property \Carbon\Carbon|null $quarantined_at
+ * @property string|null $quarantine_reason
+ * @property string|null $quarantine_class
+ * @property \Carbon\Carbon|null $quarantine_released_at
+ * @property int|null $quarantine_released_by_user_id
+ * @property int $quarantine_release_count
+ * @property int $quarantine_attempt_floor
  * @property \Carbon\Carbon $created_at
  */
 class StripeWebhookEvent extends \Illuminate\Database\Eloquent\Model {}
