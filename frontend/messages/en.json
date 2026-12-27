@@ -2138,6 +2138,7 @@
     "previewNotice": "You are previewing unpublished content. This link expires soon.",
     "scheduledNotice": "Scheduled to publish on {date}",
     "draftNotice": "This article is currently a draft.",
+    "partialTranslation": "Some content is displayed in English",
     "previousPost": "Previous Article",
     "nextPost": "Next Article",
     "pagination": {

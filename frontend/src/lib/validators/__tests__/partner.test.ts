@@ -450,7 +450,9 @@ describe('bookingOptionSchema backend contract caps', () => {
 
   it('accepts an omitted or empty pickup instruction', () => {
     expect(bookingOptionSchema.safeParse({ ...validOption, pickup_instructions: '' }).success).toBe(true);
-    const { pickup_instructions: _omitted, ...withoutPickup } = validOption;
+    const withoutPickup = Object.fromEntries(
+      Object.entries(validOption).filter(([key]) => key !== 'pickup_instructions')
+    );
     expect(bookingOptionSchema.safeParse(withoutPickup).success).toBe(true);
   });
 

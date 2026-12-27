@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withProviders([
         AdminPanelProvider::class,
     ])
@@ -119,3 +119,10 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json(['message' => $message], $status, $headers);
         });
     })->create();
+
+// Prevent Laravel 11's vendor/laravel/framework/config/database.php from being
+// loaded on boot; PHP 8.5 deprecates its unguarded PDO::MYSQL_ATTR_SSL_CA
+// constants. All framework config files and default keys live in config/.
+$app->dontMergeFrameworkConfiguration();
+
+return $app;
