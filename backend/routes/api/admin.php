@@ -2,6 +2,7 @@
 
 use App\Domains\Booking\Controllers\Admin\AuditController;
 use App\Domains\Payment\Controllers\Admin\FinancialLedgerController;
+use App\Domains\Payment\Controllers\Admin\FinancialRecoveryQuarantineController;
 use App\Domains\Reviews\Controllers\Admin\AdminReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,6 +22,14 @@ Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
 
     Route::get('financial-ledger', [FinancialLedgerController::class, 'index'])
         ->middleware(['throttle:booking.get', 'admin.can:view_all_analytics']);
+
+    Route::prefix('financial-recovery/quarantine')
+        ->middleware(['throttle:booking.get', 'admin.can:release_financial_recovery_quarantine', 'cache.headers:private;no_store'])
+        ->group(function () {
+            Route::get('/', [FinancialRecoveryQuarantineController::class, 'index']);
+            Route::post('{event}/release', [FinancialRecoveryQuarantineController::class, 'release'])
+                ->whereNumber('event');
+        });
 
     Route::prefix('reviews')->middleware(['throttle:booking.get', 'admin.can:moderate_reviews'])->group(function () {
         Route::get('/', [AdminReviewController::class, 'index']);

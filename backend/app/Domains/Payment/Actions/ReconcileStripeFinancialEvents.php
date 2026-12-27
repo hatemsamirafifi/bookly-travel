@@ -2,6 +2,7 @@
 
 namespace App\Domains\Payment\Actions;
 
+use App\Domains\Admin\Services\GovernanceAuditService;
 use App\Domains\Booking\Services\BookingNotificationIntents;
 use App\Domains\Payment\Actions\WebhookHandlers\HandleRefunded;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
@@ -22,13 +23,53 @@ class ReconcileStripeFinancialEvents
 {
     private const LOCAL_CAPTURE = 'local.capture.recovery';
 
+    public const CLASS_PERMANENT_DATA = 'permanent_data';
+
+    public const CLASS_ASSOCIATION_MISMATCH = 'association_mismatch';
+
+    public const CLASS_PROVIDER_EVIDENCE = 'provider_evidence';
+
+    public const CLASS_TRANSIENT = 'transient';
+
+    /** @var array<string, array{class: string, max_attempts: int}> */
+    private const RETRY_POLICIES = [
+        'provider_scope_unresolved' => ['class' => self::CLASS_PERMANENT_DATA, 'max_attempts' => 1],
+        'invoice_identity_unresolved' => ['class' => self::CLASS_PERMANENT_DATA, 'max_attempts' => 1],
+        'capture_payment_unresolved' => ['class' => self::CLASS_ASSOCIATION_MISMATCH, 'max_attempts' => 3],
+        'booking_disposition_unresolved' => ['class' => self::CLASS_ASSOCIATION_MISMATCH, 'max_attempts' => 3],
+        'refund_charge_unresolved' => ['class' => self::CLASS_ASSOCIATION_MISMATCH, 'max_attempts' => 3],
+        'refund_association_unresolved' => ['class' => self::CLASS_ASSOCIATION_MISMATCH, 'max_attempts' => 3],
+        'effect_association_unresolved' => ['class' => self::CLASS_ASSOCIATION_MISMATCH, 'max_attempts' => 3],
+        'capture_facts_unavailable' => ['class' => self::CLASS_PROVIDER_EVIDENCE, 'max_attempts' => 5],
+        'invoice_capture_unresolved' => ['class' => self::CLASS_PROVIDER_EVIDENCE, 'max_attempts' => 5],
+        'refund_facts_unavailable' => ['class' => self::CLASS_PROVIDER_EVIDENCE, 'max_attempts' => 5],
+        'refund_pending' => ['class' => self::CLASS_TRANSIENT, 'max_attempts' => 12],
+        'processing_interrupted' => ['class' => self::CLASS_TRANSIENT, 'max_attempts' => 12],
+    ];
+
     public function __construct(
         private readonly PaymentRecoveryGateway $gateway,
         private readonly ResolveVerifiedChargePayment $payments,
         private readonly ConfirmBookingOnPayment $confirmation,
         private readonly HandleRefunded $refunds,
         private readonly BookingNotificationIntents $notifications,
+        private readonly ?GovernanceAuditService $audit = null,
     ) {}
+
+    /**
+     * Bounded retry budget classified by unresolved failure reason.
+     *
+     * Unrecognized reasons fail closed into association_mismatch (3 attempts).
+     *
+     * @return array{class: string, max_attempts: int}
+     */
+    public static function retryPolicyFor(string $reason): array
+    {
+        return self::RETRY_POLICIES[$reason] ?? [
+            'class' => self::CLASS_ASSOCIATION_MISMATCH,
+            'max_attempts' => 3,
+        ];
+    }
 
     public function recoverPending(int $limit = 100): int
     {
@@ -71,11 +112,79 @@ class ReconcileStripeFinancialEvents
 
         DB::transaction(function () use ($event, $reason): void {
             $updates = ['lease_token' => null, 'lease_expires_at' => null, 'unresolved_reason' => $reason];
-            $updates += $reason === null
-                ? ['processing_status' => 'processed', 'processed_at' => $event->processed_at ?? now(), 'reconciled_at' => now(), 'reconcile_due_at' => null]
-                : ['processing_status' => 'unresolved', 'reconcile_due_at' => now()->addMinutes(min(360, 2 ** min(8, $event->reconcile_attempts)))];
+
+            if ($reason === null) {
+                $updates += [
+                    'processing_status' => StripeWebhookEvent::STATUS_PROCESSED,
+                    'processed_at' => $event->processed_at ?? now(),
+                    'reconciled_at' => now(),
+                    'reconcile_due_at' => null,
+                    'quarantined_at' => null,
+                    'quarantine_reason' => null,
+                    'quarantine_class' => null,
+                ];
+                StripeWebhookEvent::query()->whereKey($event->id)->where('lease_token', $event->lease_token)->update($updates);
+
+                return;
+            }
+
+            $effectiveAttempts = max(1, $event->reconcile_attempts - $event->quarantine_attempt_floor);
+            $policy = self::retryPolicyFor($reason);
+
+            if ($effectiveAttempts >= $policy['max_attempts']) {
+                $beforeState = [
+                    'processing_status' => $event->processing_status,
+                    'unresolved_reason' => $event->unresolved_reason,
+                    'reconcile_attempts' => $event->reconcile_attempts,
+                    'quarantined_at' => $event->quarantined_at?->toIso8601String(),
+                    'quarantine_reason' => $event->quarantine_reason,
+                    'quarantine_class' => $event->quarantine_class,
+                ];
+                $quarantinedAt = now();
+                $updates += [
+                    'processing_status' => StripeWebhookEvent::STATUS_QUARANTINED,
+                    'reconcile_due_at' => null,
+                    'quarantined_at' => $quarantinedAt,
+                    'quarantine_reason' => $reason,
+                    'quarantine_class' => $policy['class'],
+                ];
+                $updated = StripeWebhookEvent::query()->whereKey($event->id)->where('lease_token', $event->lease_token)->update($updates);
+
+                if ($updated) {
+                    $afterState = [
+                        'processing_status' => StripeWebhookEvent::STATUS_QUARANTINED,
+                        'unresolved_reason' => $reason,
+                        'reconcile_attempts' => $event->reconcile_attempts,
+                        'quarantined_at' => $quarantinedAt->toIso8601String(),
+                        'quarantine_reason' => $reason,
+                        'quarantine_class' => $policy['class'],
+                    ];
+                    $this->notifications->recordAdministratorAlert($reason, 'stripe_inbox', $event->id);
+                    $this->notifications->recordAdministratorAlert('recovery_quarantined', 'stripe_inbox', $event->id);
+                    ($this->audit ?? app(GovernanceAuditService::class))->logSystem(
+                        'financial_recovery.quarantined',
+                        $event,
+                        $beforeState,
+                        $afterState,
+                        [
+                            'reason' => $reason,
+                            'failure_class' => $policy['class'],
+                            'reconcile_attempts' => $event->reconcile_attempts,
+                            'effective_attempts' => $effectiveAttempts,
+                            'max_attempts' => $policy['max_attempts'],
+                        ],
+                    );
+                }
+
+                return;
+            }
+
+            $updates += [
+                'processing_status' => StripeWebhookEvent::STATUS_UNRESOLVED,
+                'reconcile_due_at' => now()->addMinutes(min(360, 2 ** min(8, $effectiveAttempts))),
+            ];
             $updated = StripeWebhookEvent::query()->whereKey($event->id)->where('lease_token', $event->lease_token)->update($updates);
-            if ($updated && $reason !== null && ($reason !== 'refund_pending' || $event->reconcile_attempts >= 3)) {
+            if ($updated && ($reason !== 'refund_pending' || $effectiveAttempts >= 3)) {
                 $this->notifications->recordAdministratorAlert($reason, 'stripe_inbox', $event->id);
             }
         });
@@ -87,6 +196,8 @@ class ReconcileStripeFinancialEvents
         return StripeWebhookEvent::query()
             ->whereIn('event_type', [...Evidence::EVENT_TYPES, self::LOCAL_CAPTURE])
             ->whereNull('reconciled_at')
+            ->whereNull('quarantined_at')
+            ->where('processing_status', '!=', StripeWebhookEvent::STATUS_QUARANTINED)
             ->where(fn (Builder $rows) => $rows->whereNull('reconcile_due_at')->orWhere('reconcile_due_at', '<=', now()))
             ->where(fn (Builder $rows) => $rows->whereNull('lease_expires_at')->orWhere('lease_expires_at', '<=', now()));
     }

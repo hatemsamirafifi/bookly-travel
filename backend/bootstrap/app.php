@@ -82,6 +82,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 'api/public/traveler/booking-messages',
                 'api/public/traveler/bookings/*/messages',
                 'api/public/traveler/bookings/*/messages/*',
+                'api/admin/financial-recovery/quarantine',
+                'api/admin/financial-recovery/quarantine/*',
             )) {
                 $response->headers->set('Cache-Control', 'private, no-store');
             }

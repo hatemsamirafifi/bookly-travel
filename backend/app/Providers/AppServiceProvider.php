@@ -33,6 +33,7 @@ use App\Domains\Partner\Models\PartnerInvitation;
 use App\Domains\Partner\Services\GeminiTourTranslator;
 use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Services\DeterministicPaymentGateway;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
 use App\Domains\Payment\Services\StripeService;
@@ -139,6 +140,7 @@ class AppServiceProvider extends ServiceProvider
             'content_revision' => ContentRevision::class,
             'blog_tag' => BlogTag::class,
             'author_profile' => AuthorProfile::class,
+            'stripe_webhook_event' => StripeWebhookEvent::class,
         ]);
 
         // Register rate limiters so they are available during testing

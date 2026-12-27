@@ -20,6 +20,8 @@ class AdminAuthorizationService
 
     public const HANDLE_BOOKING_SUPPORT_REQUESTS = 'handle_booking_support_requests';
 
+    public const RELEASE_FINANCIAL_RECOVERY_QUARANTINE = 'release_financial_recovery_quarantine';
+
     public const FLAGS = [
         'manage_tours',
         // EGM-003 (ADR 0024): the exceptional-correction permission. Granted
@@ -47,6 +49,7 @@ class AdminAuthorizationService
         'manage_revisions',
         'view_system_health',
         self::HANDLE_BOOKING_SUPPORT_REQUESTS,
+        self::RELEASE_FINANCIAL_RECOVERY_QUARANTINE,
     ];
 
     public function can(User $user, string $permission): bool

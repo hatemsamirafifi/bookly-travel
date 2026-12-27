@@ -413,8 +413,9 @@ class PhaseB6MigrationInvariantsTest extends TestCase
             'payload_fingerprint' => hash('sha256', 'populated-fingerprint-1'),
         ]);
 
+        $migration2 = require base_path('database/migrations/2026_12_23_000002_create_booking_support_requests_table.php');
         try {
-            Artisan::call('migrate:rollback', ['--force' => true, '--step' => 1]);
+            DB::transaction(fn () => $migration2->down());
             $this->fail('Expected support request rollback guard to throw.');
         } catch (RuntimeException $e) {
             $this->assertSame('Retain booking support request evidence on rollback.', $e->getMessage());
