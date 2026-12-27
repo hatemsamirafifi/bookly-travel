@@ -146,6 +146,17 @@ These are supplier roadmap workstreams, not Spec Kit numbers or a strictly seque
 
 The December 7 owner revision supersedes guest messaging in the earlier B4 proposal. B4 does not change the immutable purchased booking facts, and expands minimum E only for messaging capabilities. B5 starts separately after the owner approves the quality scope, data signals, authorized corrective actions, suspension behavior and regression evidence.
 
+#### Phase B implementation status
+
+| Work packages | Status |
+|---|---|
+| B1–B3 | Previously merged through [PR #46](https://github.com/hatemsamirafifi/bookly-travel/pull/46). |
+| B4 | Previously merged through [PR #47](https://github.com/hatemsamirafifi/bookly-travel/pull/47). |
+| B5 | Merged and accepted after post-merge CI through [PR #48](https://github.com/hatemsamirafifi/bookly-travel/pull/48). See the [verification record](../specs/012-partner-dashboard/phase-b5/verification.md). |
+| B6 | The owner approved D1–D10 policy. The [implementation-readiness package](../specs/012-partner-dashboard/phase-b6/implementation-readiness.md) awaits separate implementation approval. |
+
+Open technical debt includes [Filament tour search #49](https://github.com/hatemsamirafifi/bookly-travel/issues/49), [mobile voucher hydration #50](https://github.com/hatemsamirafifi/bookly-travel/issues/50), [ESLint warning #51](https://github.com/hatemsamirafifi/bookly-travel/issues/51), and [PHP 8.5 deprecation #52](https://github.com/hatemsamirafifi/bookly-travel/issues/52). Gate A remains **NO-GO**.
+
 **Gate B:** authorized suppliers and travelers can view the immutable purchased meeting and pickup information applicable to their bookings. Later tour edits do not alter accepted bookings. Authenticated participants can exchange messages under the B4 lifecycle and permission matrix. The gate includes tenant isolation, durable notification recovery, abuse reporting, audited support access and privacy evidence. Suppliers can resolve approved quality issues. Other suppliers cannot access data. Suspension stops new sales while retaining authorized existing reservations.
 
 ### C — Commercial Growth & Analytics (P1/P2)

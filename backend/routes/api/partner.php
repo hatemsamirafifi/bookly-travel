@@ -2,6 +2,7 @@
 
 use App\Domains\Booking\Controllers\BookingMessagingController;
 use App\Domains\Booking\Controllers\Partner\PartnerBookingController;
+use App\Domains\Booking\Controllers\Partner\PartnerBookingSupportController;
 use App\Domains\Partner\Controllers\ActionCenterController;
 use App\Domains\Partner\Controllers\AnalyticsController;
 use App\Domains\Partner\Controllers\AvailabilityController;
@@ -18,6 +19,7 @@ use App\Domains\Partner\Controllers\TourDepartureController;
 use App\Domains\Partner\Controllers\TourRevisionController;
 use App\Domains\Partner\Controllers\UploadController;
 use App\Domains\Payment\Controllers\Partner\FinancialSummaryController;
+use App\Domains\Payment\Controllers\Partner\PartnerFinanceController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -166,6 +168,17 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
     Route::get('financial-summary', [FinancialSummaryController::class, 'index'])
         ->middleware('throttle:booking.get');
 
+    // B6 strict supplier finance projections (read-only, separate from legacy summary)
+    Route::get('finance/summary', [PartnerFinanceController::class, 'summary'])
+        ->name('partner.finance.summary')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/connect-readiness', [PartnerFinanceController::class, 'connectReadiness'])
+        ->name('partner.finance.connect-readiness')
+        ->middleware('throttle:booking.get');
+    Route::get('bookings/{reference}/finance', [PartnerFinanceController::class, 'booking'])
+        ->name('partner.bookings.finance')
+        ->middleware('throttle:booking.get');
+
     // Stripe Connect Payouts & Onboarding
     Route::prefix('stripe')->group(function () {
         Route::get('status', [PartnerStripeConnectController::class, 'status'])
@@ -175,4 +188,16 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
         Route::get('dashboard', [PartnerStripeConnectController::class, 'dashboard'])
             ->middleware('throttle:booking.get');
     });
+
+    // B6 booking support requests
+    Route::get('bookings/{reference}/support-requests', [PartnerBookingSupportController::class, 'index'])
+        ->name('partner.bookings.support-requests.index')
+        ->middleware('throttle:booking.get');
+    Route::post('bookings/{reference}/support-requests', [PartnerBookingSupportController::class, 'store'])
+        ->name('partner.bookings.support-requests.store')
+        ->middleware('throttle:booking.support.create');
+    Route::get('bookings/{reference}/support-requests/{caseReference}', [PartnerBookingSupportController::class, 'show'])
+        ->name('partner.bookings.support-requests.show')
+        ->middleware('throttle:booking.get');
+
 });

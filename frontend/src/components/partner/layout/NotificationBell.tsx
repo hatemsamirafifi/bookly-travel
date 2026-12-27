@@ -1,23 +1,30 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Bell } from 'lucide-react';
 import { usePartnerRealtime } from '@/lib/hooks/usePartnerRealtime';
 import { markNotificationAsRead, markAllNotificationsAsRead } from '@/lib/api/partner';
 import { useFocusTrap } from '@/lib/hooks/useFocusTrap';
+import { isSafeRelativeAppPath } from '@/lib/partner-finance/money';
 
 export function NotificationBell() {
   const t = useTranslations('partner.notifications');
+  const router = useRouter();
   const { notifications, unreadCount, refresh } = usePartnerRealtime();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useFocusTrap(dropdownRef, dropdownOpen);
 
-  const handleMarkRead = async (id: string | number) => {
+  const handleMarkRead = async (id: string | number, actionUrl?: unknown) => {
     await markNotificationAsRead(String(id));
     refresh();
+    if (isSafeRelativeAppPath(actionUrl)) {
+      setDropdownOpen(false);
+      router.push(actionUrl);
+    }
   };
 
   const handleMarkAllRead = async () => {
@@ -73,14 +80,15 @@ export function NotificationBell() {
                 </div>
               ) : (
                 notifications.map((n) => (
-                  <div
+                  <button
                     key={n.id}
-                    className="px-4 py-3 border-b border-gray-50 hover:bg-gray-50 cursor-pointer"
-                    onClick={() => handleMarkRead(n.id)}
+                    type="button"
+                    className="block w-full px-4 py-3 text-left border-b border-gray-50 hover:bg-gray-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-focus"
+                    onClick={() => handleMarkRead(n.id, n.data?.action_url)}
                   >
                     <p className="text-sm font-medium text-gray-900">{n.title}</p>
-                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{n.message}</p>
-                  </div>
+                    <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{n.body ?? n.message}</p>
+                  </button>
                 ))
               )}
             </div>

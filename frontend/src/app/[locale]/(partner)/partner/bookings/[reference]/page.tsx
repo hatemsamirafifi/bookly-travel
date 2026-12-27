@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
@@ -8,6 +9,8 @@ import { getBooking } from '@/lib/api/partner';
 import { ApiError, NotFoundError } from '@/lib/api/client';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { BookingDetail } from '@/components/partner/bookings/BookingDetail';
+import { BookingFinancePanel } from '@/components/partner/finance/BookingFinancePanel';
+import { BookingSupportPanel } from '@/components/partner/support/BookingSupportPanel';
 import { BookingConversation } from '@/components/booking-messages/BookingConversation';
 import { PartnerBookingListSkeleton } from '@/components/partner/layout/PartnerSkeleton';
 
@@ -68,7 +71,13 @@ export default function PartnerBookingDetailPage() {
       ) : (
         // The BookingDetail component renders its own "Booking Details"
         // heading; no page-level duplicate heading here.
-        <BookingDetail booking={booking} />
+        <>
+          <BookingDetail booking={booking} />
+          <BookingFinancePanel reference={reference} />
+          <Suspense fallback={null}>
+            <BookingSupportPanel reference={reference} />
+          </Suspense>
+        </>
       )}
       <BookingConversation audience="partner" reference={reference} anchorReady={!isLoading} />
     </div>

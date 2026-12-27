@@ -88,6 +88,9 @@ class GovernanceAuditResource extends Resource
                         self::BOOKING_MESSAGE_REPORT_FILED => 'Booking Message Report Filed',
                         'booking_message_report.view' => 'Booking Message Report Viewed',
                         'booking_message_report.resolve' => 'Booking Message Report Resolved',
+                        'booking_support_request.assign' => 'Booking Support Request Assigned',
+                        'booking_support_request.reassign' => 'Booking Support Request Reassigned',
+                        'booking_support_request.resolve' => 'Booking Support Request Resolved',
                         'booking.transition' => 'Booking Transition',
                         'settings.update' => 'Settings Update',
                         'cms.update' => 'CMS Update',
@@ -119,6 +122,7 @@ class GovernanceAuditResource extends Resource
                         'booking' => 'Booking',
                         'review' => 'Review',
                         'booking_message_report' => 'Booking Message Report',
+                        'booking_support_request' => 'Booking Support Request',
                         'setting' => 'Setting',
                     ]),
                 Tables\Filters\Filter::make('created_at')

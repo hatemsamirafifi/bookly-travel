@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { MessageSquare } from 'lucide-react';
+import { Banknote, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
@@ -29,6 +29,11 @@ const navItems = [
     key: 'bookingMessages',
     href: '/partner/booking-messages',
     icon: MessageSquare,
+  },
+  {
+    key: 'finance',
+    href: '/partner/finance',
+    icon: Banknote,
   },
   {
     key: 'reviews',

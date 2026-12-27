@@ -39,6 +39,7 @@ it('returns financial summary for partner tours', function () {
         'reference' => Booking::generateReference(),
         'traveler_id' => $traveler1->id,
         'tour_id' => $tour->id,
+        'accepted_partner_id' => $partner->id,
         'tour_date' => now()->addDays(7)->toDateString(),
         'participant_count' => 2,
         'price_per_person' => 9000,
@@ -66,6 +67,7 @@ it('returns financial summary for partner tours', function () {
         'reference' => Booking::generateReference(),
         'traveler_id' => $traveler2->id,
         'tour_id' => $tour->id,
+        'accepted_partner_id' => $partner->id,
         'tour_date' => now()->addDays(14)->toDateString(),
         'participant_count' => 1,
         'price_per_person' => 9000,
@@ -130,6 +132,7 @@ it('does not expose raw stripe identifiers in partner response', function () {
         'reference' => Booking::generateReference(),
         'traveler_id' => $traveler->id,
         'tour_id' => $tour->id,
+        'accepted_partner_id' => $partner->id,
         'tour_date' => now()->addDays(7)->toDateString(),
         'participant_count' => 1,
         'price_per_person' => 5000,
@@ -204,6 +207,7 @@ it('filters by tour_slug and date range', function () {
         'reference' => Booking::generateReference(),
         'traveler_id' => $traveler->id,
         'tour_id' => $tour1->id,
+        'accepted_partner_id' => $partner->id,
         'tour_date' => now()->addDays(5)->toDateString(),
         'participant_count' => 1,
         'price_per_person' => 5000,
@@ -241,4 +245,81 @@ it('filters by tour_slug and date range', function () {
 
 it('returns 401 for unauthenticated requests', function () {
     getJson('/api/partner/financial-summary')->assertStatus(401);
+});
+
+it('preserves historical accepted-supplier scoping after tour reassignment and denies cross-tenant disclosure', function () {
+    $category = Category::firstOrCreate(['slug' => 'fin-sum-transfer'], ['name' => 'Finance Transfer']);
+    $partnerA = makePartner();
+    $partnerB = makePartner();
+    $traveler = User::factory()->traveler()->create();
+
+    $tour = Tour::create([
+        'partner_id' => $partnerA->id,
+        'category_id' => $category->id,
+        'slug' => 'fin-sum-transfer-' . uniqid(),
+        'location' => 'Florence, Italy',
+        'duration_minutes' => 120,
+        'duration_label' => '2 hours',
+        'group_size_min' => 1,
+        'group_size_max' => 10,
+        'price_amount' => 18000,
+        'status' => 'published',
+    ]);
+
+    $booking = Booking::create([
+        'reference' => Booking::generateReference(),
+        'traveler_id' => $traveler->id,
+        'tour_id' => $tour->id,
+        'accepted_partner_id' => $partnerA->id,
+        'tour_date' => now()->addDays(7)->toDateString(),
+        'participant_count' => 1,
+        'price_per_person' => 18000,
+        'total_price' => 18000,
+        'currency' => 'EUR',
+        'status' => Booking::STATUS_CONFIRMED,
+        'idempotency_key' => Str::uuid()->toString(),
+        'locale' => 'en',
+        'payment_confirmed_at' => now(),
+    ]);
+
+    Payment::create([
+        'booking_id' => $booking->id,
+        'stripe_payment_intent_id' => 'pi_transfer_' . uniqid(),
+        'type' => 'charge',
+        'amount' => 18000,
+        'currency' => 'EUR',
+        'status' => 'succeeded',
+    ]);
+
+    // Reassign tour catalog ownership from Partner A to Partner B.
+    $tour->forceFill(['partner_id' => $partnerB->id])->save();
+
+    $tokenA = $partnerA->user->createToken('partner-a', ['*'])->plainTextToken;
+    $tokenB = $partnerB->user->createToken('partner-b', ['*'])->plainTextToken;
+
+    // Partner A retains historical revenue with and without tour_slug filter.
+    app('auth')->forgetGuards();
+    getJson('/api/partner/financial-summary', ['Authorization' => 'Bearer ' . $tokenA])
+        ->assertOk()
+        ->assertJsonPath('data.total_revenue.amount', 18000)
+        ->assertJsonPath('data.booking_count', 1);
+
+    app('auth')->forgetGuards();
+    getJson('/api/partner/financial-summary?tour_slug=' . $tour->slug, ['Authorization' => 'Bearer ' . $tokenA])
+        ->assertOk()
+        ->assertJsonPath('data.total_revenue.amount', 18000)
+        ->assertJsonPath('data.booking_count', 1);
+
+    // Partner B (new tour owner) must see zero — no cross-tenant disclosure.
+    app('auth')->forgetGuards();
+    getJson('/api/partner/financial-summary', ['Authorization' => 'Bearer ' . $tokenB])
+        ->assertOk()
+        ->assertJsonPath('data.total_revenue.amount', 0)
+        ->assertJsonPath('data.booking_count', 0);
+
+    app('auth')->forgetGuards();
+    getJson('/api/partner/financial-summary?tour_slug=' . $tour->slug, ['Authorization' => 'Bearer ' . $tokenB])
+        ->assertOk()
+        ->assertJsonPath('data.total_revenue.amount', 0)
+        ->assertJsonPath('data.booking_count', 0);
 });

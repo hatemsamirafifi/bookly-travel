@@ -25,6 +25,7 @@ function verifiedEffectPayment(Tour $tour): Payment
         'reference' => Booking::generateReference(),
         'traveler_id' => User::factory()->traveler()->create()->id,
         'tour_id' => $tour->id,
+        'accepted_partner_id' => $tour->partner_id,
         'tour_date' => now()->addDays(7)->toDateString(),
         'participant_count' => 2,
         'price_per_person' => 5000,

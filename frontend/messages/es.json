@@ -785,7 +785,8 @@
       "signOut": "Cerrar Sesión",
       "sidebarLabel": "Navegación del panel de socio",
       "appName": "Bookly",
-      "version": "v0.1.0"
+      "version": "v0.1.0",
+      "finance": "Finanzas"
     },
     "dashboard": {
       "metaTitle": "Panel de Socio | Bookly",
@@ -1729,6 +1730,224 @@
       "notificationsLabel": "Notificaciones",
       "guest": "Socio",
       "logout": "Cerrar sesión"
+    },
+    "finance": {
+      "title": "Resumen financiero",
+      "subtitle": "Pagos de clientes registrados, reembolsos completados y disponibilidad de Stripe Connect para tus reservas autorizadas.",
+      "dateBasisLabel": "Base de fechas: Fecha registrada (UTC)",
+      "dateBasisHelp": "Los rangos usan un intervalo UTC semiabierto [desde, hasta exclusivo) basado en la marca de tiempo inmutable de cada asiento contable. Los totales nunca se suman entre monedas.",
+      "scopeDisclaimer": "Esta vista muestra únicamente pagos de clientes registrados y reembolsos completados. No incluye ganancias del proveedor, estimaciones de comisión, saldos por pagar, liquidaciones ni historial de desembolsos.",
+      "loading": "Cargando el resumen financiero…",
+      "retry": "Reintentar",
+      "deniedTitle": "Acceso financiero no disponible",
+      "deniedBody": "Tu cuenta o credencial actual no tiene permiso para consultar los registros financieros del proveedor.",
+      "loadErrorTitle": "No se pudo cargar el resumen financiero",
+      "loadErrorBody": "No pudimos cargar tu actividad financiera registrada en este momento. Inténtalo de nuevo.",
+      "onboardingReturnBanner": "Regresaste desde el registro de Stripe. Volver a esta página no actualiza la disponibilidad hasta que Bookly registre una observación verificada de Stripe.",
+      "onboardingRefreshBanner": "Tu sesión de registro de Stripe debe renovarse. Inicia el registro nuevamente cuando estés listo.",
+      "dismissNotice": "Cerrar aviso",
+      "filters": {
+        "heading": "Rango de fechas UTC registradas",
+        "fromLabel": "Desde (UTC, inclusivo)",
+        "toExclusiveLabel": "Hasta (UTC, exclusivo)",
+        "apply": "Aplicar rango",
+        "reset": "Últimos 30 días UTC",
+        "effectiveRange": "Mostrando actividad UTC registrada desde {from} hasta (sin incluir) {toExclusive}.",
+        "errors": {
+          "paired_required": "Introduce juntas la fecha inicial y la fecha final en UTC.",
+          "invalid_date": "Introduce fechas UTC válidas con el formato AAAA-MM-DD.",
+          "order_invalid": "La fecha final exclusiva debe ser posterior a la fecha inicial.",
+          "range_too_large": "El rango seleccionado no puede superar los 366 días calendario UTC."
+        }
+      },
+      "coverage": {
+        "label": "Cobertura de datos",
+        "complete": "Cobertura completa",
+        "completeHelp": "Todos los eventos registrados aplicables en este alcance cuentan con evidencia coincidente.",
+        "no_activity": "Sin actividad registrada",
+        "no_activityHelp": "No se registraron pagos de clientes ni reembolsos completados en este rango de fechas UTC.",
+        "incomplete": "Cobertura incompleta",
+        "incompleteHelp": "Parte de la evidencia financiera falta, no está verificada o sigue sin resolver. Los subtotales verificados y heredados se muestran por separado y no se suman.",
+        "reasonsHeading": "Brechas de evidencia reportadas",
+        "reasons": {
+          "ledger_mismatch": "Un registro de pago o reembolso no coincide con su asiento contable.",
+          "missing_recorded_timestamp": "A un asiento registrado le falta una marca de tiempo UTC inmutable.",
+          "orphan_ledger_entry": "Un asiento contable no tiene evidencia coincidente de pago o reembolso.",
+          "refund_without_complete_charge_evidence": "Se registró un reembolso sin evidencia completa del cobro original.",
+          "unresolved_recovery_event": "Uno o más eventos históricos de pago siguen sin resolverse.",
+          "unresolved_refund_command": "Una operación de reembolso sigue sin resolverse y se excluye de los totales completados.",
+          "unsupported_currency": "Un importe utiliza una precisión de moneda no admitida o desconocida.",
+          "unverified_payment_record": "Un pago heredado carece de verificación corroborativa completa.",
+          "unknown": "Existe evidencia adicional incompleta o pendiente de conciliación."
+        }
+      },
+      "buckets": {
+        "heading": "Actividad por moneda",
+        "emptyTitle": "Sin actividad por moneda",
+        "emptyBody": "No existen pagos de clientes ni reembolsos completados para este rango UTC.",
+        "currencyLabel": "Bloque en {currency}",
+        "precisionNote": "Precisión de {exponent} decimales ({currency})",
+        "customerPayments": "Pagos de clientes",
+        "completedRefunds": "Reembolsos completados",
+        "providerVerified": "Verificado por el proveedor",
+        "legacyRecorded": "Registro heredado",
+        "unavailable": "No disponible",
+        "noCrossCurrencyTotal": "Cada moneda se muestra de forma independiente. No se calcula ningún total combinado entre monedas.",
+        "incompleteSubtotalNotice": "La cobertura es incompleta: los importes verificados y heredados se muestran por separado sin un subtotal combinado."
+      },
+      "readiness": {
+        "heading": "Disponibilidad de Stripe Connect",
+        "subtitle": "Estado de solo lectura procedente de la última observación persistida confiable. Abrir esta página nunca llama a Stripe.",
+        "loading": "Cargando estado de Stripe Connect…",
+        "errorTitle": "No se pudo cargar la disponibilidad",
+        "errorBody": "La información de disponibilidad no pudo cargarse en este momento.",
+        "deniedTitle": "Acceso a disponibilidad no disponible",
+        "deniedBody": "Tu credencial actual no puede consultar la disponibilidad de Stripe Connect.",
+        "retry": "Reintentar estado",
+        "observedAtLabel": "Última observación verificada (UTC)",
+        "notObserved": "Aún sin observaciones",
+        "freshnessWindow": "Las observaciones siguen vigentes durante {hours} horas.",
+        "payoutDisclaimer": "La disponibilidad de Stripe Connect no confirma ni representa una transferencia bancaria completada.",
+        "states": {
+          "ready": "Listo",
+          "restricted": "Restringido",
+          "stale": "Desactualizado",
+          "unknown": "Desconocido",
+          "missing": "No conectado"
+        },
+        "stateDescriptions": {
+          "ready": "La observación reciente confirma que los cobros, desembolsos, datos enviados y registro están habilitados.",
+          "restricted": "Se registró una observación reciente, pero uno o más requisitos o capacidades de Connect siguen incompletos.",
+          "stale": "La última observación supera la ventana de vigencia. Los indicadores anteriores se ocultan hasta registrar una nueva observación.",
+          "unknown": "No hay ninguna observación confiable sin conflictos para la cuenta y el modo de proveedor activos.",
+          "missing": "Todavía no hay una cuenta de Stripe Connect vinculada a este perfil de proveedor."
+        },
+        "capabilitiesHeading": "Capacidades observadas",
+        "capabilities": {
+          "charges_enabled": "Cobros habilitados",
+          "payouts_enabled": "Desembolsos habilitados",
+          "details_submitted": "Datos enviados",
+          "onboarding_completed": "Registro completado"
+        },
+        "flagValues": {
+          "yes": "Sí",
+          "no": "No",
+          "unavailable": "No disponible"
+        },
+        "onboardingButton": "Iniciar o continuar el registro en Stripe",
+        "onboardingLoading": "Iniciando registro…",
+        "onboardingDeniedNote": "Solo una credencial elegible y sin restricciones del propietario puede iniciar el registro en Stripe.",
+        "onboardingErrors": {
+          "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo.",
+          "forbidden": "No tienes permiso para iniciar el registro en Stripe.",
+          "validation": "No se pudo aceptar la solicitud de registro. Inténtalo nuevamente desde la página de finanzas.",
+          "invalidRedirect": "Stripe devolvió una dirección de redirección no válida.",
+          "generic": "No es posible iniciar el registro en Stripe ahora mismo. Inténtalo más tarde."
+        }
+      }
+    },
+    "bookingFinance": {
+      "title": "Registro financiero de la reserva",
+      "subtitle": "Precio de compra de la reserva mostrado por separado de los pagos de clientes y reembolsos completados.",
+      "loading": "Cargando el registro financiero de la reserva…",
+      "retry": "Reintentar",
+      "deniedTitle": "Acceso financiero de reserva no disponible",
+      "deniedBody": "Tu credencial actual no puede consultar los registros financieros de esta reserva.",
+      "notFoundTitle": "Registro financiero no disponible",
+      "notFoundBody": "No hay un registro financiero disponible para esta reserva.",
+      "loadErrorTitle": "No se pudo cargar el detalle financiero",
+      "loadErrorBody": "No pudimos cargar la evidencia financiera de esta reserva. Inténtalo de nuevo.",
+      "bookingPriceLabel": "Precio de compra de la reserva (solo referencia)",
+      "bookingPriceNote": "Esta captura se muestra solo como referencia de la reserva y es independiente de la actividad de caja registrada.",
+      "bookingPriceUnavailable": "No disponible",
+      "paymentStatesLabel": "Ciclo de pago",
+      "refundStatesLabel": "Ciclo de reembolso",
+      "noStatesRecorded": "Ninguno registrado",
+      "emptyActivity": "Todavía no existen pagos de clientes ni reembolsos completados registrados para esta reserva.",
+      "paymentStates": {
+        "recorded": "Registrado",
+        "pending": "Pendiente",
+        "failed": "Fallido",
+        "unknown": "Desconocido"
+      },
+      "refundStates": {
+        "full_recorded": "Reembolso total registrado",
+        "partial_recorded": "Reembolso parcial registrado",
+        "recorded": "Registrado",
+        "pending": "Pendiente",
+        "failed": "Fallido",
+        "unknown": "Desconocido"
+      }
+    },
+    "bookingSupport": {
+      "title": "Solicitudes de soporte de la reserva",
+      "subtitle": "Solicita ayuda al soporte de Bookly sobre esta reserva específica. Las solicitudes y resoluciones son solo texto plano.",
+      "loading": "Cargando solicitudes de soporte…",
+      "retry": "Reintentar",
+      "deniedTitle": "Acceso a soporte no disponible",
+      "deniedBody": "Tu credencial actual no tiene permiso para consultar las solicitudes de soporte de esta reserva.",
+      "notFoundTitle": "Solicitudes de soporte no disponibles",
+      "notFoundBody": "Las solicitudes de soporte no están disponibles para esta reserva.",
+      "loadErrorTitle": "No se pudieron cargar las solicitudes de soporte",
+      "loadErrorBody": "No pudimos cargar las solicitudes de soporte ahora mismo. Inténtalo de nuevo.",
+      "listHeading": "Solicitudes de esta reserva",
+      "emptyList": "Todavía no se ha abierto ninguna solicitud de soporte para esta reserva.",
+      "loadMore": "Cargar más solicitudes",
+      "loadingMore": "Cargando más…",
+      "detailHeading": "Detalles de la solicitud",
+      "selectPrompt": "Selecciona una solicitud de soporte para ver sus detalles y resolución.",
+      "detailLoading": "Cargando detalles de la solicitud…",
+      "detailError": "No se pudo cargar la solicitud de soporte seleccionada.",
+      "referenceLabel": "Referencia del caso",
+      "categoryLabel": "Categoría",
+      "statusLabel": "Estado",
+      "createdAtLabel": "Creada (UTC)",
+      "resolvedAtLabel": "Resuelta (UTC)",
+      "followUpOfLabel": "Seguimiento de",
+      "requestBodyLabel": "Tu solicitud",
+      "resolutionBodyLabel": "Resolución de Soporte Bookly",
+      "resolutionPending": "Abierta — esperando respuesta de Soporte Bookly.",
+      "createFollowUpButton": "Abrir seguimiento de este caso resuelto",
+      "categories": {
+        "payment_or_refund": "Pago o reembolso",
+        "booking_or_cancellation": "Reserva o cancelación",
+        "other_booking_issue": "Otro problema con la reserva"
+      },
+      "statuses": {
+        "open": "Abierta",
+        "resolved": "Resuelta"
+      },
+      "form": {
+        "heading": "Nueva solicitud de soporte",
+        "safetyWarningTitle": "No incluyas datos sensibles",
+        "safetyWarningBody": "Nunca introduzcas números de tarjeta, datos bancarios, contraseñas ni datos personales sensibles en tu mensaje.",
+        "categoryLabel": "Categoría",
+        "bodyLabel": "Mensaje",
+        "bodyPlaceholder": "Describe claramente tu consulta sobre la reserva (1–2.000 caracteres, texto plano).",
+        "charCount": "{count} / {max}",
+        "followUpLabel": "Seguimiento de una solicitud resuelta (opcional)",
+        "followUpNone": "Ninguno — iniciar una solicitud nueva",
+        "followUpHelp": "Solo las solicitudes resueltas de esta misma reserva pueden vincularse como seguimiento.",
+        "submit": "Enviar solicitud de soporte",
+        "submitting": "Enviando…",
+        "createDenied": "Tu credencial actual permite ver solicitudes de soporte, pero no crear nuevas.",
+        "successCreated": "Solicitud de soporte {reference} enviada.",
+        "successReplay": "Se confirmó la solicitud existente {reference} (no se creó ningún duplicado).",
+        "validation": {
+          "bodyRequired": "Introduce un mensaje de entre 1 y 2.000 caracteres.",
+          "bodyTooLong": "Tu mensaje debe tener 2.000 caracteres o menos.",
+          "controlChars": "Elimina los caracteres de control no admitidos de tu mensaje."
+        }
+      },
+      "errors": {
+        "unauthorized": "Tu sesión expiró. Inicia sesión de nuevo.",
+        "forbidden": "No tienes permiso para realizar esta acción de soporte.",
+        "notFound": "Esta reserva o solicitud de soporte no está disponible.",
+        "conflict": "Este envío entró en conflicto con una solicitud anterior con la misma clave. Revisa la lista y vuelve a enviarla si es necesario.",
+        "validation": "Revisa los datos de tu solicitud de soporte e inténtalo de nuevo.",
+        "rateLimited": "Se enviaron demasiadas solicitudes de soporte. Espera un momento e inténtalo de nuevo.",
+        "generic": "No se pudo completar la solicitud de soporte ahora mismo. Inténtalo de nuevo."
+      }
     }
   },
   "admin": {

@@ -339,11 +339,12 @@ export interface ReviewResponse {
 
 export interface Notification {
   id: string | number;
-  type: NotificationType;
-  priority: NotificationPriority;
+  type: NotificationType | string;
+  priority?: NotificationPriority;
   title: string;
-  message: string;
-  data?: Record<string, unknown>;
+  message?: string;
+  body?: string;
+  data?: Record<string, unknown> | null;
   read_at?: string | null;
   created_at: string;
 }

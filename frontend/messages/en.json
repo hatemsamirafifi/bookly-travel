@@ -785,7 +785,8 @@
       "signOut": "Sign Out",
       "sidebarLabel": "Partner dashboard navigation",
       "appName": "Bookly",
-      "version": "v0.1.0"
+      "version": "v0.1.0",
+      "finance": "Finance"
     },
     "dashboard": {
       "metaTitle": "Partner Dashboard | Bookly",
@@ -1729,6 +1730,224 @@
       "notificationsLabel": "Notifications",
       "guest": "Partner",
       "logout": "Sign out"
+    },
+    "finance": {
+      "title": "Finance overview",
+      "subtitle": "Recorded customer payments, completed refunds, and Stripe Connect readiness for your authorized bookings.",
+      "dateBasisLabel": "Date basis: Recorded date (UTC)",
+      "dateBasisHelp": "Ranges use a half-open UTC interval [from, to exclusive) based on each matching ledger entry timestamp. Totals are never combined across currencies.",
+      "scopeDisclaimer": "This view shows recorded customer payments and completed refunds only. Supplier earnings, commission estimates, payable balances, settlements, and payout history are not included.",
+      "loading": "Loading finance overview…",
+      "retry": "Retry",
+      "deniedTitle": "Finance access unavailable",
+      "deniedBody": "Your current account or credential does not have permission to view supplier finance records.",
+      "loadErrorTitle": "Unable to load finance overview",
+      "loadErrorBody": "We could not load your recorded financial activity right now. Please try again.",
+      "onboardingReturnBanner": "You returned from Stripe onboarding. Returning to this page does not update readiness until Bookly records a verified Stripe observation.",
+      "onboardingRefreshBanner": "Your Stripe onboarding session needs to be refreshed. Start onboarding again when you are ready.",
+      "dismissNotice": "Dismiss notice",
+      "filters": {
+        "heading": "Recorded UTC date range",
+        "fromLabel": "From (UTC, inclusive)",
+        "toExclusiveLabel": "To (UTC, exclusive)",
+        "apply": "Apply range",
+        "reset": "Last 30 UTC days",
+        "effectiveRange": "Showing recorded UTC activity from {from} up to (but excluding) {toExclusive}.",
+        "errors": {
+          "paired_required": "Enter both start and end UTC dates together.",
+          "invalid_date": "Enter valid UTC calendar dates in YYYY-MM-DD format.",
+          "order_invalid": "The exclusive end date must be after the start date.",
+          "range_too_large": "The selected range cannot exceed 366 UTC calendar days."
+        }
+      },
+      "coverage": {
+        "label": "Data coverage",
+        "complete": "Complete coverage",
+        "completeHelp": "All qualifying recorded events in this scope are backed by matching evidence.",
+        "no_activity": "No recorded activity",
+        "no_activityHelp": "No qualifying customer payments or completed refunds were recorded in this UTC date range.",
+        "incomplete": "Incomplete coverage",
+        "incompleteHelp": "Some financial evidence is missing, unverified, or unresolved. Verified and legacy subtotals are kept separate and are not summed.",
+        "reasonsHeading": "Reported evidence gaps",
+        "reasons": {
+          "ledger_mismatch": "A payment or refund record does not match its ledger entry.",
+          "missing_recorded_timestamp": "A recorded entry is missing an immutable UTC ledger timestamp.",
+          "orphan_ledger_entry": "A ledger entry has no matching qualifying payment or refund evidence.",
+          "refund_without_complete_charge_evidence": "A refund is recorded without complete evidence for the originating charge.",
+          "unresolved_recovery_event": "One or more historical payment events remain unresolved.",
+          "unresolved_refund_command": "A refund operation is still unresolved and excluded from completed totals.",
+          "unsupported_currency": "An amount uses an unsupported or unknown currency precision.",
+          "unverified_payment_record": "A legacy payment record lacks complete corroborating verification.",
+          "unknown": "Additional evidence is incomplete or pending reconciliation."
+        }
+      },
+      "buckets": {
+        "heading": "Activity by currency",
+        "emptyTitle": "No recorded currency activity",
+        "emptyBody": "There are no qualifying customer payments or completed refunds for this UTC range.",
+        "currencyLabel": "{currency} bucket",
+        "precisionNote": "{exponent}-decimal precision ({currency})",
+        "customerPayments": "Customer payments",
+        "completedRefunds": "Completed refunds",
+        "providerVerified": "Provider-verified",
+        "legacyRecorded": "Legacy recorded",
+        "unavailable": "Unavailable",
+        "noCrossCurrencyTotal": "Each currency is shown independently. No cross-currency grand total is calculated.",
+        "incompleteSubtotalNotice": "Coverage is incomplete — provider-verified and legacy recorded values are displayed separately without a combined subtotal."
+      },
+      "readiness": {
+        "heading": "Stripe Connect readiness",
+        "subtitle": "Read-only status from the latest trustworthy persisted observation. Opening this page never calls Stripe.",
+        "loading": "Loading Stripe Connect readiness…",
+        "errorTitle": "Unable to load readiness status",
+        "errorBody": "Readiness information could not be loaded right now.",
+        "deniedTitle": "Readiness access unavailable",
+        "deniedBody": "Your current credential cannot view Stripe Connect readiness.",
+        "retry": "Retry readiness",
+        "observedAtLabel": "Last verified observation (UTC)",
+        "notObserved": "Not yet observed",
+        "freshnessWindow": "Observations remain fresh for {hours} hours.",
+        "payoutDisclaimer": "Stripe Connect readiness does not confirm or represent a completed bank payout.",
+        "states": {
+          "ready": "Ready",
+          "restricted": "Restricted",
+          "stale": "Stale",
+          "unknown": "Unknown",
+          "missing": "Not connected"
+        },
+        "stateDescriptions": {
+          "ready": "The latest fresh observation confirms charges, payouts, details submission, and onboarding are enabled.",
+          "restricted": "A fresh observation was recorded, but one or more Connect requirements or capabilities remain incomplete.",
+          "stale": "The last observation is older than the freshness window. Previous flags are withheld until a newer observation is recorded.",
+          "unknown": "No trustworthy non-conflicting observation is available for the active account and provider mode.",
+          "missing": "No Stripe Connect account is linked to this supplier profile yet."
+        },
+        "capabilitiesHeading": "Observed capabilities",
+        "capabilities": {
+          "charges_enabled": "Charges enabled",
+          "payouts_enabled": "Payouts enabled",
+          "details_submitted": "Details submitted",
+          "onboarding_completed": "Onboarding completed"
+        },
+        "flagValues": {
+          "yes": "Yes",
+          "no": "No",
+          "unavailable": "Unavailable"
+        },
+        "onboardingButton": "Start or continue Stripe onboarding",
+        "onboardingLoading": "Starting onboarding…",
+        "onboardingDeniedNote": "Only an eligible unrestricted supplier owner credential can start Stripe onboarding.",
+        "onboardingErrors": {
+          "unauthorized": "Your session expired. Please sign in again.",
+          "forbidden": "You do not have permission to start Stripe onboarding.",
+          "validation": "The onboarding request could not be accepted. Please try again from the finance page.",
+          "invalidRedirect": "Stripe returned an invalid onboarding redirect address.",
+          "generic": "Unable to start Stripe onboarding right now. Please try again later."
+        }
+      }
+    },
+    "bookingFinance": {
+      "title": "Booking financial record",
+      "subtitle": "Purchased booking price shown separately from recorded customer payments and completed refunds.",
+      "loading": "Loading booking financial record…",
+      "retry": "Retry",
+      "deniedTitle": "Booking finance access unavailable",
+      "deniedBody": "Your current credential cannot view financial records for this booking.",
+      "notFoundTitle": "Booking financial record unavailable",
+      "notFoundBody": "No financial record is available for this booking.",
+      "loadErrorTitle": "Unable to load booking finance",
+      "loadErrorBody": "We could not load financial evidence for this booking. Please try again.",
+      "bookingPriceLabel": "Purchased booking price (reference only)",
+      "bookingPriceNote": "This snapshot is shown for booking reference only and is separate from recorded cash activity.",
+      "bookingPriceUnavailable": "Unavailable",
+      "paymentStatesLabel": "Payment lifecycle",
+      "refundStatesLabel": "Refund lifecycle",
+      "noStatesRecorded": "None recorded",
+      "emptyActivity": "No recorded customer payments or completed refunds exist for this booking yet.",
+      "paymentStates": {
+        "recorded": "Recorded",
+        "pending": "Pending",
+        "failed": "Failed",
+        "unknown": "Unknown"
+      },
+      "refundStates": {
+        "full_recorded": "Full refund recorded",
+        "partial_recorded": "Partial refund recorded",
+        "recorded": "Recorded",
+        "pending": "Pending",
+        "failed": "Failed",
+        "unknown": "Unknown"
+      }
+    },
+    "bookingSupport": {
+      "title": "Booking support requests",
+      "subtitle": "Ask Bookly Support for help with this specific booking. Requests and resolutions are plain text only.",
+      "loading": "Loading support requests…",
+      "retry": "Retry",
+      "deniedTitle": "Support access unavailable",
+      "deniedBody": "Your current credential does not have permission to view support requests for this booking.",
+      "notFoundTitle": "Support requests unavailable",
+      "notFoundBody": "Support requests are not available for this booking.",
+      "loadErrorTitle": "Unable to load support requests",
+      "loadErrorBody": "We could not load support requests right now. Please try again.",
+      "listHeading": "Requests for this booking",
+      "emptyList": "No support requests have been opened for this booking yet.",
+      "loadMore": "Load more requests",
+      "loadingMore": "Loading more…",
+      "detailHeading": "Request details",
+      "selectPrompt": "Select a support request to view its details and resolution.",
+      "detailLoading": "Loading request details…",
+      "detailError": "Unable to load the selected support request.",
+      "referenceLabel": "Case reference",
+      "categoryLabel": "Category",
+      "statusLabel": "Status",
+      "createdAtLabel": "Created (UTC)",
+      "resolvedAtLabel": "Resolved (UTC)",
+      "followUpOfLabel": "Follow-up of",
+      "requestBodyLabel": "Your request",
+      "resolutionBodyLabel": "Bookly Support resolution",
+      "resolutionPending": "Open — awaiting response from Bookly Support.",
+      "createFollowUpButton": "Open follow-up for this resolved case",
+      "categories": {
+        "payment_or_refund": "Payment or refund",
+        "booking_or_cancellation": "Booking or cancellation",
+        "other_booking_issue": "Other booking issue"
+      },
+      "statuses": {
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "form": {
+        "heading": "New support request",
+        "safetyWarningTitle": "Do not include sensitive data",
+        "safetyWarningBody": "Never enter payment card numbers, bank account details, passwords, or sensitive personal data in your message.",
+        "categoryLabel": "Category",
+        "bodyLabel": "Message",
+        "bodyPlaceholder": "Describe your booking question clearly (1–2,000 characters, plain text).",
+        "charCount": "{count} / {max}",
+        "followUpLabel": "Follow-up of resolved request (optional)",
+        "followUpNone": "None — start a new request",
+        "followUpHelp": "Only resolved requests belonging to this exact booking can be linked as a follow-up.",
+        "submit": "Submit support request",
+        "submitting": "Submitting…",
+        "createDenied": "Your current credential can view support requests but cannot create new ones.",
+        "successCreated": "Support request {reference} submitted.",
+        "successReplay": "Existing support request {reference} confirmed (no duplicate created).",
+        "validation": {
+          "bodyRequired": "Enter a message between 1 and 2,000 characters.",
+          "bodyTooLong": "Your message must be 2,000 characters or fewer.",
+          "controlChars": "Remove unsupported control characters from your message."
+        }
+      },
+      "errors": {
+        "unauthorized": "Your session expired. Please sign in again.",
+        "forbidden": "You do not have permission to perform this support action.",
+        "notFound": "This booking or support request is unavailable.",
+        "conflict": "This submission conflicted with an earlier request using the same key. Review the list and submit again if needed.",
+        "validation": "Please review your support request details and try again.",
+        "rateLimited": "Too many support requests were submitted. Please wait and try again.",
+        "generic": "Unable to complete the support request right now. Please try again."
+      }
     }
   },
   "admin": {

@@ -3,6 +3,7 @@
 namespace App\Domains\Partner\Middleware;
 
 use App\Domains\Booking\Support\BookingMessageAccess;
+use App\Domains\Partner\Support\PartnerFinanceSupportAccess;
 use App\Domains\Partner\Support\PartnerReadAccess;
 use Closure;
 use Illuminate\Http\Request;
@@ -74,7 +75,8 @@ class PartnerRoleMiddleware
             'onboarding_status' => $status,
         ], 403);
 
-        if (BookingMessageAccess::supplierRouteAbility($request->route()?->getName()) !== null) {
+        if (BookingMessageAccess::supplierRouteAbility($request->route()?->getName()) !== null
+            || PartnerFinanceSupportAccess::supplierRouteAbility($request->route()?->getName()) !== null) {
             $response->headers->set('Cache-Control', 'private, no-store');
         }
 

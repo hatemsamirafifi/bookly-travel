@@ -3,8 +3,12 @@
 namespace App\Domains\Payment\Actions\WebhookHandlers;
 
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Models\PartnerStripeReadinessObservation;
+use App\Domains\Payment\Actions\ResolveVerifiedChargePayment;
 use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Services\StripeAccountAuditService;
+use App\Domains\Payment\Services\StripeConnectReadinessService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Stripe\Event;
 
@@ -12,6 +16,7 @@ class HandleAccountUpdated
 {
     public function __construct(
         private readonly StripeAccountAuditService $accountAudit,
+        private readonly StripeConnectReadinessService $readiness,
     ) {}
 
     public function execute(Event $event, string $eventId): array
@@ -27,23 +32,53 @@ class HandleAccountUpdated
             return [];
         }
 
-        $onboardingCompleted = (bool) ($account->details_submitted && $account->payouts_enabled);
-        $before = $this->accountAudit->snapshot($partner);
+        $chargesEnabled = (bool) $account->charges_enabled;
+        $payoutsEnabled = (bool) $account->payouts_enabled;
+        $detailsSubmitted = (bool) $account->details_submitted;
+        $onboardingCompleted = $detailsSubmitted && $payoutsEnabled;
 
-        $partner->update([
-            'stripe_charges_enabled' => (bool) $account->charges_enabled,
-            'stripe_payouts_enabled' => (bool) $account->payouts_enabled,
-            'stripe_details_submitted' => (bool) $account->details_submitted,
-            'stripe_onboarding_completed' => $onboardingCompleted,
-        ]);
-        $partner->refresh();
-        $this->accountAudit->recordWebhookChange($partner, $before, $eventId);
+        $eventData = $event->toArray();
+        $eventLivemode = is_bool($eventData['livemode'] ?? null)
+            ? $eventData['livemode']
+            : ResolveVerifiedChargePayment::configuredLivemode();
+        $eventCreatedAt = is_int($eventData['created'] ?? null) && $eventData['created'] > 0
+            ? CarbonImmutable::createFromTimestampUTC($eventData['created'])
+            : null;
+
+        // Always record the mode-scoped observation, even when flags are unchanged,
+        // so trustworthy freshness advances without mutating out-of-mode partner columns.
+        $this->readiness->recordObservation(
+            partner: $partner,
+            stripeAccountId: (string) $accountId,
+            livemode: $eventLivemode,
+            source: PartnerStripeReadinessObservation::SOURCE_STRIPE_WEBHOOK,
+            chargesEnabled: $chargesEnabled,
+            payoutsEnabled: $payoutsEnabled,
+            detailsSubmitted: $detailsSubmitted,
+            onboardingCompleted: $onboardingCompleted,
+            sourceEventId: $eventId,
+            sourceEventCreatedAt: $eventCreatedAt,
+        );
+
+        if ($eventLivemode === ResolveVerifiedChargePayment::configuredLivemode()) {
+            $before = $this->accountAudit->snapshot($partner);
+
+            $partner->update([
+                'stripe_charges_enabled' => $chargesEnabled,
+                'stripe_payouts_enabled' => $payoutsEnabled,
+                'stripe_details_submitted' => $detailsSubmitted,
+                'stripe_onboarding_completed' => $onboardingCompleted,
+            ]);
+            $partner->refresh();
+            $this->accountAudit->recordWebhookChange($partner, $before, $eventId);
+        }
 
         Log::info('Updated partner Stripe account status via webhook', [
             'partner_id' => $partner->id,
             'stripe_account_id' => $accountId,
-            'charges_enabled' => (bool) $account->charges_enabled,
-            'payouts_enabled' => (bool) $account->payouts_enabled,
+            'livemode' => $eventLivemode,
+            'charges_enabled' => $chargesEnabled,
+            'payouts_enabled' => $payoutsEnabled,
         ]);
 
         $this->markProcessed($eventId);

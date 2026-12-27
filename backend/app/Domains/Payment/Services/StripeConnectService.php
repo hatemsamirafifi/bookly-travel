@@ -3,18 +3,32 @@
 namespace App\Domains\Payment\Services;
 
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Models\PartnerStripeReadinessObservation;
+use App\Domains\Payment\Actions\ResolveVerifiedChargePayment;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 use Stripe\StripeClient;
 
 class StripeConnectService
 {
     private ?StripeClient $client = null;
 
-    public function __construct(private readonly StripeAccountAuditService $accountAudit) {}
+    public function __construct(
+        private readonly StripeAccountAuditService $accountAudit,
+        private readonly StripeConnectReadinessService $readiness,
+        private readonly PaymentConfigurationGuard $configGuard,
+    ) {}
 
     private function client(): StripeClient
     {
-        return $this->client ??= new StripeClient(config('services.stripe.secret') ?? '');
+        $this->configGuard->assertValid();
+        $secret = config('services.stripe.secret');
+        if (! is_string($secret) || trim($secret) === '') {
+            throw new LogicException('Stripe Connect requires a configured Stripe secret key.');
+        }
+
+        return $this->client ??= new StripeClient($secret);
     }
 
     /**
@@ -22,12 +36,15 @@ class StripeConnectService
      */
     public function createExpressAccount(Partner $partner, string $country = 'US', ?string $businessType = 'individual'): string
     {
-        if (! empty($partner->stripe_account_id)) {
-            return $partner->stripe_account_id;
+        $locked = DB::transaction(fn (): Partner => Partner::query()->whereKey($partner->id)->lockForUpdate()->firstOrFail());
+        if (! empty($locked->stripe_account_id)) {
+            $partner->stripe_account_id = $locked->stripe_account_id;
+
+            return $locked->stripe_account_id;
         }
 
         $email = $partner->user?->email;
-        $before = $this->accountAudit->snapshot($partner);
+        $before = $this->accountAudit->snapshot($locked);
 
         $account = $this->client()->accounts->create([
             'type' => 'express',
@@ -39,22 +56,41 @@ class StripeConnectService
             ],
             'business_type' => $businessType ?? 'individual',
             'metadata' => [
-                'partner_id' => (string) $partner->id,
+                'partner_id' => (string) $locked->id,
                 'origin' => 'bookly-travel',
             ],
+        ], [
+            'idempotency_key' => 'connect_account_partner_' . $locked->id,
         ]);
 
-        $partner->update([
+        $chargesEnabled = (bool) $account->charges_enabled;
+        $payoutsEnabled = (bool) $account->payouts_enabled;
+        $detailsSubmitted = (bool) $account->details_submitted;
+        $onboardingCompleted = $detailsSubmitted && $payoutsEnabled;
+
+        $locked->update([
             'stripe_account_id' => $account->id,
-            'stripe_charges_enabled' => $account->charges_enabled,
-            'stripe_payouts_enabled' => $account->payouts_enabled,
-            'stripe_details_submitted' => $account->details_submitted,
+            'stripe_charges_enabled' => $chargesEnabled,
+            'stripe_payouts_enabled' => $payoutsEnabled,
+            'stripe_details_submitted' => $detailsSubmitted,
+            'stripe_onboarding_completed' => $onboardingCompleted,
         ]);
+        $locked->refresh();
         $partner->refresh();
-        $this->accountAudit->recordPartnerChange($partner, 'partner.stripe_account.created', $before);
+        $this->accountAudit->recordPartnerChange($locked, 'partner.stripe_account.created', $before);
+        $this->readiness->recordObservation(
+            partner: $locked,
+            stripeAccountId: $account->id,
+            livemode: ResolveVerifiedChargePayment::configuredLivemode(),
+            source: PartnerStripeReadinessObservation::SOURCE_STRIPE_ACCOUNT_CREATE,
+            chargesEnabled: $chargesEnabled,
+            payoutsEnabled: $payoutsEnabled,
+            detailsSubmitted: $detailsSubmitted,
+            onboardingCompleted: $onboardingCompleted,
+        );
 
         Log::info('Created Stripe Express connected account for partner', [
-            'partner_id' => $partner->id,
+            'partner_id' => $locked->id,
             'stripe_account_id' => $account->id,
         ]);
 
@@ -84,7 +120,7 @@ class StripeConnectService
     public function createLoginLink(Partner $partner): string
     {
         if (empty($partner->stripe_account_id)) {
-            throw new \LogicException('Partner does not have an active Stripe connected account.');
+            throw new LogicException('Partner does not have an active Stripe connected account.');
         }
 
         $link = $this->client()->accounts->createLoginLink($partner->stripe_account_id);
@@ -110,23 +146,36 @@ class StripeConnectService
         $account = $this->client()->accounts->retrieve($partner->stripe_account_id);
         $before = $this->accountAudit->snapshot($partner);
 
-        $onboardingCompleted = $account->details_submitted && $account->payouts_enabled;
+        $chargesEnabled = (bool) $account->charges_enabled;
+        $payoutsEnabled = (bool) $account->payouts_enabled;
+        $detailsSubmitted = (bool) $account->details_submitted;
+        $onboardingCompleted = $detailsSubmitted && $payoutsEnabled;
 
         $partner->update([
-            'stripe_charges_enabled' => (bool) $account->charges_enabled,
-            'stripe_payouts_enabled' => (bool) $account->payouts_enabled,
-            'stripe_details_submitted' => (bool) $account->details_submitted,
+            'stripe_charges_enabled' => $chargesEnabled,
+            'stripe_payouts_enabled' => $payoutsEnabled,
+            'stripe_details_submitted' => $detailsSubmitted,
             'stripe_onboarding_completed' => $onboardingCompleted,
         ]);
         $partner->refresh();
         $this->accountAudit->recordPartnerChange($partner, 'partner.stripe_account.synced', $before);
+        $this->readiness->recordObservation(
+            partner: $partner,
+            stripeAccountId: $account->id,
+            livemode: ResolveVerifiedChargePayment::configuredLivemode(),
+            source: PartnerStripeReadinessObservation::SOURCE_STRIPE_STATUS_SYNC,
+            chargesEnabled: $chargesEnabled,
+            payoutsEnabled: $payoutsEnabled,
+            detailsSubmitted: $detailsSubmitted,
+            onboardingCompleted: $onboardingCompleted,
+        );
 
         return [
             'connected' => true,
             'stripe_account_id' => $account->id,
-            'charges_enabled' => (bool) $account->charges_enabled,
-            'payouts_enabled' => (bool) $account->payouts_enabled,
-            'details_submitted' => (bool) $account->details_submitted,
+            'charges_enabled' => $chargesEnabled,
+            'payouts_enabled' => $payoutsEnabled,
+            'details_submitted' => $detailsSubmitted,
             'onboarding_completed' => $onboardingCompleted,
         ];
     }
