@@ -2138,6 +2138,7 @@
     "previewNotice": "Stai visualizzando un'anteprima di contenuti non pubblicati. Questo link scadrà a breve.",
     "scheduledNotice": "Pubblicazione programmata per il {date}",
     "draftNotice": "Questo articolo è attualmente una bozza.",
+    "partialTranslation": "Alcuni contenuti sono visualizzati in inglese",
     "previousPost": "Articolo Precedente",
     "nextPost": "Articolo Successivo",
     "pagination": {
