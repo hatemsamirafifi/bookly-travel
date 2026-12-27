@@ -21,6 +21,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -36,6 +37,12 @@ class TourResource extends Resource
     protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'slug';
+
+    /** @return Builder<Tour> */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with(['partner.profile', 'partner.user']);
+    }
 
     public static function getNavigationBadge(): ?string
     {
@@ -208,10 +215,38 @@ class TourResource extends Resource
                         // exist (yet), and the slug says nothing about content.
                         return $record->sourceTranslation()?->title ?? $record->slug;
                     }),
-                Tables\Columns\TextColumn::make('partner.name')
+                Tables\Columns\TextColumn::make('partner_display_name')
                     ->label('Partner')
-                    ->searchable()
-                    ->sortable(),
+                    ->getStateUsing(fn (Tour $record): string => static::partnerDisplayName($record))
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $operator = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                        $term = '%' . addcslashes($search, '%_\\') . '%';
+
+                        return $query->whereHas('partner', function (Builder $partnerQuery) use ($operator, $term): void {
+                            $partnerQuery->where(function (Builder $scoped) use ($operator, $term): void {
+                                $scoped->whereHas('profile', fn (Builder $profileQuery) => $profileQuery
+                                    ->whereRaw("NULLIF(TRIM(company_name), '') IS NOT NULL")
+                                    ->where('company_name', $operator, $term))
+                                    ->orWhere(function (Builder $fallback) use ($operator, $term): void {
+                                        $fallback->whereDoesntHave('profile', fn (Builder $profileQuery) => $profileQuery
+                                            ->whereRaw("NULLIF(TRIM(company_name), '') IS NOT NULL"))
+                                            ->whereHas('user', fn (Builder $userQuery) => $userQuery->where('name', $operator, $term));
+                                    });
+                            });
+                        });
+                    })
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        $dir = strtolower($direction) === 'desc' ? 'desc' : 'asc';
+
+                        return $query->orderByRaw(
+                            "(SELECT COALESCE(NULLIF(TRIM(pp.company_name), ''), NULLIF(TRIM(u.name), ''), '')
+                              FROM partners p
+                              LEFT JOIN partner_profiles pp ON pp.partner_id = p.id
+                              LEFT JOIN users u ON u.id = p.user_id
+                              WHERE p.id = tours.partner_id
+                              LIMIT 1) {$dir}"
+                        );
+                    }),
                 Tables\Columns\TextColumn::make('location')
                     ->label('Location')
                     ->searchable()
@@ -560,8 +595,9 @@ class TourResource extends Resource
                                 'archived' => 'gray',
                                 default => 'gray',
                             }),
-                        Infolists\Components\TextEntry::make('partner.name')
-                            ->label('Partner'),
+                        Infolists\Components\TextEntry::make('partner_display_name')
+                            ->label('Partner')
+                            ->getStateUsing(fn (Tour $record): string => static::partnerDisplayName($record)),
                         Infolists\Components\TextEntry::make('created_at')
                             ->label('Created')
                             ->dateTime(),
@@ -578,6 +614,21 @@ class TourResource extends Resource
     public static function getRelations(): array
     {
         return [];
+    }
+
+    private static function partnerDisplayName(Tour $record): string
+    {
+        $companyName = trim((string) ($record->partner?->profile?->company_name ?? ''));
+        if ($companyName !== '') {
+            return $companyName;
+        }
+
+        $userName = trim((string) ($record->partner?->user?->name ?? ''));
+        if ($userName !== '') {
+            return $userName;
+        }
+
+        return $record->partner_id ? "Partner #{$record->partner_id}" : '—';
     }
 
     private static function translationStatusLabel(Tour $tour, string $locale): string
