@@ -235,7 +235,7 @@ Longest string: `partner.member.invite_cancelled` — **31 ≤ 40** ✅ (`target
 
 ## 7. Preflight blockers / notes for E1-T01
 
-1. **No owner decisions are yet encoded** — OC-E1-01…OC-E1-06 (spec.md §9) must be signed off before any implementation task (E1-T02 checkpoint).
+1. **Owner decisions frozen (2026-12-29)** — E1-T01 Owner Decisions OC-E1-01…OC-E1-06 (incl. OC-E1-05a–e) are APPROVED and recorded in [spec.md §9](spec.md) (Frozen Owner Decision Log); all CONDITIONAL matrix cells resolved to A/D; E1-T01 **Done (Confirmed)** and **Owner-Approval Checkpoint PASSED (2026-12-29)** — E1-T02 authorized. All historical preflight evidence above remains as verified at base SHA.
 2. **No `specs/031-multi-staff-partners/` artifacts existed** at base — this package creates exactly 6 files; all uncommitted for orchestrator review.
 3. `.specify/feature.json` remains pointed at `specs/012-partner-dashboard` (untouched; workflow pointer switch is an orchestrator decision, not an E1 file edit).
 4. Verified technical-debt note (explicitly **not** an E1 work item): unregistered legacy `backend/app/Domains/Partner/Policies/TourPolicy.php` (§3.8); unnamed legacy routes (`financial-summary`, `PATCH bookings/{reference}/status`, `POST bookings/{reference}/cancellation-request`, `stripe/status`, `stripe/dashboard`) limit name-based mapping granularity.

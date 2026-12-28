@@ -1,6 +1,6 @@
 # Spec 031 — Phase E1 REST Contracts
 
-**Status:** Draft for Owner review (planned, not yet implemented). All endpoints below were checked against the verified route inventories in `backend/routes/api/partner.php` and `backend/routes/api/public.php` — **no path or route-name collisions exist**. Conventions follow the verified B4/B6 supplier contracts: cursor pagination (`cursor` + `limit`), required `Idempotency-Key` (1–128 printable chars) for replayable writes, `Cache-Control: private, no-store` on every response, JSON error bodies `{"message": string, "error_code": string,…}`.
+**Status:** Frozen (2026-12-29) — Owner decisions OC-E1-01…OC-E1-06 APPROVED (spec.md §9) (planned, not yet implemented). All endpoints below were checked against the verified route inventories in `backend/routes/api/partner.php` and `backend/routes/api/public.php` — **no path or route-name collisions exist**. Conventions follow the verified B4/B6 supplier contracts: cursor pagination (`cursor` + `limit`), required `Idempotency-Key` (1–128 printable chars) for replayable writes, `Cache-Control: private, no-store` on every response, JSON error bodies `{"message": string, "error_code": string,…}`.
 
 Base paths:
 
@@ -142,7 +142,7 @@ Response **201** (first mint) / **200** (idempotent replay of same key + same no
 }
 ```
 
-Creation guardrails (fail-closed fresh checks at create time, advisory UX-level): another **pending** invitation for same `(partner_id, lower(email))` → 409; candidate already member/owner of any partner or is a partner-role user with own `partners` row (per OC-E1-05a invariant) → 409 `TEAM_CANDIDATE_INELIGIBLE`; OC-E1-04 pending count ≥ 50 → 409.
+Creation guardrails (fail-closed fresh checks at create time, advisory UX-level): another **pending** invitation for same `(partner_id, lower(email))` → 409; candidate already member/owner of any partner or is a partner-role user with own `partners` row (per OC-E1-05a invariant) → 409 `TEAM_CANDIDATE_INELIGIBLE`; candidate with incompatible role/account type (existing `admin`, `traveler`, or non-partner account per OC-E1-01 strict role-conflict guard — never mutates `users.role`) → 409 `TEAM_CANDIDATE_INELIGIBLE`; OC-E1-04 pending count ≥ 25 → 409 `TEAM_PENDING_LIMIT`; active staff membership count is capped at 25 (OC-E1-04) and invariant-enforced at DB level by `uq_pm_user UNIQUE (user_id)` (`SQLSTATE 23505` → fail-closed 409).
 
 Resend (endpoint 8): `POST …/invitations/{invitationId}/resend`, empty body, max 25 (`ck_pmi_resend`); only `pending`; extends `expires_at = now() + expires_in_days(7)`; increments `resend_count`; returns 200 invitation resource. Idempotent repeats are allowed but each resend **is** an audit-able delivery event (`reinvited`).
 
@@ -189,7 +189,7 @@ Success **201** (exactly-once; the transaction also writes `partner.member.invit
 }
 ```
 
-Failure semantics: email already registered → **409** `TEAM_ACCEPT_EMAIL_EXISTS` (client should re-route to mode (b) sign-in); token consumed/expired/cancelled → 404; race-loss on concurrent accept → 409; candidate ineligible (own partner row / other membership) → 409 `TEAM_CANDIDATE_INELIGIBLE`; partner became blocked (suspended/rejected/inactive) between invite and accept → 409 `TEAM_PARTNER_BLOCKED`. Validation errors → 422.
+Failure semantics: email already registered → **409** `TEAM_ACCEPT_EMAIL_EXISTS` (client should re-route to mode (b) sign-in; existing accounts — including `traveler`/`admin` — are never converted and `users.role` is never mutated); token consumed/expired/cancelled → 404; race-loss on concurrent accept → 409; candidate ineligible (own partner row / other membership, or strict role-conflict guard rejection per OC-E1-01) → 409 `TEAM_CANDIDATE_INELIGIBLE`; partner became blocked (suspended/rejected/inactive) between invite and accept → 409 `TEAM_PARTNER_BLOCKED`; DB `uq_pm_user` conflict (`SQLSTATE 23505`) → fail-closed 409. Validation errors → 422.
 
 ### 2.8 Authenticated accept — mode (b) (endpoint 11)
 
@@ -198,7 +198,7 @@ Failure semantics: email already registered → **409** `TEAM_ACCEPT_EMAIL_EXIST
 { "token": "string 1..255 — required" }
 ```
 
-Flow: hash lookup → lock invite row → candidate checks (the requesting user's email must equal the invitation email; user role/status checks fresh; per OC-E1-05a the user must not hold another membership nor a `partners` row — note: an existing traveler account is **converted** to `role='partner'` with no `partners` row, mirroring `CompletePartnerInvitationAction`'s role assignment) → create active membership → mark invite accepted → mint membership-bound token → audit. Success **201** envelope as 2.7. A user already bound to another partner (owner of another partner or member elsewhere) → 409 `TEAM_CANDIDATE_INELIGIBLE` (OC-E1-05a: single membership invariant).
+Flow: hash lookup → lock invite row → candidate checks (the requesting user's email must equal the invitation email; user role/status checks fresh; per OC-E1-05a the user must not hold another membership nor a `partners` row; **strict fail-closed role-conflict guard (OC-E1-01 APPROVED):** `users.role !== 'partner'` → 409 `TEAM_CANDIDATE_INELIGIBLE`, and existing `admin` accounts, existing partner owners/staff, and incompatible `traveler` accounts MUST be rejected fail-closed (`409 TEAM_CANDIDATE_INELIGIBLE`) **without mutating `users.role`** — there is **no** traveler-to-partner conversion) → create active membership → mark invite accepted → mint membership-bound token → audit. Success **201** envelope as 2.7. A user already bound to another partner (owner of another partner or member elsewhere) → 409 `TEAM_CANDIDATE_INELIGIBLE` (OC-E1-05a: single membership invariant; DB `uq_pm_user UNIQUE (user_id)` raises `SQLSTATE 23505` fail-closed).
 
 ### 2.9 Team audit (endpoint 10)
 
@@ -246,11 +246,11 @@ Notes:
 | User account suspension (admin, pre-existing `users.status` surface) | not new E1 behavior — fail-closed via fresh `users.status` re-read on every governed request (verified pattern in `PartnerFinanceSupportAccess`, `ReviewResponderAccess`, `BookingMessageAccess`) | staff tokens effectively dead |
 | Owner account blocked/removed (partner lifecycle, admin) | staff tokens die via partner `is_active`/onboarding fresh-read in resolver | — |
 
-- **Restricted-token non-escalation:** delegated tokens are classified restricted by `PartnerReadAccess::isRestricted()` (E1 abilities registered — preflight-audit.md §3.2); they can therefore only exercise route-mapped abilities and never team routes, stripe routes, or legacy `financial-summary`. Existing B4/B6 restricted tokens (tests + prod patterns) keep their exact behavior because the mapping precedence and abilities are untouched; the classification list only grows. Wildcard minting is gated to owners (spec.md §5.10) — login/registration minting is adjusted so a staff user never receives `['*']` (AC-E1-04).
+- **Restricted-token non-escalation:** delegated tokens are classified restricted by `PartnerReadAccess::isRestricted()` (E1 abilities registered — preflight-audit.md §3.2); they can therefore only exercise route-mapped abilities and never team routes, stripe routes, or legacy `financial-summary`. **OC-E1-03 (APPROVED):** `POST /api/partner/stripe/onboard`, `GET /api/partner/stripe/status`, and `GET /api/partner/stripe/dashboard` remain strictly **owner-only permanently**. **OC-E1-06 (APPROVED):** legacy `GET /api/partner/financial-summary` remains unrestricted **owner-credential-only** (denied to all delegated staff, including `finance`). **OC-E1-02 (APPROVED):** `finance` tokens carry only `partner` + `partner:finance:read`; `partner.bookings.index`/`show` are DENIED for `finance` in E1 to protect traveler PII (finance-specific booking index deferred to Phase F); `booking` receives `partner:booking-support:read` + `partner:booking-support:create`; `read_only` receives none of B6 finance/support. **OC-E1-05d (APPROVED):** `marketing` reaches reviews read/write, tours read, and action-center (`partner:dashboard:read`). Existing B4/B6 restricted tokens (tests + prod patterns) keep their exact behavior because the mapping precedence and abilities are untouched; the classification list only grows. Wildcard minting is gated to owners (spec.md §5.10) — login/registration minting is adjusted so a staff user never receives `['*']` (AC-E1-04).
 
 ## 5. Token minting ability sets (minted at acceptance/login; from spec.md §5.10)
 
-`staff token name` conventions: `partner-staff-token` (acceptance + login). Abilities exactly as the OC-resolved role sets in spec.md §5.10; `partner` + `partner_membership_id` column set to the created membership id in the same transaction.
+`staff token name` conventions: `partner-staff-token` (acceptance + login). Abilities exactly as the frozen role sets in spec.md §5.10 (OC-E1-01…OC-E1-06 APPROVED 2026-12-29); `partner` + `partner_membership_id` column set to the created membership id in the same transaction. No delegated set includes owner-only surfaces (Stripe trio, legacy `financial-summary`) or `partner:bookings:list`/`partner:bookings:read` for `finance`.
 
 ## 6. Rate-limit assignments summary
 

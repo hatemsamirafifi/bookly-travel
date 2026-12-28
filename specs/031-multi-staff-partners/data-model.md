@@ -1,6 +1,6 @@
 # Spec 031 — Phase E1 Data Model
 
-**Status:** Draft for Owner review. Prerequisite: OC-E1-01…OC-E1-06 sign-off (spec.md §9). Database: **PostgreSQL** (canonical). All changes are **additive**; zero destructive changes to `users`, `partners`, `personal_access_tokens`, `partner_invitations` (Spec 015), or `governance_audit_logs`. Naming/stamp convention follows the verified migration list (last in repo: `2026_12_27_000001_add_stripe_financial_inbox_quarantine.php`).
+**Status:** Frozen (2026-12-29) — Owner decisions OC-E1-01…OC-E1-06 APPROVED (spec.md §9). Database: **PostgreSQL** (canonical). All changes are **additive**; zero destructive changes to `users`, `partners`, `personal_access_tokens`, `partner_invitations` (Spec 015), or `governance_audit_logs`. Naming/stamp convention follows the verified migration list (last in repo: `2026_12_27_000001_add_stripe_financial_inbox_quarantine.php`).
 
 Planned migration files (not yet created):
 
@@ -45,8 +45,13 @@ CREATE TABLE partner_memberships (
     CONSTRAINT ck_pm_role CHECK (role IN ('owner','catalog','booking','finance','marketing','read_only')),
     CONSTRAINT ck_pm_status CHECK (status IN ('active','suspended')),
     CONSTRAINT ck_pm_owner_active CHECK (role <> 'owner' OR status = 'active'),
+    CONSTRAINT ck_pm_suspended_fields CHECK (
+        (status = 'active' AND suspended_at IS NULL AND suspend_reason IS NULL)
+        OR (status = 'suspended' AND suspended_at IS NOT NULL)
+    ),
 
-    CONSTRAINT uq_pm_partner_user UNIQUE (partner_id, user_id)
+    CONSTRAINT uq_pm_partner_user UNIQUE (partner_id, user_id),
+    CONSTRAINT uq_pm_user UNIQUE (user_id)
 );
 
 CREATE INDEX ix_pm_partner ON partner_memberships (partner_id);
@@ -64,9 +69,10 @@ Design decisions:
   - Deleting a `Partner` row would destroy every audit reference and the exact-owner membership — audit/last-owner safety demands RESTRICT (a partner delete is therefore blocked while memberships exist — consistent with B6's fail-closed posture; partner deletion is not a lifecycle in E1, `Partner::deleted` cache invalidation exists but E1 does not depend on it).
   - Deleting a `User` (no supported admin flow today) would orphan the owner binding of `partners.user_id` too; RESTRICT blocks silent user-row deletion.
 - **`ck_pm_owner_active`** makes "suspended owner" unrepresentable even by raw SQL — belt-and-braces backing FR-E1-08 alongside the trigger (§4).
+- **`ck_pm_suspended_fields`** pins suspend bookkeeping to the lifecycle: active rows must have `suspended_at IS NULL AND suspend_reason IS NULL`, while suspended rows must have `suspended_at IS NOT NULL` (`SQLSTATE 23514` on violation).
 - **`uq_pm_partner_active_owner`** is a *partial* UNIQUE on `(partner_id) WHERE role='owner' AND status='active'`: enforces at-least/at-most one active owner at any moment and keeps the invariant race-free at the index level; combined with the `uq_pm_partner_user` full UNIQUE (one row per user per partner) it also caps duplicate-owner rows.
 - Membership uniqueness is **row-total** (`uq_pm_partner_user`): removed (deleted) membership allows a fresh invitation later; suspension/status is recorded on the single row, history lives in `governance_audit_logs`.
-- OC-E1-05a note: one membership per user per partner here; the partial unique on `user_id` for *active memberships across partners* is NOT added in E1 (single-partner enforcement lives in the resolver + acceptance checks per OC-E1-05a) — kept out so an E2 change is additive.
+- **OC-E1-05a note (APPROVED 2026-12-29):** single-membership-per-user invariant in E1 is enforced at **DB level** via `CONSTRAINT uq_pm_user UNIQUE (user_id)` on `partner_memberships` (`SQLSTATE 23505` on violation) — one membership row per user globally (incl. owners). The token→membership binding + resolvers re-read one row, so E2 may relax this additively (drop `uq_pm_user` and add partner-scoped/partial uniqueness) without breaking callers.
 
 ### 2.2 `partner_member_invitations`
 
@@ -116,7 +122,7 @@ Design decisions:
 - **`ck_pmi_role`** rejects `owner` — owner roles never come from staff invitations (last-owner invariant); the DB refuses an owner-creating invite even under a bug.
 - `expires_at` default = `created_at + 7 days` applied in the service from OC-E1-01 (NOT a DB default, so an owner decision can re-baseline without a migration).
 - `accepted_membership_id` FK RESTRICT links acceptance → the membership row created in the same commit (audit chain; invite table rows are terminal and immutable in practice — model `updating`/`deleting` vetoed like `GovernanceAuditLog`).
-- Max pending invitations per partner (OC-E1-04 default 50) is a service-level bound; `ix_pmi_partner_pending` index keeps them queryable cheaply.
+- Max pending invitations per partner (OC-E1-04 APPROVED: 25) and max active staff memberships (25) are service-level bounds; `ix_pmi_partner_pending` index keeps pending rows queryable cheaply.
 
 ### 2.3 Additive column on `personal_access_tokens` (token↔membership binding)
 
@@ -164,8 +170,12 @@ BEGIN
     IF TG_OP = 'DELETE' AND OLD.role = 'owner' THEN
         RAISE EXCEPTION 'partner_memberships_owner_guard: last-owner removal'
             USING ERRCODE = 'P0001'; -- standard raise_exception (or 23514 check_violation, confirmed in E1-T02)
-    ELSIF TG_OP = 'UPDATE' AND OLD.role = 'owner' AND (NEW.role <> OLD.role OR NEW.status <> OLD.status) THEN
-        RAISE EXCEPTION 'partner_memberships_owner_guard: last-owner demotion/suspension'
+    ELSIF TG_OP = 'UPDATE' AND OLD.role = 'owner'
+          AND (NEW.role IS DISTINCT FROM OLD.role
+               OR NEW.status IS DISTINCT FROM OLD.status
+               OR NEW.partner_id IS DISTINCT FROM OLD.partner_id
+               OR NEW.user_id IS DISTINCT FROM OLD.user_id) THEN
+        RAISE EXCEPTION 'partner_memberships_owner_guard: last-owner mutation'
             USING ERRCODE = 'P0001';
     END IF;
     RETURN COALESCE(NEW, OLD);
@@ -177,7 +187,7 @@ CREATE TRIGGER trg_partner_memberships_owner_guard
     FOR EACH ROW EXECUTE FUNCTION partner_memberships_owner_guard();
 ```
 
-   Rationale: a trigger (evaluated per row, inside the caller's transaction) protects even against raw SQL, mis-ordered jobs, or future code paths, and pairs with `ck_pm_owner_active` (§2.1). It does **not** attempt cross-row arithmetic (which partial unique indexes can't express), so `SELECT … FOR UPDATE` on `partners` provides the serialization (§3).
+   Rationale: a trigger (evaluated per row, inside the caller's transaction) protects even against raw SQL, mis-ordered jobs, or future code paths, and pairs with `ck_pm_owner_active` (§2.1). Per OC-E1-05b (APPROVED 2026-12-29), the guard also refuses changing an owner row's `partner_id` or `user_id` (as well as `role`/`status`) and any `DELETE` of the owner row — the owner stays permanently bound to `partners.user_id`, with no co-owner or ownership transfer in E1. It does **not** attempt cross-row arithmetic (which partial unique indexes can't express), so `SELECT … FOR UPDATE` on `partners` provides the serialization (§3).
 3. **Partial unique index** `uq_pm_partner_active_owner` (§2.1) — structural guarantee that an active owner always exists once backfill ran (the owner row can only be deleted via the trigger-refused path).
 
 ## 5. Backfill & compatibility strategy (additive, idempotent, zero-downtime)
@@ -202,14 +212,23 @@ WHERE NOT EXISTS (
 
 ## 6. Fail-closed rollback guards (no blind drops)
 
-Every `down()` MUST refuse (throw) unless all of the following hold:
+Every E1 migration `down()` runs inside its transaction with bounded PostgreSQL locks via a shared helper `boundPostgresLocks()`:
+
+```sql
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '60s';
+```
+
+and each `down()` acquires `LOCK TABLE <table> IN ACCESS EXCLUSIVE MODE` (for `partner_memberships`, `partner_member_invitations`, and `personal_access_tokens` as applicable) before validating/removing schema, so concurrent traffic fails closed instead of hanging or partially dropping. Every `down()` MUST refuse (throw) unless all of the following hold:
 
 | Rollback | Refusal condition | Allowed action |
 |---|---|---|
-| `…000004` backfill | any membership row exists that is NOT `(role='owner' AND user_id = partners.user_id AND status='active')` | delete only the exact owner-mirror rows |
+| `…000004` backfill | any membership row exists that is NOT `(role='owner' AND user_id = partners.user_id AND status='active')`, **or** any invitation row exists, **or** any token has `partner_membership_id IS NOT NULL` | delete only the exact owner-mirror rows (see trigger handling below) |
 | `…000003` token column | any `partner_membership_id IS NOT NULL` | refuse + message (tokens/memberships exist) |
 | `…000002` invitations | `status <> 'pending'` rows exist **or** any row exists (fail-closed by default; B6 populated-rollback-refusal pattern) | refuse |
 | `…000001` memberships + trigger | **any** row exists | refuse |
+
+**Safe trigger disable/re-enable in `…000004::down()`:** deleting exact owner-mirror rows conflicts with `partner_memberships_owner_guard` (which refuses owner-row `DELETE`). The backfill migration `down()` may disable the trigger **transaction-locally** (`ALTER TABLE partner_memberships DISABLE TRIGGER trg_partner_memberships_owner_guard`) **ONLY** after verifying the clean-state preconditions: zero non-mirror memberships, zero invitation rows, and zero tokens with `partner_membership_id IS NOT NULL`. It MUST always re-enable the trigger in a `try/finally` block (`ENABLE TRIGGER trg_partner_memberships_owner_guard`) within the same transaction, so a clean full-batch rollback succeeds in `rehearse-migrations.php` while any populated state (staff memberships, invitations, bound tokens, or non-mirror data) fails closed before the trigger is ever touched.
 
 Rollback order is strict 4→3→2→1; each `down()` re-checks independently (matches the verified `_MigrationInvariantsTest` discipline: fresh migrate, upgrade preserving recovery baseline & zero backfill deltas, empty rollback/reapply, populated refusal).
 

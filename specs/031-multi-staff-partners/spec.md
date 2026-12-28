@@ -1,6 +1,6 @@
 # Spec 031 — Multi-Staff Partner Accounts — Minimum Authorization Foundation (Phase E1)
 
-**Status:** Draft for Owner review (docs-only). Prerequisite: owner sign-off on Open Owner Decisions OC-E1-01…OC-E1-06. Gate A remains **NO-GO** throughout E1. Package: [preflight-audit.md](preflight-audit.md) · [data-model.md](data-model.md) · [contracts.md](contracts.md) · [acceptance-matrix.md](acceptance-matrix.md) · [tasks.md](tasks.md).
+**Status:** Frozen — E1-T01 APPROVED (2026-12-29). Gate A remains **NO-GO** throughout E1. Package: [preflight-audit.md](preflight-audit.md) · [data-model.md](data-model.md) · [contracts.md](contracts.md) · [acceptance-matrix.md](acceptance-matrix.md) · [tasks.md](tasks.md).
 
 ## 1. Objective
 
@@ -40,13 +40,13 @@ Give an approved supplier owner the ability to operate the Bookly partner portal
 
 Roles (6): `owner`, `catalog`, `booking`, `finance`, `marketing`, `read_only`. No other role exists in E1 (the Phase 2 plan's "manager" wording is superseded; recorded in §9 OC context). **Default = least privilege**: every cell is deny-by-default and becomes `ALLOW` only via the mechanism stated.
 
-Legend: **A** = ALLOW (server-enforced) · **D** = DENY (server-enforced; 403 unless noted) · **C (OC-E1-xx)** = CONDITIONAL (Owner Decision) · GET paths are read cells; write cells are non-GET.
+Legend: **A** = ALLOW (server-enforced) · **D** = DENY (server-enforced; 403 unless noted) · GET paths are read cells; write cells are non-GET. All former CONDITIONAL (`C`) cells are resolved to explicit `A`/`D` by the frozen Owner Decisions OC-E1-01…OC-E1-06 (APPROVED 2026-12-29; §9).
 
 ### 5.1 Catalog surfaces
 
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
-| Tours list / drafts / revisions read (`GET /api/partner/tours/*`) | A | A | D | D | C (OC-E1-05d → `partner:tours:read`) | A | `partner_id` attr scoping unchanged |
+| Tours list / drafts / revisions read (`GET /api/partner/tours/*`) | A | A | D | D | A (`partner:tours:read`) | A | `partner_id` attr scoping unchanged; marketing read resolved by OC-E1-05d |
 | Tour create/update/delete, submit/archive | A | A | D | D | D | D | `partner:tours:write` + membership role check |
 | Pricing & media (`pricing/*`, uploads, `hugerte/media`) | A | A | D | D | D | D | `partner:tours:write` family |
 | Availability: departures, schedule preview, rules/exceptions, closures | A | A | D | D | D | D | `partner:tours:write` (read via `partner:tours:read`) |
@@ -55,8 +55,8 @@ Legend: **A** = ALLOW (server-enforced) · **D** = DENY (server-enforced; 403 un
 
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
-| Bookings list (`partner.bookings.index`) | A | D | A (`partner:bookings:list`) | C (OC-E1-02b) | D | A | restricted-token LIST mapping |
-| Booking detail (`partner.bookings.show`) | A | D | A (`partner:bookings:read`) | C (OC-E1-02b) | D | A | DETAIL mapping |
+| Bookings list (`partner.bookings.index`) | A | D | A (`partner:bookings:list`) | D | D | A | restricted-token LIST mapping; finance denied in E1 to protect traveler PII (OC-E1-02; finance booking index deferred to Phase F) |
+| Booking detail (`partner.bookings.show`) | A | D | A (`partner:bookings:read`) | D | D | A | DETAIL mapping; finance denied in E1 to protect traveler PII (OC-E1-02) |
 | Booking status update (`PATCH …/status`) | A | D | A (`partner:bookings:write`) | D | D | D | E1 resolver (new ability) |
 | Cancellation request (`POST …/cancellation-request`) | A | D | A (`partner:bookings:write`) | D | D | D | E1 resolver (new ability) |
 
@@ -74,41 +74,42 @@ Legend: **A** = ALLOW (server-enforced) · **D** = DENY (server-enforced; 403 un
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
 | Reviews list (reviews index, action-center reviews block) | A | D | D | D | A (`partner:reviews:read`) | A (`partner:reviews:read`) | E1 adapter branch of `ReviewResponderAccess` for **read** |
-| Respond / update response (`reviews/{id}/responses`) | A | D | D | D | C (OC-E1-05d → `partner:reviews:write`) | D | `ReviewResponderAccess` write branch |
-| Action-center (`partner.action-center`) | A | A (dash read) | A (dash read) | D | C (OC-E1-05d: dash read) | A (dash read) | DASHBOARD ability mapping (existing) |
+| Respond / update response (`reviews/{id}/responses`) | A | D | D | D | A (`partner:reviews:write`) | D | `ReviewResponderAccess` write branch; marketing write resolved by OC-E1-05d |
+| Action-center (`partner.action-center`) | A | A (dash read) | A (dash read) | D | A (dash read) | A (dash read) | DASHBOARD ability mapping (existing); marketing includes `partner:dashboard:read` (OC-E1-05d) |
 
 ### 5.5 Finance read (B6)
 
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
-| `GET /api/partner/finance/summary` (`partner.finance.summary`) | A | D | D | **C (OC-E1-02a)** | D | D | FINANCE_READ + membership |
-| `GET /api/partner/bookings/{ref}/finance` (`partner.bookings.finance`) | A | D | D | **C (OC-E1-02a)** | D | D | FINANCE_READ + membership |
-| `GET /api/partner/finance/connect-readiness` (`partner.finance.connect-readiness`) | A | D | D | **C (OC-E1-02a)** | D | D | FINANCE_READ + membership |
-| `GET /api/partner/financial-summary` (legacy, unnamed) | A | D | D | D (default **C (OC-E1-06)**: remain owner-credential-only) | D | D | B6 fallback denial |
+| `GET /api/partner/finance/summary` (`partner.finance.summary`) | A | D | D | A (`partner:finance:read`) | D | D | FINANCE_READ + membership (OC-E1-02a APPROVED) |
+| `GET /api/partner/bookings/{ref}/finance` (`partner.bookings.finance`) | A | D | D | A (`partner:finance:read`) | D | D | FINANCE_READ + membership (OC-E1-02a APPROVED) |
+| `GET /api/partner/finance/connect-readiness` (`partner.finance.connect-readiness`) | A | D | D | A (`partner:finance:read`) | D | D | FINANCE_READ + membership (OC-E1-02a APPROVED) |
+| `GET /api/partner/financial-summary` (legacy, unnamed) | A | D | D | D (OC-E1-06: owner-credential-only) | D | D | B6 fallback denial; OC-E1-06 APPROVED — denied to all delegated staff incl. `finance` |
 
 ### 5.6 Stripe onboarding & Connect
 
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
-| `POST /api/partner/stripe/onboard` | A | D | D | D | D | D | verified: `isRestricted`→403 + `Partner::where('user_id')`→404 chain. **OC-E1-03: owner-only permanently** |
-| `GET /api/partner/stripe/status` (legacy live Stripe GET) | A | D | D | D | D | D | restricted-token fallback denial (verified); OC-E1-03 |
-| `GET /api/partner/stripe/dashboard` | A | D | D | D | D | D | restricted-token fallback denial (verified); OC-E1-03 |
+| `POST /api/partner/stripe/onboard` | A | D | D | D | D | D | verified: `isRestricted`→403 + `Partner::where('user_id')`→404 chain. **OC-E1-03 APPROVED: owner-only permanently** |
+| `GET /api/partner/stripe/status` (legacy live Stripe GET) | A | D | D | D | D | D | restricted-token fallback denial (verified); **OC-E1-03 APPROVED: owner-only permanently** |
+| `GET /api/partner/stripe/dashboard` | A | D | D | D | D | D | restricted-token fallback denial (verified); **OC-E1-03 APPROVED: owner-only permanently** |
 
 ### 5.7 Support requests (B6)
 
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
-| `GET /api/partner/bookings/{ref}/support-requests` (index) | A | D | **C (OC-E1-02b)** | D | D | D | SUPPORT_READ + membership |
-| `GET …/support-requests/{caseRef}` (show) | A | D | **C (OC-E1-02b)** | D | D | D | SUPPORT_READ + membership |
-| `POST …/support-requests` (store, `Idempotency-Key` required) | A | D | **C (OC-E1-02c)** | D | D | D | SUPPORT_CREATE + membership (read-only exclusion preserved) |
+| `GET /api/partner/bookings/{ref}/support-requests` (index) | A | D | A (`partner:booking-support:read`) | D | D | D | SUPPORT_READ + membership (OC-E1-02b APPROVED) |
+| `GET …/support-requests/{caseRef}` (show) | A | D | A (`partner:booking-support:read`) | D | D | D | SUPPORT_READ + membership (OC-E1-02b APPROVED) |
+| `POST …/support-requests` (store, `Idempotency-Key` required) | A | D | A (`partner:booking-support:create`) | D | D | D | SUPPORT_CREATE + membership (OC-E1-02c APPROVED; read-only exclusion preserved) |
 | Filament `handle_booking_support_requests` | **never** | **never** | **never** | **never** | **never** | **never** | `BookingSupportRequestPolicy` = fresh admin + flag only; create/update/delete hard-false. Supplier roles can never hold it (verified isolation) |
 
 ### 5.8 Profile & settings
 
 | Surface | owner | catalog | booking | finance | marketing | read_only | Enforcement |
 |---|---|---|---|---|---|---|---|
-| `profile` GET/PUT, `settings` GET/PUT | A | C (OC-E1-05e: own profile read only) | C (same) | C (same) | C (same) | C (same) | onboarding-gating allowance list is unchanged; E1 resolver gates writes |
-| `onboarding-status`, `onboarding/resubmit`, `notifications` CRUD | A | C (OC-E1-05e) | C (OC-E1-05e) | C (OC-E1-05e) | C (OC-E1-05e) | C (OC-E1-05e) | as above |
+| `profile` GET (own profile) | A | A (own, read-only) | A (own, read-only) | A (own, read-only) | A (own, read-only) | A (own, read-only) | OC-E1-05e APPROVED: own profile read-only; E1 resolver gates writes |
+| `profile` PUT, `settings` GET/PUT | A | D | D | D | D | D | OC-E1-05e APPROVED: profile/settings writes and settings access owner-only; onboarding-gating allowance list unchanged |
+| `onboarding-status`, `onboarding/resubmit`, `notifications` CRUD | A | D | D | D | D | D | OC-E1-05e APPROVED: onboarding/resubmit owner-only; delegated staff get no onboarding/notification surface |
 
 ### 5.9 Team management (owner-exclusive)
 
@@ -132,13 +133,15 @@ partner:reviews:write
 
 Existing abilities reused verbatim: `partner`, `partner:dashboard:read`, `partner:bookings:list`, `partner:bookings:read`, `partner:bookings:contact`, `partner:bookings:audit`, `partner:finance:read`, `partner:booking-support:read`, `partner:booking-support:create`, `booking-messages:{read,send,mark-read,report}`.
 
-Proposed minted ability sets (exact sets are binding post OC-E1-02/OC-E1-03 sign-off; CONDITIONAL cells resolve them):
+Frozen minted ability sets (OC-E1-02 / OC-E1-05d APPROVED 2026-12-29; binding):
 
 - `catalog`: `partner`, `partner:dashboard:read`, `partner:tours:read`, `partner:tours:write`
-- `booking`: `partner`, `partner:dashboard:read`, `partner:bookings:list`, `partner:bookings:read`, `partner:bookings:audit`, `partner:bookings:write`, `booking-messages:read`, `booking-messages:send`, `booking-messages:mark-read`, `booking-messages:report`, `partner:booking-support:read` (`partner:booking-support:create` only if OC-E1-02c approved)
-- `finance`: `partner`, `partner:finance:read` (plus `partner:bookings:list`/`partner:bookings:read` only if OC-E1-02b approves context reads)
-- `marketing`: `partner`, `partner:reviews:read`, `partner:tours:read` (+ `partner:reviews:write` only if OC-E1-05d approves review responses)
+- `booking`: `partner`, `partner:dashboard:read`, `partner:bookings:list`, `partner:bookings:read`, `partner:bookings:audit`, `partner:bookings:write`, `booking-messages:read`, `booking-messages:send`, `booking-messages:mark-read`, `booking-messages:report`, `partner:booking-support:read`, `partner:booking-support:create`
+- `finance`: `partner`, `partner:finance:read` (no `partner:bookings:list`/`partner:bookings:read` — OC-E1-02: denied in E1 to protect traveler PII; finance-specific booking index deferred to Phase F)
+- `marketing`: `partner`, `partner:dashboard:read`, `partner:reviews:read`, `partner:reviews:write`, `partner:tours:read`
 - `read_only`: `partner`, `partner:dashboard:read`, `partner:tours:read`, `partner:bookings:list`, `partner:bookings:read`, `partner:reviews:read`, `partner:bookings:audit`
+
+No delegated staff ability set ever includes owner-only surfaces: the Stripe trio (`POST /api/partner/stripe/onboard`, `GET /api/partner/stripe/status`, `GET /api/partner/stripe/dashboard`) is permanently owner-only (OC-E1-03), and legacy `GET /api/partner/financial-summary` is unrestricted owner-credential-only (OC-E1-06).
 
 **Non-escalation rule (binding):**
 
@@ -182,7 +185,7 @@ Terminal states are irrevocable; acceptance after `cancelled`/`expired` → 404 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> minted: acceptance / staff login / conversion (role-scoped, membership-bound)
+    [*] --> minted: acceptance / staff login / authenticated acceptance (role-scoped, membership-bound)
     minted --> deleted: role downgrade / suspension / removal / owner-cancel; partner onboarding block
     deleted --> [*] : never resurrected (row deleted; new credentials require new mint)
 ```
@@ -193,17 +196,17 @@ stateDiagram-v2
 
 | ID | Requirement | Verification |
 |---|---|---|
-| FR-E1-01 | Every existing single-owner partner has exactly one `owner` membership row derived from `partners.user_id` (idempotent backfill); owner identity remains `partners.user_id` | AC-E1-10 |
-| FR-E1-02 | Only an active owner (fresh membership + unrestricted credential) can list members/invitations/audit, create invitations (role ∈ 5 delegated), resend, or cancel them; duplicate pending `(partner_id, lower(email))` → 409 (DB partial unique also enforced) | AC-E1-02, AC-E1-03 |
-| FR-E1-03 | Invitation acceptance is single-use, concurrency-safe (row lock), hash-token based, and binds membership at commit; candidate ineligibility (existing membership elsewhere, owner email, partner-role user with own partner row) fails closed | AC-E1-03, AC-E1-11 |
+| FR-E1-01 | Every existing single-owner partner has exactly one `owner` membership row derived from `partners.user_id` (idempotent backfill); owner identity remains `partners.user_id`; single owner bound to `partners.user_id` (no co-owner, no ownership transfer — OC-E1-05b) | AC-E1-10 |
+| FR-E1-02 | Only an active owner (fresh membership + unrestricted credential) can list members/invitations/audit, create invitations (role ∈ 5 delegated), resend, or cancel them; duplicate pending `(partner_id, lower(email))` → 409 (DB partial unique also enforced); service-enforced caps of 25 active staff memberships and 25 pending invitations per partner (OC-E1-04) with invitation rate limiting | AC-E1-02, AC-E1-03 |
+| FR-E1-03 | Invitation acceptance is single-use, concurrency-safe (row lock), hash-token based, and binds membership at commit; **strict fail-closed role-conflict guard (OC-E1-01):** existing `admin` accounts, existing partner owners/staff, and incompatible `traveler` accounts (`users.role !== 'partner'`) are rejected `409 TEAM_CANDIDATE_INELIGIBLE` **without mutating `users.role`** (zero traveler-to-partner conversion); other candidate ineligibility (existing membership elsewhere, partner-role user with own partner row) fails closed; single-membership-per-user is additionally enforced at DB level via `uq_pm_user UNIQUE (user_id)` (`SQLSTATE 23505`, OC-E1-05a) | AC-E1-03, AC-E1-11 |
 | FR-E1-04 | Role updates are owner-only, limited to the 5 delegated roles, effective via fresh membership re-read on the very next request; old tokens deleted at commit | AC-E1-02, AC-E1-04 |
 | FR-E1-05 | Only staff memberships may be suspended/reactivated (with reason); suspended members lose all governed access immediately | AC-E1-02 |
 | FR-E1-06 | Removal is owner-initiated (or self-service for the member); row deleted only after its tokens are deleted; audit entry precedes commit decision (audit-veto → 503, B6 pattern) | AC-E1-02, AC-E1-04 |
-| FR-E1-07 | Sanctum tokens bound to a membership are deleted in the same transaction as every role downgrade / suspension / removal / owner-driven membership block; staff login & conversion mint membership-scoped tokens (never `*`); no old token resurrects on re-invite/reactivate; expiry sliding cannot extend deleted rows | AC-E1-04, AC-E1-11 |
-| FR-E1-08 | Last-owner invariant: the `owner` membership row (and therewith the sole active owner) cannot be removed, demoted, suspended, or self-removed via any E1 endpoint — HTTP 409 `TEAM_MEMBERSHIP_OWNER_INVARIANT` — and is protected by a DB trigger (data-model.md §4) + `SELECT … FOR UPDATE` serialization; user-level deactivation of the owner remains admin's pre-existing surface and is untouched | AC-E1-02, AC-E1-11 |
+| FR-E1-07 | Sanctum tokens bound to a membership are deleted in the same transaction as every role downgrade / suspension / removal / owner-driven membership block; staff login & authenticated acceptance mint membership-scoped tokens (never `*`); no old token resurrects on re-invite/reactivate; expiry sliding cannot extend deleted rows | AC-E1-04, AC-E1-11 |
+| FR-E1-08 | Last-owner invariant: the `owner` membership row (and therewith the sole active owner) cannot be removed, demoted, suspended, or self-removed via any E1 endpoint — HTTP 409 `TEAM_MEMBERSHIP_OWNER_INVARIANT` — and is protected by a DB trigger (data-model.md §4) that also refuses changes to `partner_id` or `user_id` on an owner row (OC-E1-05b) + `SELECT … FOR UPDATE` serialization; user-level deactivation of the owner remains admin's pre-existing surface and is untouched | AC-E1-02, AC-E1-11 |
 | FR-E1-09 | Tenant isolation: every E1 query scopes partner membership by resolved `partner_id` from the fresh membership; cross-tenant membership/invitation ids → 404 (concealment); non-partner principals → 401/404 per existing conventions; all responses `Cache-Control: private, no-store` | AC-E1-06 |
 | FR-E1-10 | Every delegated capability is served by a centralized authorization resolver (one place) that consumes: token abilities, fresh membership row, role→ability registry, and `PartnerReadAccess::isRestricted()` integration; legacy B4/B6 route-ability mappings take precedence exactly as today | AC-E1-05 |
-| FR-E1-11 | Default = least privilege: a partner without any invitation/member data behaves identically to today (single-owner partner path byte-identical); no endpoint gains access because E1 shipped | AC-E1-10 |
+| FR-E1-11 | Default = least privilege: a partner without any invitation/member data behaves identically to today (single-owner partner path byte-identical); no endpoint gains access because E1 shipped; the Stripe trio (OC-E1-03) and legacy `GET /api/partner/financial-summary` (OC-E1-06) remain strictly owner-credential-only permanently | AC-E1-10 |
 | FR-E1-12 | Every lifecycle mutation writes exactly one `governance_audit_logs` row via `GovernanceAuditService` with redacted states (data-model.md §7); all action strings ≤ 40 chars; failed audit write vetoes the transaction | AC-E1-07 |
 | FR-E1-13 | Migrations are additive and idempotent; `partners`, `users`, `personal_access_tokens` (except one nullable column), `partner_invitations`, `governance_audit_logs` keep all existing columns/constraints; rollback guarded (no blind drop) | AC-E1-10 |
 | FR-E1-14 | Rate limits per contracts.md §6 (reusing named limiters + one new `partner.team.invite`); CSPRNG invite tokens (≥ 32 bytes, hash-only storage); no token/hash/password/PII leakage in responses, logs, or audit states | AC-E1-06, AC-E1-07 |
@@ -215,25 +218,28 @@ stateDiagram-v2
 - **Rate limits:** team reads `throttle:booking.get` (120/min); membership mutations `throttle:booking.create` (10/min, custom 429 `retry_after` contract); invite create/resend/cancel new `throttle:partner.team.invite` (10/min per user, defined exactly like `booking.support.create`); public invite preview/accept `throttle:auth` (10/min/IP brute-force budget) — same as Spec 015's public invitation routes.
 - **Password/token hygiene:** invite tokens are 43+ chars base64url from `random_bytes(32)` (CSPRNG), stored **only** as SHA-256 hashes (UNIQUE, non-empty CHECK); acceptance passwords go through the `hashed` user cast; lookup paths never accept plaintext-token indexes.
 - **Fail-closed:** every governed request re-reads membership (+ user + partner + token row) — pattern inherited from `PartnerFinanceSupportAccess`; audit-veto aborts (503) rather than committing unaudited mutations (B6 `BookingSupportRequestService` pattern).
+- **Strict invitation eligibility (OC-E1-01, OC-E1-05a):** existing `admin` accounts, existing partner owners/staff, and incompatible `traveler` accounts (with `users.role !== 'partner'`) are rejected fail-closed `409 TEAM_CANDIDATE_INELIGIBLE`; acceptance never mutates `users.role` (no traveler-to-partner conversion); single-membership-per-user is enforced at the DB by `uq_pm_user UNIQUE (user_id)` (`SQLSTATE 23505`); service caps are 25 active staff memberships and 25 pending invitations per partner (OC-E1-04).
 - **No secret leakage:** audit `before_state/after_state/metadata` never contain token values, hashes, or password data; invite e-mail is not duplicated into audit (invitation row is the reference); team API never returns invite/accept tokens after the acceptance response.
 
-## 9. Open Owner Decisions (blocking implementation start)
+## 9. Frozen Owner Decision Log (APPROVED 2026-12-29)
 
-| ID | Decision required | Proposed default (for sign-off) | Verified context |
-|---|---|---|---|
-| **OC-E1-01** | Invitation expiry window & delivery channel; account-creation mode | 7 days; email delivery of an out-of-band link to `/{locale}/partner-invite/{token}`; two acceptance modes: (a) public accept creating a **new** account (name, password, locale), (b) authenticated accept for an already-registered user (`POST /api/partner/team/invitation-accept`). No inline account creation from the public preview alone. | Spec 015 uses 7 days (`PartnerInvitation::EXPIRY_DAYS`) and a single inline-creation flow with plaintext tokens; E1's split requires the authenticated mode so existing users can be invited without password reuse |
-| **OC-E1-02** | Exact mapping of B6 capabilities to delegated roles: (a) `partner:finance:read` → `finance`; (b) `partner:booking-support:read` → `booking` (+ `finance`?); (c) `partner:booking-support:create` → `booking`?; (d) bookings context reads for `finance` | (a) finance role = FINANCE_READ; (b) booking role = SUPPORT_READ; (c) booking role = SUPPORT_CREATE **approved**; (d) **denied** (finance cannot open booking lists; booking-detail finance link stays owner-only surface) | B6 D4 requires explicit per-role grants; B6 already ships route-ability separation that E1 reuses; `SUPPORT_CREATE` excludes `partner:read-only` tokens |
-| **OC-E1-03** | Do `POST /api/partner/stripe/onboard`, `GET /api/partner/stripe/status`, `GET /api/partner/stripe/dashboard` stay strictly owner-only **permanently**? | Yes — owner-only permanently (verified code already enforces it for restricted tokens) | `onboard()` = `isRestricted`→403 + `Partner::where('user_id')` chain; `status`/`dashboard` denied via restricted fallback; financial-write adjacency per roadmap §8 and D6 |
-| **OC-E1-04** | Maximum active team members & pending invitations per partner | 25 active staff memberships + 50 pending invitations per partner (enforced in service, advisory in metadata; not a DB constraint) | Bounded tables protect list UX and audit volume; no canonical repo number exists |
-| **OC-E1-05** | Repo-specific structural decisions discovered during preflight (each approved/denied separately): | | |
-| OC-E1-05a | Multi-partner user membership vs single-partner-per-user invariant in E1 | **Single** membership per user in E1 (one partner per user incl. owners); design is already forward-compatible (token→membership binding + resolvers re-read one row) so E2 may relax it | `user.role` enum `traveler|partner|admin` and `partners.user_id UNIQUE`; no repo code resolves multi-membership today |
-| OC-E1-05b | Co-owner / ownership transfer (2nd `owner` membership) in E1 | **Denied for E1** — second owners cannot pass the verified legacy chains (`PartnerRoleMiddleware` `hasOne`, `eligibleOwnerPartner`, Stripe `onboard` `Partner::where('user_id')`, `TourRevisionService`, `FinancialSummaryController`); would need adapter work scheduled as E2 | partners.user_id UNIQUE invariant; D4 owner binding; Phase 2 plan's "manager" wording superseded |
-| OC-E1-05c | May `booking` role read/send B4 conversations given `booking_conversations.supplier_user_id` binds the **owner's** user id? | **Yes via adapter** (OC approved): staff inbox/thread resolves through partner ownership (`accepted_partner_id` + conversation's `supplier_user_id` = current owner's id, fail-closed when owner row/user inactive); `booking_messages.sender_user_id` = acting staff (truthful attribution); `supplier_read_id` watermark is shared partner-team state (documented, not per-staff); abuse-report provenance unchanged | Verified: `BookingMessageAccess::conversations` / `recipient()` / `BookingMessage` immutability + idempotency (`sender_user_id === actor`) |
-| OC-E1-05d | May `marketing` role respond to reviews AND get tours read? (defines the marketing ability set in §5.4/§5.10) | marketing = reviews read/write + tours read (content context) | `ReviewResponderAccess` currently denies all restricted tokens; E1 adds role adapter branches |
-| OC-E1-05e | Do delegated staff get profile/settings write or own-profile read only? (defines the profile/settings and onboarding C cells in §5.8) | Own profile read only; settings/onboarding writes owner-only | onboarding gating list includes settings writes for non-approved owners today; staff must not trigger onboarding flows |
-| **OC-E1-06** | Legacy `GET /api/partner/financial-summary` for staff | Remain owner-credential-only (restricted tokens already denied via fallback); mirrors `finance` role only if a later decision requests it | Mixed-currency flat-total defect documented in B6 D8 stays preserved; D4 default no-grants posture |
+All Open Owner Decisions were **APPROVED by the Owner on 2026-12-29**. These terms are binding for E1; all CONDITIONAL cells in §5 are resolved accordingly and E1-T02 is authorized per tasks.md. Gate A remains **NO-GO**.
 
-A decision recorded with modifications must be reflected in the matrix before E1-T02 starts (tasks.md checkpoint).
+| ID | Status | Confirmed decision (binding, 2026-12-29) |
+|---|---|---|
+| **OC-E1-01** | **APPROVED** | Invitation expiry **7 days**; delivery via email link (`/{locale}/partner-invite/{token}`); dual acceptance modes: (a) public new-account accept and (b) authenticated existing-user accept (`POST /api/partner/team/invitation-accept`). **Strict role conflict guard:** existing `admin` accounts, existing partner owners/staff, and incompatible `traveler` accounts (conflicting with the `users.role` single-role invariant) MUST be rejected fail-closed (`409 TEAM_CANDIDATE_INELIGIBLE`) **without mutating `users.role`**; in mode (b) `users.role !== 'partner'` → `409 TEAM_CANDIDATE_INELIGIBLE` (no traveler-to-partner conversion). |
+| **OC-E1-02** | **APPROVED** | B6 capability mapping: (a) `finance` → `partner:finance:read`; `finance` is **DENIED** partner bookings list/detail in E1 to protect traveler PII (finance-specific booking index deferred to Phase F); (b) `booking` → `partner:booking-support:read` + `partner:booking-support:create`; (c) `read_only` → none of B6 finance/support. |
+| **OC-E1-03** | **APPROVED** | `POST /api/partner/stripe/onboard`, `GET /api/partner/stripe/status`, and `GET /api/partner/stripe/dashboard` remain strictly **Owner-only permanently** (never granted to any delegated role). |
+| **OC-E1-04** | **APPROVED** | Service-enforced caps of **25 active staff memberships** and **25 pending invitations** per partner (enforced in service, advisory in metadata, not a DB constraint), with rate limiting on invitation creation (`throttle:partner.team.invite`). |
+| **OC-E1-05** | **APPROVED** | Repo-specific structural rules (a)–(e) approved in full as detailed in OC-E1-05a through OC-E1-05e below. |
+| **OC-E1-05a** | **APPROVED** | Single-membership-per-user invariant in E1, enforced at DB level via `CONSTRAINT uq_pm_user UNIQUE (user_id)` on `partner_memberships` (`SQLSTATE 23505`). |
+| **OC-E1-05b** | **APPROVED** | Single owner bound to `partners.user_id`; no co-owner and no ownership transfer in E1. Owner membership guard trigger also refuses changes to `partner_id`/`user_id`/`role`/`status` and deletion on an owner row. |
+| **OC-E1-05c** | **APPROVED** | B4 delegated booking messaging adapter with shared `supplier_read_id` watermark; conversation identity remains bound to owner `supplier_user_id`, while `booking_messages.sender_user_id` records the acting staff (`sender_type='supplier'`); abuse-report provenance unchanged. |
+| **OC-E1-05d** | **APPROVED** | `marketing` ability set = reviews read (`partner:reviews:read`) + reviews write (`partner:reviews:write`) + tours read (`partner:tours:read`) + action-center (`partner:dashboard:read`). |
+| **OC-E1-05e** | **APPROVED** | Delegated staff profile/settings access = **own profile read-only**; settings access/writes, profile writes, and onboarding/resubmit are owner-only. |
+| **OC-E1-06** | **APPROVED** | Legacy `GET /api/partner/financial-summary` remains unrestricted **Owner-credential-only** (denied to all delegated staff, including `finance`; B6 fallback denial preserved). |
+
+No modifications remain outstanding: the §5 matrix, minted ability sets, data-model, contracts, acceptance matrix, and tasks reflect all approved terms.
 
 ## 10. Acceptance & release gates
 
