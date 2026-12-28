@@ -30,6 +30,8 @@ use App\Domains\Media\Policies\MediaAssetPolicy;
 use App\Domains\Partner\Contracts\TourContentTranslator;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PartnerInvitation;
+use App\Domains\Partner\Models\PartnerMemberInvitation;
+use App\Domains\Partner\Models\PartnerMembership;
 use App\Domains\Partner\Services\GeminiTourTranslator;
 use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
@@ -130,6 +132,8 @@ class AppServiceProvider extends ServiceProvider
             'review' => Review::class,
             'static_page' => StaticPage::class,
             'invitation' => PartnerInvitation::class,
+            'membership' => PartnerMembership::class,
+            'member_invitation' => PartnerMemberInvitation::class,
             'blog_post' => BlogPost::class,
             'blog_category' => BlogCategory::class,
             'media_asset' => MediaAsset::class,
