@@ -31,6 +31,7 @@ final class PartnerReadAccess
             || $user->tokenCan(self::AUDIT)
             || BookingMessageAccess::hasScopedAbility($user)
             || PartnerFinanceSupportAccess::hasScopedAbility($user)
+            || PartnerTeamAccess::hasScopedAbility($user)
         );
     }
 
