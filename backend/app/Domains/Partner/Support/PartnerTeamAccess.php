@@ -2,9 +2,11 @@
 
 namespace App\Domains\Partner\Support;
 
+use App\Domains\Booking\Models\Booking;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Partner\Models\PartnerMembership;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Laravel\Sanctum\NewAccessToken;
@@ -284,6 +286,90 @@ final class PartnerTeamAccess
         if (! self::isEligibleInviteCandidate($user)) {
             throw new ConflictHttpException('The invited user is not eligible for a partner team membership.');
         }
+    }
+
+    /**
+     * @return array{partner: Partner, membership: PartnerMembership, is_owner: bool}|null
+     */
+    public static function resolveStaffContext(?User $user): ?array
+    {
+        $membership = self::resolveActiveMembership($user);
+        if ($membership === null) {
+            return null;
+        }
+
+        $partner = Partner::query()->whereKey($membership->partner_id)->first();
+        if (! $partner instanceof Partner || ! self::isEligiblePartner($partner)) {
+            return null;
+        }
+
+        return [
+            'partner' => $partner,
+            'membership' => $membership,
+            'is_owner' => $membership->isOwner(),
+        ];
+    }
+
+    /**
+     * @return array{partner: Partner, membership: PartnerMembership, is_owner: bool}
+     */
+    public static function authorizeTeamRoute(
+        Request $request,
+        bool $allowSelfStaff = false,
+        ?int $targetMembershipId = null,
+    ): array {
+        $user = $request->user();
+        abort_if($user === null, 401, 'Unauthenticated.');
+
+        $freshUser = User::query()->whereKey($user->getKey())->first();
+        $isPartnerPrincipal = $freshUser instanceof User
+            && $freshUser->role === 'partner'
+            && (
+                Partner::query()->where('user_id', $freshUser->getKey())->exists()
+                || PartnerMembership::query()->where('user_id', $freshUser->getKey())->exists()
+            );
+
+        abort_unless($user->tokenCan('partner') && $isPartnerPrincipal, 404);
+
+        $context = self::resolveStaffContext($user);
+        abort_if($context === null, 403, 'You are not authorized for this resource.');
+
+        $middlewarePartnerId = $request->attributes->get('partner_id');
+        if ($middlewarePartnerId !== null && (int) $middlewarePartnerId !== (int) $context['partner']->getKey()) {
+            abort(403, 'You are not authorized for this resource.');
+        }
+
+        if ($context['is_owner']) {
+            if (PartnerReadAccess::isRestricted($user) || ! $user->tokenCan('*')) {
+                abort(403, 'Team management requires an unrestricted partner owner credential.');
+            }
+
+            return $context;
+        }
+
+        if (! $allowSelfStaff
+            || $targetMembershipId === null
+            || (int) $context['membership']->getKey() !== $targetMembershipId) {
+            abort(403, 'You are not authorized for this resource.');
+        }
+
+        return $context;
+    }
+
+    public static function canAccessBookingForPartner(?User $user, Booking $booking, string $ability): bool
+    {
+        if (! self::allows($user, $ability)) {
+            return false;
+        }
+
+        $context = self::resolveStaffContext($user);
+        if ($context === null) {
+            return false;
+        }
+
+        return PartnerFinanceSupportAccess::authorizedBookings($context['partner'])
+            ->whereKey($booking->getKey())
+            ->exists();
     }
 
     private static function isEligiblePartner(?Partner $partner): bool
