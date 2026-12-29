@@ -6,7 +6,9 @@ use App\Domains\Admin\Models\GovernanceAuditLog;
 use App\Domains\Admin\Services\GovernanceAuditService;
 use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\CommissionRule;
+use App\Domains\Payment\Models\FinancialReconciliationException;
 use App\Domains\Payment\Models\PartnerPerformanceTier;
+use App\Domains\Payment\Models\StripeSettlementObject;
 use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +49,7 @@ final class FinanceAuditWriter
     public function recordForActor(
         User $actor,
         string $action,
-        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry $target,
+        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException $target,
         ?array $before = null,
         ?array $after = null,
         array $metadata = [],
@@ -58,6 +60,32 @@ final class FinanceAuditWriter
 
         $entry = $this->audit->log(
             $actor,
+            $action,
+            $target,
+            before: $this->sanitizePayload($before),
+            after: $this->sanitizePayload($after),
+            metadata: $this->sanitizePayload($metadata) ?? [],
+        );
+
+        return $this->assertPersisted($entry);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $after
+     * @param  array<string, mixed>  $metadata
+     */
+    public function recordForSystem(
+        string $action,
+        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException $target,
+        ?array $before = null,
+        ?array $after = null,
+        array $metadata = [],
+    ): GovernanceAuditLog {
+        $this->assertValidAction($action);
+        $this->assertTargetTypeLength($target);
+
+        $entry = $this->audit->logSystem(
             $action,
             $target,
             before: $this->sanitizePayload($before),
@@ -179,6 +207,44 @@ final class FinanceAuditWriter
         ];
     }
 
+    /** @return array<string, mixed> */
+    public function settlementObjectSnapshot(StripeSettlementObject $object): array
+    {
+        return [
+            'provider_account' => $object->provider_account,
+            'livemode' => (bool) $object->livemode,
+            'object_type' => $object->object_type,
+            'provider_id' => $object->provider_id,
+            'partner_id' => $object->partner_id,
+            'booking_id' => $object->booking_id,
+            'status' => $object->status,
+            'status_rank' => (int) $object->status_rank,
+            'amount_minor' => (string) (int) $object->amount_minor,
+            'fee_minor' => $object->fee_minor !== null ? (string) (int) $object->fee_minor : null,
+            'currency' => $object->currency,
+            'is_conflicting' => (bool) $object->is_conflicting,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function reconciliationExceptionSnapshot(FinancialReconciliationException $exception): array
+    {
+        return [
+            'dedupe_key' => $exception->dedupe_key,
+            'exception_type' => $exception->exception_type,
+            'severity' => $exception->severity,
+            'status' => $exception->status,
+            'partner_id' => $exception->partner_id,
+            'booking_id' => $exception->booking_id,
+            'settlement_object_id' => $exception->settlement_object_id,
+            'currency' => $exception->currency,
+            'expected_amount_minor' => $exception->expected_amount_minor !== null ? (string) (int) $exception->expected_amount_minor : null,
+            'observed_amount_minor' => $exception->observed_amount_minor !== null ? (string) (int) $exception->observed_amount_minor : null,
+            'delta_minor' => $exception->delta_minor !== null ? (string) (int) $exception->delta_minor : null,
+            'occurrence_count' => (int) $exception->occurrence_count,
+        ];
+    }
+
     private function assertValidAction(string $action): void
     {
         if (! FinanceAuditActions::isValid($action)) {
@@ -193,7 +259,7 @@ final class FinanceAuditWriter
         }
     }
 
-    private function assertTargetTypeLength(CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry $target): void
+    private function assertTargetTypeLength(CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException $target): void
     {
         if (strlen($target->getMorphClass()) > FinanceAuditActions::MAX_TARGET_TYPE_LENGTH) {
             throw new InvalidArgumentException('Finance audit target_type exceeds the maximum length.');

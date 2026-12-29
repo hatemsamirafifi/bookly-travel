@@ -31,6 +31,10 @@ final class FinanceAuditActions
 
     public const LEDGER_REVERSAL_POSTED = 'finance.ledger.reversal_posted';
 
+    public const SETTLEMENT_OBJECT_INGESTED = 'finance.settlement.object_ingested';
+
+    public const RECONCILIATION_EXCEPTION_OPENED = 'finance.reconciliation.exception_opened';
+
     /** @var list<string> */
     public const ALL = [
         self::COMMISSION_RULE_CREATED,
@@ -41,6 +45,8 @@ final class FinanceAuditActions
         self::PERFORMANCE_TIER_SUPERSEDED,
         self::PERFORMANCE_TIER_REVOKED,
         self::LEDGER_REVERSAL_POSTED,
+        self::SETTLEMENT_OBJECT_INGESTED,
+        self::RECONCILIATION_EXCEPTION_OPENED,
     ];
 
     public static function isValid(string $action): bool

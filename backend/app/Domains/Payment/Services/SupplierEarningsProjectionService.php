@@ -249,15 +249,26 @@ final class SupplierEarningsProjectionService
                 'booking_commission' => $commission = bcadd($commission, $amount, 0),
                 'refund_principal' => $refundPrincipal = bcadd($refundPrincipal, $amount, 0),
                 'refund_commission_reversal' => $refundCommissionReversal = bcadd($refundCommissionReversal, $amount, 0),
-                'dispute_hold' => $disputeHold = bcadd($disputeHold, $amount, 0),
-                'dispute_release' => $disputeHold = bcsub($disputeHold, $amount, 0),
-                'dispute_loss' => $disputeLoss = bcadd($disputeLoss, $amount, 0),
+                'dispute_hold' => $dir === SupplierEarningLedgerEntry::DIRECTION_CREDIT
+                    ? $disputeHold = bcadd($disputeHold, $amount, 0)
+                    : null,
+                'dispute_release' => $dir === SupplierEarningLedgerEntry::DIRECTION_DEBIT
+                    ? $disputeHold = bcsub($disputeHold, $amount, 0)
+                    : null,
+                'dispute_loss' => [
+                    $disputeLoss = bcadd($disputeLoss, $amount, 0),
+                    $disputeHold = bcsub($disputeHold, $amount, 0),
+                ],
                 'dispute_fee' => $disputeFee = bcadd($disputeFee, $amount, 0),
                 'manual_adjustment' => $manualAdjustment = $dir === SupplierEarningLedgerEntry::DIRECTION_CREDIT
                     ? bcadd($manualAdjustment, $amount, 0)
                     : bcsub($manualAdjustment, $amount, 0),
                 default => null,
             };
+        }
+
+        if (bccomp($disputeHold, '0', 0) < 0) {
+            $disputeHold = '0';
         }
 
         // Exact BCMath net supplier earnings derivation (zero floats).

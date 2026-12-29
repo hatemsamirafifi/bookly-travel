@@ -12,6 +12,7 @@ use App\Domains\Payment\Actions\WebhookHandlers\HandlePaymentFailed;
 use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
 use App\Domains\Payment\Services\StripeFinancialEvidence;
+use App\Domains\Payment\Services\StripeSettlementIngestionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Event;
@@ -28,6 +29,7 @@ class ProcessStripeWebhookAction
         private readonly HandleInvoicePaid $handleInvoicePaid,
         private readonly HandleInvoicePaymentFailed $handleInvoicePaymentFailed,
         private readonly HandleInvoiceFinalized $handleInvoiceFinalized,
+        private readonly ?StripeSettlementIngestionService $settlementIngestion = null,
     ) {}
 
     public function execute(string $payload, string $signature): void
@@ -88,13 +90,50 @@ class ProcessStripeWebhookAction
     {
         return match ($event->type) {
             'payment_intent.payment_failed' => $this->handlePaymentFailed->execute($event, $eventId),
-            'charge.dispute.created' => $this->handleDisputeCreated->execute($event, $eventId),
-            'charge.dispute.closed' => $this->handleDisputeClosed->execute($event, $eventId),
+            'charge.dispute.created' => $this->handleDisputeWithSettlement($event, $eventId, 'created'),
+            'charge.dispute.closed' => $this->handleDisputeWithSettlement($event, $eventId, 'closed'),
+            'charge.dispute.updated',
+            'charge.dispute.funds_withdrawn',
+            'charge.dispute.funds_reinstated',
+            'transfer.created',
+            'transfer.updated',
+            'transfer.reversed',
+            'application_fee.created',
+            'application_fee.refunded' => $this->handleSettlementEvent($event, $eventId),
             'account.updated' => $this->handleAccountUpdated->execute($event, $eventId),
             'invoice.payment_failed' => $this->handleInvoicePaymentFailed->execute($event, $eventId),
             'invoice.finalized' => $this->handleInvoiceFinalized->execute($event, $eventId),
             default => $this->handleUnsupportedEvent($event),
         };
+    }
+
+    /** @return array{} */
+    private function handleDisputeWithSettlement(Event $event, string $eventId, string $phase): array
+    {
+        if ($phase === 'created') {
+            $this->handleDisputeCreated->execute($event, $eventId);
+        } else {
+            $this->handleDisputeClosed->execute($event, $eventId);
+        }
+
+        $this->settlementIngestion?->ingestEvent($event, $eventId);
+
+        return [];
+    }
+
+    /** @return array{} */
+    private function handleSettlementEvent(Event $event, string $eventId): array
+    {
+        $this->settlementIngestion?->ingestEvent($event, $eventId);
+
+        StripeWebhookEvent::query()
+            ->where('stripe_event_id', $eventId)
+            ->update([
+                'processing_status' => 'processed',
+                'processed_at' => now(),
+            ]);
+
+        return [];
     }
 
     /** @return array{} */

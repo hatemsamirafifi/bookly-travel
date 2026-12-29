@@ -12,6 +12,7 @@ use App\Domains\Partner\Controllers\Public\PartnerInvitationController;
 use App\Domains\Partner\Controllers\Public\PartnerRegistrationController;
 use App\Domains\Partner\Controllers\Public\PublicTeamInvitationController;
 use App\Domains\Payment\Controllers\Public\DeterministicPaymentController;
+use App\Domains\Payment\Controllers\Public\StripeConnectWebhookController;
 use App\Domains\Payment\Controllers\Public\StripeWebhookController;
 use App\Domains\Reviews\Controllers\Public\ReviewController;
 use App\Domains\Search\Controllers\Public\CategoryController;
@@ -149,6 +150,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
 | Unauthenticated — validated via Stripe webhook signature.
 */
 Route::post('webhooks/stripe', StripeWebhookController::class);
+Route::post('webhooks/stripe-connect', StripeConnectWebhookController::class);
 
 // Local/test payment completion for browser verification when external Stripe
 // test credentials are unavailable. This route is absent in staging/production,

@@ -37,7 +37,9 @@ use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
 use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\CommissionRule;
+use App\Domains\Payment\Models\FinancialReconciliationException;
 use App\Domains\Payment\Models\PartnerPerformanceTier;
+use App\Domains\Payment\Models\StripeSettlementObject;
 use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
 use App\Domains\Payment\Services\DeterministicPaymentGateway;
@@ -153,6 +155,8 @@ class AppServiceProvider extends ServiceProvider
             'partner_performance_tier' => PartnerPerformanceTier::class,
             'booking_commission_snapshot' => BookingCommissionSnapshot::class,
             'supplier_earning_ledger_entry' => SupplierEarningLedgerEntry::class,
+            'stripe_settlement_object' => StripeSettlementObject::class,
+            'financial_reconciliation_exception' => FinancialReconciliationException::class,
         ]);
 
         // Register rate limiters so they are available during testing

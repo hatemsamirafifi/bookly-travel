@@ -15,7 +15,7 @@
 | **F-T02** | Additive PostgreSQL Schema, Immutability Triggers & Core Models | Checkpoint | **Done** — 8 additive migration files (9 tables, `2026_12_31_*`), triggers, 9 models, fail-closed `down()` & PostgreSQL SQLSTATE tests |
 | **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | **Done** — Precedence resolver, overlap lock, prospective tiers, integer BCMath & OC-F-03 refund math, `BookingCommissionSnapshotService`, `CreatePaymentIntentAction` hook, audit writer |
 | **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | **Done** — `SupplierEarningsLedgerService`, `SupplierEarningsProjectionService`, `LedgerService` prospective hook, `OC-F-03` cumulative zero-residual partial refunds, `OC-F-07` cutover guard |
-| **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | `transfer.*`, `application_fee.*`, `payout.*`, extended `dispute.*`, discrepancy detector |
+| **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | **Done** — Separate `STRIPE_CONNECT_WEBHOOK_SECRET` route, `StripeSettlementIngestionService`, `FinancialReconciliationService`, monotonic status guards, 4-stage ledger postings |
 | **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | Watermark generator, `issued` lock, `v+1` adjustments, PDF + safe CSV (+ optional XLSX) |
 | **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | All `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII contract |
 | **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | 6 Filament resources, new flags/roles, Maker/Checker enforcement, fix broken `FinancialOverviewService` |
@@ -66,9 +66,10 @@
 - **Exit Criteria:** `AC-F-01`, `AC-F-02` (ledger slice), `AC-F-05`, `AC-F-10` (math slice) verified via `PhaseFSupplierEarningsLedgerTest` on disposable PostgreSQL 15.
 
 ### F-T05 — F3 Stripe Settlement Webhook Ingestion & Reconciliation Service
-- **Objective:** Add `services.stripe.connect_webhook_secret` config + Connect webhook route, handlers for `transfer.{created,updated,reversed}`, `application_fee.{created,refunded}`, `payout.{created,updated,paid,failed,canceled,reconciliation_completed}`, and extended `charge.dispute.{updated,funds_withdrawn,funds_reinstated}`. Implement monotonic `status_rank` guard, `StripeSettlementReconciliationService`, anti-double-disbursement guard (`409 DUPLICATE_SETTLEMENT_BLOCKED`), and deduped `financial_reconciliation_exceptions` creation.
-- **Safety:** Zero live Stripe calls (deterministic signed test fixtures only); keep `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false`; zero mutation of `8|8` webhook rows; read-only linking only.
-- **Exit Criteria:** `AC-F-02`, `AC-F-06`, `AC-F-07`, `AC-F-14` pass.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
+- **Objective:** Added `services.stripe.connect_webhook_secret` (`STRIPE_CONNECT_WEBHOOK_SECRET`) config + dedicated `POST /api/public/webhooks/stripe-connect` route/controller/action (fail-closed, zero fallback to platform secret), `StripeSettlementIngestionService` for `transfer.{created,updated,reversed}`, `application_fee.{created,refunded}`, `payout.{created,updated,paid,failed,canceled,reconciliation_completed}`, and extended `charge.dispute.{created,updated,funds_withdrawn,funds_reinstated,closed}`, monotonic `status_rank` guard + conflicting terminal state detection, `FinancialReconciliationService` (deduped exceptions + `409 DUPLICATE_SETTLEMENT_BLOCKED` guard), and system governance audit logging with secret/IBAN scrubbing.
+- **Safety:** Zero live Stripe calls (deterministic signed test fixtures only); keep `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false`; zero mutation of canonical `8|8` webhook rows; `BookingSupportRequestPolicy` untouched.
+- **Exit Criteria:** `AC-F-02`, `AC-F-06`, `AC-F-07`, `AC-F-14` verified via `PhaseFStripeSettlementReconciliationTest` on disposable PostgreSQL 15.
 
 ### F-T06 — F4 Monthly Settlement Statements & Governed Exports
 - **Objective:** Implement `SettlementStatementService` (ledger-watermark generator partitioned by `(partner_id, currency, period_year, period_month)`, draft discrepancy hold, immutable `issued` lock + `content_sha256`, `version + 1` adjustment/credit documents) and export generators (PDF via `barryvdh/laravel-dompdf`, streaming RFC 4180 CSV with formula-injection neutralization, optional XLSX only if `OC-F-04` approved).
