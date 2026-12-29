@@ -14,7 +14,7 @@
 | **✅** | **HARD OWNER-APPROVAL CHECKPOINT** | **F-T01** | **CLEARED** — Owner sign-off recorded + PR #60 merged (`f77ffbfb`) + isolated worktree from `origin/main` |
 | **F-T02** | Additive PostgreSQL Schema, Immutability Triggers & Core Models | Checkpoint | **Done** — 8 additive migration files (9 tables, `2026_12_31_*`), triggers, 9 models, fail-closed `down()` & PostgreSQL SQLSTATE tests |
 | **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | **Done** — Precedence resolver, overlap lock, prospective tiers, integer BCMath & OC-F-03 refund math, `BookingCommissionSnapshotService`, `CreatePaymentIntentAction` hook, audit writer |
-| **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | Ledger posting service, BCMath balance buckets, Spec 029 partial-refund reconciliation |
+| **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | **Done** — `SupplierEarningsLedgerService`, `SupplierEarningsProjectionService`, `LedgerService` prospective hook, `OC-F-03` cumulative zero-residual partial refunds, `OC-F-07` cutover guard |
 | **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | `transfer.*`, `application_fee.*`, `payout.*`, extended `dispute.*`, discrepancy detector |
 | **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | Watermark generator, `issued` lock, `v+1` adjustments, PDF + safe CSV (+ optional XLSX) |
 | **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | All `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII contract |
@@ -60,9 +60,10 @@
 - **Exit Criteria:** `AC-F-03`, `AC-F-04`, `AC-F-16` verified via `PhaseFCommissionEngineTest` on disposable PostgreSQL 15.
 
 ### F-T04 — F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting
-- **Objective:** Implement `SupplierEarningsLedgerService` (idempotent append-only postings, `provenance` tagging, BCMath currency-segregated balance buckets), connect verified charge/refund effects to ledger postings, and implement cumulative rounding-safe partial refund commission reversal aligned with `OC-F-03` and Spec 029.
-- **Safety:** Zero `UPDATE`/`DELETE`; preserve `verified_provider_effect` vs `legacy_recorded` vs `approved_manual_adjustment` separation; zero changes to canonical `8|8` rows.
-- **Exit Criteria:** `AC-F-01`, `AC-F-02` (ledger slice), `AC-F-05`, `AC-F-10` (math slice) pass.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
+- **Objective:** Implement `SupplierEarningsLedgerService` (idempotent append-only postings, `provenance` tagging, deterministic `idempotency_key`, conflict reconciliation exceptions, anti-double-disbursement guard), `SupplierEarningsProjectionService` (BCMath currency-segregated balance buckets & zero-PII booking breakdown), prospective `LedgerService` hooks (`recordVerified*EffectIfSnapshotExists()`), and cumulative rounding-safe partial refund commission reversal aligned with `OC-F-03` and Spec 029.
+- **Safety:** Zero `UPDATE`/`DELETE`; preserve `verified_provider_effect` vs `legacy_recorded` vs `approved_manual_adjustment` separation; prospective-only cutover (`OC-F-07`); zero changes to canonical `8|8` rows; `BookingSupportRequestPolicy` untouched.
+- **Exit Criteria:** `AC-F-01`, `AC-F-02` (ledger slice), `AC-F-05`, `AC-F-10` (math slice) verified via `PhaseFSupplierEarningsLedgerTest` on disposable PostgreSQL 15.
 
 ### F-T05 — F3 Stripe Settlement Webhook Ingestion & Reconciliation Service
 - **Objective:** Add `services.stripe.connect_webhook_secret` config + Connect webhook route, handlers for `transfer.{created,updated,reversed}`, `application_fee.{created,refunded}`, `payout.{created,updated,paid,failed,canceled,reconciliation_completed}`, and extended `charge.dispute.{updated,funds_withdrawn,funds_reinstated}`. Implement monotonic `status_rank` guard, `StripeSettlementReconciliationService`, anti-double-disbursement guard (`409 DUPLICATE_SETTLEMENT_BLOCKED`), and deduped `financial_reconciliation_exceptions` creation.

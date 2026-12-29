@@ -7,6 +7,7 @@ use App\Domains\Admin\Services\GovernanceAuditService;
 use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\CommissionRule;
 use App\Domains\Payment\Models\PartnerPerformanceTier;
+use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -46,7 +47,7 @@ final class FinanceAuditWriter
     public function recordForActor(
         User $actor,
         string $action,
-        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot $target,
+        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry $target,
         ?array $before = null,
         ?array $after = null,
         array $metadata = [],
@@ -162,6 +163,22 @@ final class FinanceAuditWriter
         ];
     }
 
+    /** @return array<string, mixed> */
+    public function ledgerEntrySnapshot(SupplierEarningLedgerEntry $entry): array
+    {
+        return [
+            'partner_id' => (int) $entry->partner_id,
+            'booking_id' => $entry->booking_id,
+            'entry_type' => $entry->entry_type,
+            'direction' => $entry->direction,
+            'balance_bucket' => $entry->balance_bucket,
+            'amount_minor' => (string) (int) $entry->amount_minor,
+            'currency' => $entry->currency,
+            'provenance' => $entry->provenance,
+            'reverses_entry_id' => $entry->reverses_entry_id,
+        ];
+    }
+
     private function assertValidAction(string $action): void
     {
         if (! FinanceAuditActions::isValid($action)) {
@@ -176,7 +193,7 @@ final class FinanceAuditWriter
         }
     }
 
-    private function assertTargetTypeLength(CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot $target): void
+    private function assertTargetTypeLength(CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry $target): void
     {
         if (strlen($target->getMorphClass()) > FinanceAuditActions::MAX_TARGET_TYPE_LENGTH) {
             throw new InvalidArgumentException('Finance audit target_type exceeds the maximum length.');

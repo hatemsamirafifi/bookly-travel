@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 class LedgerService
 {
+    public function __construct(
+        private readonly ?SupplierEarningsLedgerService $supplierEarningsLedger = null,
+    ) {}
+
     public function recordVerifiedCharge(Payment $payment, ChargeFacts $facts): FinancialEffect
     {
         $identity = $this->effectIdentity(FinancialEffect::TYPE_CHARGE, $facts->account, $facts->livemode, $facts->id);
@@ -26,18 +30,24 @@ class LedgerService
 
                 $existing = FinancialEffect::where($identity)->first();
                 if ($existing !== null) {
-                    return $this->requireMatchingEffect($existing, $payment->id, null, $facts->amount, $currency);
+                    $matched = $this->requireMatchingEffect($existing, $payment->id, null, $facts->amount, $currency);
+                    $this->supplierEarningsLedger?->recordVerifiedChargeEffectIfSnapshotExists($matched);
+
+                    return $matched;
                 }
 
                 $entry = $this->recordVerifiedEntry($payment, 'debit', $facts->amount, $currency);
 
-                return FinancialEffect::create($identity + [
+                $effect = FinancialEffect::create($identity + [
                     'booking_id' => $payment->booking_id,
                     'payment_id' => $payment->id,
                     'ledger_entry_id' => $entry->id,
                     'amount' => $facts->amount,
                     'currency' => $currency,
                 ]);
+                $this->supplierEarningsLedger?->recordVerifiedChargeEffectIfSnapshotExists($effect);
+
+                return $effect;
             });
         } catch (UniqueConstraintViolationException) {
             // The savepoint rolls back a tentative debit if a different worker owns this fact.
@@ -61,7 +71,10 @@ class LedgerService
 
                 $existing = FinancialEffect::where($identity)->first();
                 if ($existing !== null) {
-                    return $this->requireMatchingEffect($existing, null, $charge->id, $facts->amount, $currency);
+                    $matched = $this->requireMatchingEffect($existing, null, $charge->id, $facts->amount, $currency);
+                    $this->supplierEarningsLedger?->recordVerifiedRefundEffectIfSnapshotExists($matched);
+
+                    return $matched;
                 }
 
                 $refunded = (int) FinancialEffect::where('charge_effect_id', $charge->id)->sum('amount');
@@ -72,7 +85,7 @@ class LedgerService
                 $refund = $this->verifiedRefundPayment($chargePayment, $facts, $currency);
                 $entry = $this->recordVerifiedEntry($refund, 'credit', $facts->amount, $currency);
 
-                return FinancialEffect::create($identity + [
+                $effect = FinancialEffect::create($identity + [
                     'booking_id' => $refund->booking_id,
                     'payment_id' => $refund->id,
                     'ledger_entry_id' => $entry->id,
@@ -80,6 +93,9 @@ class LedgerService
                     'amount' => $facts->amount,
                     'currency' => $currency,
                 ]);
+                $this->supplierEarningsLedger?->recordVerifiedRefundEffectIfSnapshotExists($effect);
+
+                return $effect;
             });
         } catch (UniqueConstraintViolationException) {
             $charge = $this->requireRefundCharge($chargePayment, $facts, $currency);

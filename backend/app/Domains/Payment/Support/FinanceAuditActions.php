@@ -29,6 +29,8 @@ final class FinanceAuditActions
 
     public const PERFORMANCE_TIER_REVOKED = 'finance.performance_tier.revoked';
 
+    public const LEDGER_REVERSAL_POSTED = 'finance.ledger.reversal_posted';
+
     /** @var list<string> */
     public const ALL = [
         self::COMMISSION_RULE_CREATED,
@@ -38,6 +40,7 @@ final class FinanceAuditActions
         self::PERFORMANCE_TIER_EVALUATED,
         self::PERFORMANCE_TIER_SUPERSEDED,
         self::PERFORMANCE_TIER_REVOKED,
+        self::LEDGER_REVERSAL_POSTED,
     ];
 
     public static function isValid(string $action): bool
