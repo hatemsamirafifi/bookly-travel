@@ -13,7 +13,7 @@
 | **F-T01** | Preflight Audit & Specification Package Freeze | — | **Done (Confirmed)** — 6-file Spec 028 package + frozen `OC-F-01`–`OC-F-07` |
 | **✅** | **HARD OWNER-APPROVAL CHECKPOINT** | **F-T01** | **CLEARED** — Owner sign-off recorded + PR #60 merged (`f77ffbfb`) + isolated worktree from `origin/main` |
 | **F-T02** | Additive PostgreSQL Schema, Immutability Triggers & Core Models | Checkpoint | **Done** — 8 additive migration files (9 tables, `2026_12_31_*`), triggers, 9 models, fail-closed `down()` & PostgreSQL SQLSTATE tests |
-| **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | Precedence resolver, overlap lock, prospective tiers, `CreatePaymentIntentAction` hook |
+| **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | **Done** — Precedence resolver, overlap lock, prospective tiers, integer BCMath & OC-F-03 refund math, `BookingCommissionSnapshotService`, `CreatePaymentIntentAction` hook, audit writer |
 | **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | Ledger posting service, BCMath balance buckets, Spec 029 partial-refund reconciliation |
 | **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | `transfer.*`, `application_fee.*`, `payout.*`, extended `dispute.*`, discrepancy detector |
 | **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | Watermark generator, `issued` lock, `v+1` adjustments, PDF + safe CSV (+ optional XLSX) |
@@ -54,9 +54,10 @@
 - **Exit Criteria:** `AC-F-01`, `AC-F-17`, `AC-F-18` schema/model slice verified via `PhaseFMigrationInvariantsTest` and `scripts/rehearse-migrations.php` on disposable PostgreSQL 15.
 
 ### F-T03 — F2 Commission Rule Engine & Immutable Booking Snapshots
-- **Objective:** Implement `CommissionRuleService`, `CommissionSnapshotService`, integer basis-point half-up math (reusing `ApplicationFeeCalculator`), deterministic precedence (`product_override > supplier_override > performance_tier > platform_default`), overlap rejection (`409 COMMISSION_RULE_OVERLAP`), prospective `partner_performance_tiers` evaluator, and wire `CreatePaymentIntentAction` to snapshot BEFORE creating the PaymentIntent and pass `commission_amount_minor` as `application_fee_amount`.
-- **Safety:** Zero binary floats; zero reads from `App\Domains\Search\*` (`SCOPE-08`); no retroactive edits to existing snapshots.
-- **Exit Criteria:** `AC-F-03`, `AC-F-04`, `AC-F-16` pass.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
+- **Objective:** Implement `CommissionRuleService`, `CommissionRuleResolver`, `CommissionMathService`, `BookingCommissionSnapshotService`, integer basis-point half-up math (extending `ApplicationFeeCalculator` with BCMath `calculateFromBasisPoints()`), deterministic precedence (`product_override > supplier_override > performance_tier > platform_default` at `1500` bps per `OC-F-01`), overlap rejection (`409 COMMISSION_RULE_OVERLAP` / PostgreSQL `23P01`), prospective `partner_performance_tiers` evaluator, `OC-F-02` `gross_minus_supplier_discount` base, `OC-F-03` cumulative rounding-safe `proportional_commission_refund` helper, fail-closed `FinanceAuditWriter`, and backward-compatible `CreatePaymentIntentAction` hook.
+- **Safety:** Zero binary floats; zero reads from `App\Domains\Search\*` (`SCOPE-08`); no retroactive edits to existing snapshots; `BookingSupportRequestPolicy`, Stripe webhook handlers, and refund writers untouched.
+- **Exit Criteria:** `AC-F-03`, `AC-F-04`, `AC-F-16` verified via `PhaseFCommissionEngineTest` on disposable PostgreSQL 15.
 
 ### F-T04 — F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting
 - **Objective:** Implement `SupplierEarningsLedgerService` (idempotent append-only postings, `provenance` tagging, BCMath currency-segregated balance buckets), connect verified charge/refund effects to ledger postings, and implement cumulative rounding-safe partial refund commission reversal aligned with `OC-F-03` and Spec 029.

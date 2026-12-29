@@ -6,9 +6,11 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Partner\Models\Partner;
 use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Models\PaymentIntentRequest;
 use App\Domains\Payment\Services\ApplicationFeeCalculator;
+use App\Domains\Payment\Services\BookingCommissionSnapshotService;
 use App\Domains\Payment\Services\StripeFinancialEvidence;
 use App\Domains\Payment\Services\StripeService;
 use App\Models\User;
@@ -25,6 +27,7 @@ class CreatePaymentIntentAction
         private readonly PaymentGateway $gateway,
         private readonly PaymentRecoveryGateway $recovery,
         private readonly ApplicationFeeCalculator $feeCalculator,
+        private readonly ?BookingCommissionSnapshotService $commissionSnapshots = null,
     ) {}
 
     public function execute(Booking $subject): string
@@ -96,10 +99,23 @@ class CreatePaymentIntentAction
         if ($booking->accepted_partner_id !== null && $partner?->id !== $booking->accepted_partner_id) {
             $partner = Partner::query()->find($booking->accepted_partner_id);
         }
-        $destination = $partner?->stripe_charges_enabled ? ($partner->stripe_account_id ?: null) : null;
-        $fee = $destination !== null ? $this->feeCalculator->calculate(
-            $booking->total_price, (string) config('services.stripe.platform_commission_percent', '15.00'),
-        ) : null;
+        $snapshot = ($partner !== null && $this->commissionSnapshots !== null)
+            ? $this->commissionSnapshots->captureIfRuleExists($booking, $partner)
+            : null;
+
+        if ($snapshot !== null) {
+            $destination = $snapshot->settlement_channel === BookingCommissionSnapshot::CHANNEL_STRIPE_DESTINATION_CHARGE
+                ? $snapshot->destination_account_id
+                : null;
+            $fee = ($destination !== null && $snapshot->commission_amount_minor > 0)
+                ? (int) $snapshot->commission_amount_minor
+                : null;
+        } else {
+            $destination = $partner?->stripe_charges_enabled ? ($partner->stripe_account_id ?: null) : null;
+            $fee = $destination !== null ? $this->feeCalculator->calculate(
+                $booking->total_price, (string) config('services.stripe.platform_commission_percent', '15.00'),
+            ) : null;
+        }
         $id = (string) Str::uuid();
 
         return PaymentIntentRequest::create([

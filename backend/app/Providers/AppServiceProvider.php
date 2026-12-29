@@ -35,6 +35,9 @@ use App\Domains\Partner\Models\PartnerMembership;
 use App\Domains\Partner\Services\GeminiTourTranslator;
 use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\Models\BookingCommissionSnapshot;
+use App\Domains\Payment\Models\CommissionRule;
+use App\Domains\Payment\Models\PartnerPerformanceTier;
 use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Services\DeterministicPaymentGateway;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
@@ -145,6 +148,9 @@ class AppServiceProvider extends ServiceProvider
             'blog_tag' => BlogTag::class,
             'author_profile' => AuthorProfile::class,
             'stripe_webhook_event' => StripeWebhookEvent::class,
+            'commission_rule' => CommissionRule::class,
+            'partner_performance_tier' => PartnerPerformanceTier::class,
+            'booking_commission_snapshot' => BookingCommissionSnapshot::class,
         ]);
 
         // Register rate limiters so they are available during testing
