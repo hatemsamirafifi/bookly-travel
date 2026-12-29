@@ -355,92 +355,131 @@ final class PartnerTeamService
             $this->expireIfPastDue($stale);
         }
 
+        $wroteCacheKey = false;
+
         try {
-            /** @var array{invitation: PartnerMemberInvitation, accept_url: string} $created */
-            $created = $this->auditWriter->withAuditedMutation(
-                function () use ($partner, $actor, $normalizedEmail, $role, $expiresInDays, $mailLocale): array {
-                    $this->lockPartner($partner);
+            /** @var array{invitation: PartnerMemberInvitation, created: bool, accept_url: string|null} $result */
+            $result = DB::transaction(function () use (
+                $partner,
+                $actor,
+                $normalizedEmail,
+                $role,
+                $expiresInDays,
+                $mailLocale,
+                $cacheKey,
+                $fingerprint,
+                &$wroteCacheKey,
+            ): array {
+                $this->lockPartner($partner);
 
-                    $duplicate = PartnerMemberInvitation::query()
-                        ->where('partner_id', (int) $partner->getKey())
-                        ->whereRaw('lower(email) = ?', [$normalizedEmail])
-                        ->where('status', PartnerMemberInvitation::STATUS_PENDING)
-                        ->exists();
-                    if ($duplicate) {
-                        throw new TeamApiException(
-                            409,
-                            'TEAM_INVITATION_DUPLICATE',
-                            'A pending invitation already exists for this email address.',
-                        );
-                    }
+                // Re-check idempotency replay while holding the partner row lock so
+                // concurrent same-key submissions cannot race past the pre-lock check.
+                $replay = $this->resolveIdempotencyReplay($cacheKey, $partner, $fingerprint);
+                if ($replay !== null) {
+                    return $replay;
+                }
 
-                    $existingUser = User::query()
-                        ->whereRaw('lower(email) = ?', [$normalizedEmail])
-                        ->first();
-                    if ($existingUser instanceof User && ! PartnerTeamAccess::isEligibleInviteCandidate($existingUser)) {
-                        throw new TeamApiException(
-                            409,
-                            'TEAM_CANDIDATE_INELIGIBLE',
-                            'The invited user is not eligible for a partner team membership.',
-                        );
-                    }
+                /** @var array{invitation: PartnerMemberInvitation, accept_url: string} $created */
+                $created = $this->auditWriter->withAuditedMutation(
+                    function () use ($partner, $actor, $normalizedEmail, $role, $expiresInDays, $mailLocale): array {
+                        $duplicate = PartnerMemberInvitation::query()
+                            ->where('partner_id', (int) $partner->getKey())
+                            ->whereRaw('lower(email) = ?', [$normalizedEmail])
+                            ->where('status', PartnerMemberInvitation::STATUS_PENDING)
+                            ->exists();
+                        if ($duplicate) {
+                            throw new TeamApiException(
+                                409,
+                                'TEAM_INVITATION_DUPLICATE',
+                                'A pending invitation already exists for this email address.',
+                            );
+                        }
 
-                    $this->assertActiveStaffCapacity($partner);
+                        $existingUser = User::query()
+                            ->whereRaw('lower(email) = ?', [$normalizedEmail])
+                            ->first();
+                        if ($existingUser instanceof User && ! PartnerTeamAccess::isEligibleInviteCandidate($existingUser)) {
+                            throw new TeamApiException(
+                                409,
+                                'TEAM_CANDIDATE_INELIGIBLE',
+                                'The invited user is not eligible for a partner team membership.',
+                            );
+                        }
 
-                    $pendingCount = PartnerMemberInvitation::query()
-                        ->where('partner_id', (int) $partner->getKey())
-                        ->where('status', PartnerMemberInvitation::STATUS_PENDING)
-                        ->where('expires_at', '>', now())
-                        ->count();
-                    if ($pendingCount >= PartnerMemberInvitation::MAX_PENDING_PER_PARTNER) {
-                        throw new TeamApiException(
-                            409,
-                            'TEAM_PENDING_LIMIT',
-                            'Maximum pending team invitations limit reached for this partner.',
-                        );
-                    }
+                        $this->assertActiveStaffCapacity($partner);
 
-                    $plainToken = $this->generatePlainToken();
-                    $tokenHash = hash('sha256', $plainToken);
+                        $pendingCount = PartnerMemberInvitation::query()
+                            ->where('partner_id', (int) $partner->getKey())
+                            ->where('status', PartnerMemberInvitation::STATUS_PENDING)
+                            ->where('expires_at', '>', now())
+                            ->count();
+                        if ($pendingCount >= PartnerMemberInvitation::MAX_PENDING_PER_PARTNER) {
+                            throw new TeamApiException(
+                                409,
+                                'TEAM_PENDING_LIMIT',
+                                'Maximum pending team invitations limit reached for this partner.',
+                            );
+                        }
 
-                    $invitation = new PartnerMemberInvitation([
-                        'partner_id' => (int) $partner->getKey(),
-                        'inviter_user_id' => (int) $actor->getKey(),
-                        'email' => $normalizedEmail,
-                        'proposed_role' => $role,
-                        'token_hash' => $tokenHash,
-                        'status' => PartnerMemberInvitation::STATUS_PENDING,
-                        'expires_at' => now()->addDays($expiresInDays),
-                    ]);
-                    $invitation->forceFill([
-                        'resend_count' => 0,
-                        'last_sent_at' => now(),
-                    ])->save();
+                        $plainToken = $this->generatePlainToken();
+                        $tokenHash = hash('sha256', $plainToken);
 
-                    return [
-                        'invitation' => $invitation,
-                        'accept_url' => $this->buildAcceptUrl($plainToken, $mailLocale),
-                    ];
-                },
-                function (mixed $result) use ($partner, $actor): GovernanceAuditLog {
-                    /** @var PartnerMemberInvitation $invitation */
-                    $invitation = $result['invitation'];
-
-                    return $this->auditWriter->recordForActor(
-                        $actor,
-                        PartnerTeamAuditActions::INVITED,
-                        $invitation,
-                        before: null,
-                        after: null,
-                        metadata: [
+                        $invitation = new PartnerMemberInvitation([
                             'partner_id' => (int) $partner->getKey(),
-                            'invitation_id' => (int) $invitation->getKey(),
-                            'proposed_role' => $invitation->proposed_role,
-                        ],
-                    );
-                },
-            );
+                            'inviter_user_id' => (int) $actor->getKey(),
+                            'email' => $normalizedEmail,
+                            'proposed_role' => $role,
+                            'token_hash' => $tokenHash,
+                            'status' => PartnerMemberInvitation::STATUS_PENDING,
+                            'expires_at' => now()->addDays($expiresInDays),
+                        ]);
+                        $invitation->forceFill([
+                            'resend_count' => 0,
+                            'last_sent_at' => now(),
+                        ])->save();
+
+                        return [
+                            'invitation' => $invitation,
+                            'accept_url' => $this->buildAcceptUrl($plainToken, $mailLocale),
+                        ];
+                    },
+                    function (mixed $outcome) use ($partner, $actor): GovernanceAuditLog {
+                        /** @var PartnerMemberInvitation $invitation */
+                        $invitation = $outcome['invitation'];
+
+                        return $this->auditWriter->recordForActor(
+                            $actor,
+                            PartnerTeamAuditActions::INVITED,
+                            $invitation,
+                            before: null,
+                            after: null,
+                            metadata: [
+                                'partner_id' => (int) $partner->getKey(),
+                                'invitation_id' => (int) $invitation->getKey(),
+                                'proposed_role' => $invitation->proposed_role,
+                            ],
+                        );
+                    },
+                );
+
+                // Store only the invitation ID and payload fingerprint while still holding
+                // the partner lock so waiting same-key workers observe it immediately after COMMIT.
+                Cache::put($cacheKey, [
+                    'invitation_id' => (int) $created['invitation']->getKey(),
+                    'fingerprint' => $fingerprint,
+                ], now()->addDays(max(1, $expiresInDays)));
+                $wroteCacheKey = true;
+
+                return [
+                    'invitation' => $created['invitation'],
+                    'created' => true,
+                    'accept_url' => $created['accept_url'],
+                ];
+            });
         } catch (QueryException $e) {
+            if ($wroteCacheKey) {
+                Cache::forget($cacheKey);
+            }
             if ($this->isUniqueViolation($e)) {
                 $replay = $this->resolveIdempotencyReplay($cacheKey, $partner, $fingerprint);
                 if ($replay !== null) {
@@ -456,22 +495,26 @@ final class PartnerTeamService
             }
 
             throw $e;
+        } catch (\Throwable $e) {
+            if ($wroteCacheKey) {
+                Cache::forget($cacheKey);
+            }
+
+            throw $e;
         }
 
-        $invitation = $created['invitation']->fresh();
+        if (! $result['created']) {
+            return $result;
+        }
 
-        // Store only the invitation ID and payload fingerprint after commit; never store tokens/URLs.
-        Cache::put($cacheKey, [
-            'invitation_id' => (int) $invitation->getKey(),
-            'fingerprint' => $fingerprint,
-        ], now()->addDays(max(1, $expiresInDays)));
+        $invitation = $result['invitation']->fresh();
 
-        $this->queueInvitationMail($partner, $actor, $invitation, $created['accept_url'], $mailLocale);
+        $this->queueInvitationMail($partner, $actor, $invitation, $result['accept_url'], $mailLocale);
 
         return [
             'invitation' => $invitation,
             'created' => true,
-            'accept_url' => $created['accept_url'],
+            'accept_url' => $result['accept_url'],
         ];
     }
 
