@@ -11,6 +11,9 @@ use App\Domains\Partner\Controllers\NotificationController;
 use App\Domains\Partner\Controllers\OnboardingStatusController;
 use App\Domains\Partner\Controllers\PartnerHugeRteMediaController;
 use App\Domains\Partner\Controllers\PartnerStripeConnectController;
+use App\Domains\Partner\Controllers\PartnerTeamAuditController;
+use App\Domains\Partner\Controllers\PartnerTeamInvitationController;
+use App\Domains\Partner\Controllers\PartnerTeamMemberController;
 use App\Domains\Partner\Controllers\PricingController;
 use App\Domains\Partner\Controllers\ProfileController;
 use App\Domains\Partner\Controllers\ReviewController;
@@ -200,4 +203,52 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
         ->name('partner.bookings.support-requests.show')
         ->middleware('throttle:booking.get');
 
+    // E1 partner team management (Owner-only except self-removal on DELETE member)
+    Route::prefix('team')->group(function () {
+        Route::get('members', [PartnerTeamMemberController::class, 'index'])
+            ->name('partner.team.members.index')
+            ->middleware('throttle:booking.get');
+        Route::patch('members/{membershipId}/role', [PartnerTeamMemberController::class, 'updateRole'])
+            ->whereNumber('membershipId')
+            ->name('partner.team.members.update-role')
+            ->middleware('throttle:booking.create');
+        Route::post('members/{membershipId}/suspend', [PartnerTeamMemberController::class, 'suspend'])
+            ->whereNumber('membershipId')
+            ->name('partner.team.members.suspend')
+            ->middleware('throttle:booking.create');
+        Route::post('members/{membershipId}/reactivate', [PartnerTeamMemberController::class, 'reactivate'])
+            ->whereNumber('membershipId')
+            ->name('partner.team.members.reactivate')
+            ->middleware('throttle:booking.create');
+        Route::delete('members/{membershipId}', [PartnerTeamMemberController::class, 'destroy'])
+            ->whereNumber('membershipId')
+            ->name('partner.team.members.destroy')
+            ->middleware('throttle:booking.create');
+
+        Route::get('invitations', [PartnerTeamInvitationController::class, 'index'])
+            ->name('partner.team.invitations.index')
+            ->middleware('throttle:booking.get');
+        Route::post('invitations', [PartnerTeamInvitationController::class, 'store'])
+            ->name('partner.team.invitations.store')
+            ->middleware('throttle:partner.team.invite');
+        Route::post('invitations/{invitationId}/resend', [PartnerTeamInvitationController::class, 'resend'])
+            ->whereNumber('invitationId')
+            ->name('partner.team.invitations.resend')
+            ->middleware('throttle:partner.team.invite');
+        Route::delete('invitations/{invitationId}', [PartnerTeamInvitationController::class, 'destroy'])
+            ->whereNumber('invitationId')
+            ->name('partner.team.invitations.destroy')
+            ->middleware('throttle:partner.team.invite');
+
+        Route::get('audit', [PartnerTeamAuditController::class, 'index'])
+            ->name('partner.team.audit')
+            ->middleware('throttle:booking.get');
+    });
+
 });
+
+// OC-E1-01 mode (b): authenticated existing-user invitation acceptance sits
+// outside `partner` middleware so ineligible roles receive 409 TEAM_CANDIDATE_INELIGIBLE.
+Route::post('team/invitation-accept', [PartnerTeamInvitationController::class, 'acceptAuthenticated'])
+    ->name('partner.team.invitation-accept')
+    ->middleware(['auth:sanctum', 'throttle:booking.create']);

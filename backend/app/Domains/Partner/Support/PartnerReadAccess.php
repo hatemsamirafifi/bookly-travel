@@ -3,6 +3,7 @@
 namespace App\Domains\Partner\Support;
 
 use App\Domains\Booking\Support\BookingMessageAccess;
+use App\Domains\Partner\Exceptions\TeamApiException;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -63,6 +64,19 @@ final class PartnerReadAccess
 
         if (! self::isRestricted($user)) {
             return;
+        }
+
+        $routeName = (string) ($request->route()?->getName() ?? '');
+        if (str_starts_with($routeName, 'partner.team.')) {
+            if ($routeName === 'partner.team.members.destroy' && PartnerTeamAccess::isMembershipBoundToken($user)) {
+                return;
+            }
+
+            throw new TeamApiException(
+                403,
+                'TEAM_OWNER_ONLY',
+                'Team management requires an unrestricted partner owner credential.',
+            );
         }
 
         if (PartnerTeamAccess::isMembershipBoundToken($user)) {

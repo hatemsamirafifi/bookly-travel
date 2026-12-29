@@ -107,7 +107,8 @@ class PartnerRoleMiddleware
         ], 403);
 
         if (BookingMessageAccess::supplierRouteAbility($request->route()?->getName()) !== null
-            || PartnerFinanceSupportAccess::supplierRouteAbility($request->route()?->getName()) !== null) {
+            || PartnerFinanceSupportAccess::supplierRouteAbility($request->route()?->getName()) !== null
+            || $request->is('api/partner/team', 'api/partner/team/*', 'partner/team', 'partner/team/*')) {
             $response->headers->set('Cache-Control', 'private, no-store');
         }
 
