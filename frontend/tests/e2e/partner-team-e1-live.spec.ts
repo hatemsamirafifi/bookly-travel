@@ -47,6 +47,7 @@ async function seedAuthToken(page: Page, token: string) {
 }
 
 test.describe.serial('Phase E1-T08 Live-Backend Team & Invitation E2E (zero mocks)', () => {
+  test.skip(!process.env.E1_LIVE_FIXTURES_FILE, 'Requires disposable E1_LIVE_FIXTURES_FILE seeded by the E1-T08 live runner.');
   test.setTimeout(120_000);
 
   test('executes full owner lifecycle, public accept, role gating, immediate revocation, audit redaction, ineligible 409s, and a11y/responsive matrix', async ({ browser }) => {

@@ -18,8 +18,9 @@ use Tests\TestCase;
  *
  * Uses committed rows over a direct PDO connection (outside RefreshDatabase) and
  * parallel PHP worker processes launched via proc_open behind a shared start-gate
- * file. Cross-process idempotency cache races use the disposable Redis server
- * (`bookly-test-redis`). Every scenario executes at least 3 repetitions.
+ * file. Cross-process idempotency cache races use the shared `file` cache store
+ * (zero external Redis dependency, matching GitHub Actions CI). Every scenario
+ * executes at least 3 repetitions.
  */
 class PhaseE1ConcurrencyTest extends TestCase
 {
@@ -428,10 +429,8 @@ class PhaseE1ConcurrencyTest extends TestCase
             'DB_DATABASE' => (string) config('database.connections.pgsql.database'),
             'DB_USERNAME' => (string) config('database.connections.pgsql.username'),
             'DB_PASSWORD' => (string) config('database.connections.pgsql.password'),
-            'CACHE_STORE' => 'redis',
-            'REDIS_CLIENT' => 'phpredis',
-            'REDIS_HOST' => (string) (getenv('REDIS_HOST') ?: 'bookly-test-redis'),
-            'REDIS_PORT' => (string) (getenv('REDIS_PORT') ?: '6379'),
+            'CACHE_STORE' => 'file',
+            'CACHE_PREFIX' => 'e1-race-' . $suffix . '-',
             'MAIL_MAILER' => 'array',
             'QUEUE_CONNECTION' => 'sync',
             'SCOUT_DRIVER' => 'collection',

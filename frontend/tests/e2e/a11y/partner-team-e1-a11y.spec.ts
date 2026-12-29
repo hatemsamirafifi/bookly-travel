@@ -229,9 +229,10 @@ test.describe('Phase E1-T07 Team Management & Invitation Acceptance a11y/respons
     await stubPartnerTeamApi(page, OWNER_USER);
 
     for (const locale of ['en', 'es', 'it'] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`/${locale}/partner/team`);
       await expect(page.locator('main#main-content')).toBeVisible();
-      await expect(page.getByText('Elena Owner').first()).toBeVisible();
+      await expect(page.locator('tbody tr', { hasText: 'Elena Owner' })).toBeVisible();
 
       for (const vp of VIEWPORTS) {
         await page.setViewportSize(vp);
