@@ -5,6 +5,7 @@ import { PartnerAuthGuard } from '@/components/auth/PartnerAuthGuard';
 import { PartnerSidebar } from '@/components/partner/layout/PartnerSidebar';
 import { PartnerHeader } from '@/components/partner/layout/PartnerHeader';
 import { MobileDrawer } from '@/components/partner/layout/MobileDrawer';
+import { PartnerRouteGate } from '@/components/partner/layout/PartnerRouteGate';
 import { useTranslations } from 'next-intl';
 import { Container } from '@/components/ui/Container';
 
@@ -52,7 +53,9 @@ export default function PartnerLayout({
             role="main"
             aria-label={nav('skipToContent')}
           >
-            <Container className="px-0">{children}</Container>
+            <Container className="px-0">
+              <PartnerRouteGate>{children}</PartnerRouteGate>
+            </Container>
           </main>
         </div>
       </div>

@@ -24,7 +24,7 @@ final class ActionCenterController
         $data['messages'] = BookingMessageAccess::allows($user, BookingMessageAccess::READ)
             ? ['unread_count' => $messaging->unreadCount(BookingMessageAccess::SUPPLIER, $user->id, $partner->id)]
             : null;
-        $data['reviews'] = ReviewResponderAccess::allows($user, $partner)
+        $data['reviews'] = ReviewResponderAccess::allowsRead($user, $partner)
             ? ['unanswered_visible_count' => $service->unansweredVisibleReviewCount($partner)]
             : null;
         if (! $isOwner) {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PartnerTeamContext } from '@/types/partner-team';
 import {
   loginSchema,
   registerSchema,
@@ -23,6 +24,7 @@ export interface User {
   emailVerified: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  partnerTeam?: PartnerTeamContext | null;
 }
 
 export interface AuthResponse {
@@ -39,6 +41,7 @@ export interface UserApiType {
   email_verified: boolean;
   created_at: string;
   last_login_at: string | null;
+  partner_team?: PartnerTeamContext | null;
 }
 
 interface AuthApiResponse {
@@ -58,6 +61,7 @@ function mapUserApiToUser(apiUser: UserApiType): User {
     emailVerified: apiUser.email_verified,
     createdAt: apiUser.created_at,
     lastLoginAt: apiUser.last_login_at,
+    partnerTeam: apiUser.partner_team ?? null,
   };
 }
 

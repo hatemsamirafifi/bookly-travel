@@ -1,48 +1,71 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { Banknote, MessageSquare } from 'lucide-react';
+import { Banknote, MessageSquare, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { useAuth } from '@/lib/hooks/useAuth';
+import { resolvePartnerNavigation } from '@/lib/partner-team/capabilities';
+import type { PartnerTeamNavigation } from '@/types/partner-team';
 
 interface PartnerSidebarProps {
   onNavigate?: () => void;
 }
 
-const navItems = [
+interface PartnerNavItem {
+  key: string;
+  href: string;
+  navKey: keyof PartnerTeamNavigation;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const navItems: PartnerNavItem[] = [
   {
     key: 'dashboard',
     href: '/partner',
+    navKey: 'dashboard',
     icon: DashboardIcon,
   },
   {
     key: 'tours',
     href: '/partner/tours',
+    navKey: 'tours',
     icon: ToursIcon,
   },
   {
     key: 'bookings',
     href: '/partner/bookings',
+    navKey: 'bookings',
     icon: BookingsIcon,
   },
   {
     key: 'bookingMessages',
     href: '/partner/booking-messages',
+    navKey: 'booking_messages',
     icon: MessageSquare,
   },
   {
     key: 'finance',
     href: '/partner/finance',
+    navKey: 'finance',
     icon: Banknote,
   },
   {
     key: 'reviews',
     href: '/partner/reviews',
+    navKey: 'reviews',
     icon: ReviewsIcon,
+  },
+  {
+    key: 'team',
+    href: '/partner/team',
+    navKey: 'team',
+    icon: Users,
   },
   {
     key: 'profile',
     href: '/partner/profile',
+    navKey: 'profile',
     icon: ProfileIcon,
   },
 ];
@@ -91,7 +114,12 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
   const pathname = usePathname();
   const locale = pathname.split('/')[1];
   const t = useTranslations('partner.nav');
+  const teamT = useTranslations('partner.team');
   const messagesT = useTranslations('bookingMessages');
+  const { user } = useAuth();
+  const navigation = resolvePartnerNavigation(user?.partnerTeam);
+  const visibleItems = navItems.filter((item) => navigation[item.navKey]);
+  const currentRole = user?.partnerTeam?.role;
 
   const isActive = (href: string) => {
     // Strip locale prefix — pathname includes /en/, /es/, /it/ but the nav
@@ -100,6 +128,9 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
     const path = pathname.replace(/^\/(en|es|it)/, '');
     if (href === '/partner') {
       return path === href || path === `${href}/`;
+    }
+    if (href === '/partner/team') {
+      return path.startsWith('/partner/team') || path.startsWith('/partner/settings/team');
     }
     return path.startsWith(href);
   };
@@ -117,7 +148,7 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
 
       <div className="flex-1 overflow-y-auto px-3 py-2">
         <ul className="space-y-1">
-          {navItems.map((item) => {
+          {visibleItems.map((item) => {
             const active = isActive(item.href);
             return (
               <li key={item.key}>
@@ -126,7 +157,7 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
                   onClick={onNavigate}
                   aria-current={active ? 'page' : undefined}
                   className={[
-                    'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors motion-reduce:transition-none',
+                    'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
                     active
                       ? 'bg-accent text-primary'
                       : 'text-text-on-dark hover:bg-surface/10 hover:text-text-inverse',
@@ -141,8 +172,15 @@ export function PartnerSidebar({ onNavigate }: PartnerSidebarProps) {
         </ul>
       </div>
 
-      <div className="border-t border-white/10 px-3 py-4">
-        <p className="px-3 text-xs text-gray-400">
+      <div className="border-t border-white/10 px-3 py-4 space-y-2">
+        {currentRole && (
+          <p className="px-3">
+            <span className="inline-flex items-center rounded-full border border-accent/40 bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
+              {teamT(`roles.${currentRole}`)}
+            </span>
+          </p>
+        )}
+        <p className="px-3 text-xs text-text-on-dark">
           {t('version', { defaultValue: 'v0.1.0' })}
         </p>
       </div>

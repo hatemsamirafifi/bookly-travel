@@ -7,6 +7,7 @@ use App\Domains\Admin\Models\AdminRole;
 use App\Domains\Blog\Models\AuthorProfile;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Models\PartnerMembership;
 use App\Domains\Reviews\Models\Review;
 use App\Domains\Wishlist\Models\Wishlist;
 use Database\Factories\UserFactory;
@@ -135,6 +136,16 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function partner()
     {
         return $this->hasOne(Partner::class);
+    }
+
+    /**
+     * Partner team membership bound to this user (E1).
+     *
+     * @return HasOne<PartnerMembership, $this>
+     */
+    public function partnerMembership(): HasOne
+    {
+        return $this->hasOne(PartnerMembership::class);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Domains\Admin\Services\GovernanceAuditService;
 use App\Domains\Admin\Services\TourPublicationGuardService;
 use App\Domains\Partner\Exceptions\TourRevisionException;
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Models\PartnerMembership;
 use App\Domains\Partner\Requests\TourContentRules;
 use App\Domains\Search\Services\TourPublicCacheService;
 use App\Enums\TourStatus;
@@ -1852,7 +1853,48 @@ class TourRevisionService
 
         $partner = Partner::query()->where('user_id', $actorId)->first();
 
-        if ($partner === null || (int) $partner->id !== (int) $locked->partner_id) {
+        if ($partner !== null) {
+            if ((int) $partner->id !== (int) $locked->partner_id) {
+                throw new NotFoundHttpException('Tour not found.');
+            }
+
+            $actor = User::query()->find($actorId);
+
+            if ($actor === null || $actor->role !== 'partner' || ($actor->status ?? 'active') !== 'active') {
+                throw new AccessDeniedHttpException('Partner account is not eligible for content mutations.');
+            }
+
+            $status = $partner->onboarding_status;
+            if ($status === 'incomplete') {
+                $status = 'pending';
+            }
+
+            if (! (($status === 'approved' || $status === 'complete') && (bool) $partner->is_active)) {
+                throw new AccessDeniedHttpException('Partner account is not approved for content mutations.');
+            }
+
+            return;
+        }
+
+        // Delegated staff membership path (E1-T05): staff users with no shadow
+        // `partners` row can mutate content for their own partner's tours when
+        // they hold an active catalog membership with partner:tours:write.
+        $membership = PartnerMembership::query()
+            ->where('partner_id', $locked->partner_id)
+            ->where('user_id', $actorId)
+            ->first();
+
+        if ($membership === null) {
+            throw new NotFoundHttpException('Tour not found.');
+        }
+
+        if (! $membership->isActive() || $membership->role !== PartnerMembership::ROLE_CATALOG) {
+            throw new AccessDeniedHttpException('Partner membership is not eligible for content mutations.');
+        }
+
+        $partner = Partner::query()->whereKey($locked->partner_id)->first();
+
+        if ($partner === null) {
             throw new NotFoundHttpException('Tour not found.');
         }
 

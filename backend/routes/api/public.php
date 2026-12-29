@@ -10,6 +10,7 @@ use App\Domains\Booking\Controllers\Public\VoucherRetirementController;
 use App\Domains\CMS\Controllers\Public\StaticPageController;
 use App\Domains\Partner\Controllers\Public\PartnerInvitationController;
 use App\Domains\Partner\Controllers\Public\PartnerRegistrationController;
+use App\Domains\Partner\Controllers\Public\PublicTeamInvitationController;
 use App\Domains\Payment\Controllers\Public\DeterministicPaymentController;
 use App\Domains\Payment\Controllers\Public\StripeWebhookController;
 use App\Domains\Reviews\Controllers\Public\ReviewController;
@@ -269,4 +270,16 @@ Route::prefix('blog')->group(function () {
 */
 Route::prefix('pages')->middleware('throttle:blog')->group(function () {
     Route::get('{slug}', [StaticPageController::class, 'show']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Partner Team Invitation Routes (Spec 031, Phase E1-T06)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('team-invitations')->middleware('throttle:auth')->group(function () {
+    Route::get('{token}', [PublicTeamInvitationController::class, 'show'])
+        ->name('public.team-invitations.show');
+    Route::post('{token}/accept', [PublicTeamInvitationController::class, 'accept'])
+        ->name('public.team-invitations.accept');
 });

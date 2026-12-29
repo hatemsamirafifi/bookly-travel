@@ -786,7 +786,8 @@
       "sidebarLabel": "Navigazione cruscotto partner",
       "appName": "Bookly",
       "version": "v0.1.0",
-      "finance": "Finanze"
+      "finance": "Finanze",
+      "team": "Team"
     },
     "dashboard": {
       "metaTitle": "Cruscotto Partner | Bookly",
@@ -1948,6 +1949,181 @@
         "rateLimited": "Troppe richieste di supporto inviate. Attendi e riprova.",
         "generic": "Impossibile completare la richiesta di supporto in questo momento. Riprova."
       }
+    },
+    "team": {
+      "title": "Gestione Team",
+      "subtitle": "Invita membri dello staff, gestisci ruoli con privilegio minimo, revoca sessioni e consulta il registro di audit del team.",
+      "tabsLabel": "Sezioni gestione team",
+      "tabs": {
+        "members": "Membri",
+        "invitations": "Inviti",
+        "audit": "Registro audit"
+      },
+      "caps": {
+        "activeStaffLabel": "Staff attivo",
+        "pendingInvitationsLabel": "Inviti in sospeso"
+      },
+      "roles": {
+        "owner": "Proprietario",
+        "catalog": "Catalogo",
+        "booking": "Prenotazioni",
+        "finance": "Finanza",
+        "marketing": "Marketing",
+        "read_only": "Sola lettura"
+      },
+      "roleDescriptions": {
+        "owner": "Accesso completo all’organizzazione inclusa gestione team, onboarding Stripe e riepilogo finanziario legacy.",
+        "catalog": "Leggere la dashboard, visualizzare e gestire tour, bozze, prezzi, media e disponibilità.",
+        "booking": "Leggere la dashboard, visualizzare e aggiornare prenotazioni, gestire messaggi e richieste di supporto.",
+        "finance": "Accesso in sola lettura ai riepiloghi finanziari B6 e allo stato Stripe. Dati personali delle prenotazioni e onboarding Stripe negati.",
+        "marketing": "Leggere la dashboard, visualizzare i tour e leggere o rispondere alle recensioni dei viaggiatori.",
+        "read_only": "Accesso in sola lettura a dashboard, tour, prenotazioni e recensioni senza permessi di modifica."
+      },
+      "statuses": {
+        "active": "Attivo",
+        "suspended": "Sospeso"
+      },
+      "invitationStatuses": {
+        "pending": "In attesa",
+        "accepted": "Accettato",
+        "cancelled": "Annullato",
+        "expired": "Scaduto"
+      },
+      "locales": {
+        "en": "Inglese",
+        "es": "Spagnolo",
+        "it": "Italiano"
+      },
+      "actions": {
+        "inviteMember": "Invita membro",
+        "changeRole": "Cambia ruolo",
+        "suspend": "Sospendi",
+        "reactivate": "Riattiva",
+        "remove": "Rimuovi",
+        "resend": "Reinvia",
+        "cancelInvite": "Annulla",
+        "retry": "Riprova",
+        "loadMore": "Carica altri",
+        "loadingMore": "Caricamento…",
+        "close": "Chiudi finestra",
+        "cancel": "Annulla",
+        "done": "Fatto"
+      },
+      "denied": {
+        "title": "Accesso limitato",
+        "body": "Non disponi delle autorizzazioni necessarie per visualizzare questa pagina con il tuo ruolo partner attuale.",
+        "unauthorizedTitle": "Accesso richiesto",
+        "unauthorizedBody": "La sessione è assente o è stata revocata. Effettua nuovamente l’accesso.",
+        "notFoundTitle": "Risorsa non disponibile",
+        "notFoundBody": "La risorsa richiesta non è stata trovata o non è disponibile per il tuo account.",
+        "backHome": "Torna allo spazio consentito"
+      },
+      "members": {
+        "loading": "Caricamento membri del team…",
+        "errorTitle": "Impossibile caricare i membri del team",
+        "errorBody": "Si è verificato un problema durante il caricamento del team. Riprova.",
+        "empty": "Nessun membro del team trovato.",
+        "capSummary": "Staff attivo: {current} su {max}",
+        "ownerProtected": "Proprietario principale (protetto)",
+        "reasonLabel": "Motivo",
+        "columns": {
+          "member": "Membro",
+          "role": "Ruolo",
+          "status": "Stato",
+          "joined": "Iscrizione (UTC)",
+          "actions": "Azioni"
+        },
+        "roleUpdated": "Ruolo aggiornato. Tutte le sessioni attive di questo membro sono state revocate.",
+        "suspendedSuccess": "Membro sospeso. Tutte le sessioni attive sono state revocate.",
+        "reactivatedSuccess": "Membro riattivato. Deve accedere nuovamente per ottenere una nuova sessione.",
+        "removedSuccess": "Membro rimosso e tutte le sessioni attive revocate.",
+        "suspendReasonRequired": "Inserisci un motivo di sospensione compreso tra 1 e 255 caratteri."
+      },
+      "dialogs": {
+        "changeRoleTitle": "Cambia ruolo del membro",
+        "roleRevocationNotice": "La modifica del ruolo revoca immediatamente tutti i token attivi e disconnette questo membro.",
+        "confirmRole": "Salva ruolo",
+        "suspendTitle": "Sospendi membro del team",
+        "suspendRevocationNotice": "La sospensione revoca immediatamente tutti i token attivi e blocca l’accesso al portale.",
+        "suspendReasonLabel": "Motivo della sospensione",
+        "suspendReasonPlaceholder": "Spiega brevemente perché l’accesso viene sospeso (1–255 caratteri)",
+        "confirmSuspend": "Sospendi membro",
+        "removeTitle": "Rimuovi membro del team",
+        "removeNotice": "La rimozione elimina definitivamente l’appartenenza e revoca tutti i token attivi. Per rientrare sarà necessario un nuovo invito.",
+        "confirmRemove": "Rimuovi membro"
+      },
+      "invitations": {
+        "loading": "Caricamento inviti…",
+        "errorTitle": "Impossibile caricare gli inviti",
+        "errorBody": "Si è verificato un problema durante il caricamento degli inviti. Riprova.",
+        "empty": "Nessun invito presente.",
+        "capSummary": "Inviti in sospeso: {current} su {max}",
+        "capReachedNotice": "Hai raggiunto il limite massimo di membri o inviti in sospeso (25). Rimuovi un membro o annulla un invito per invitarne un altro.",
+        "expiresLabel": "Scade {date}",
+        "resendsLabel": "Reinviati: {count}",
+        "resentSuccess": "Invito reinviato con link e data di scadenza aggiornati.",
+        "cancelledSuccess": "Invito annullato."
+      },
+      "inviteModal": {
+        "title": "Invita un membro del team",
+        "subtitle": "Invia un link di invito con ruolo assegnato valido per 7 giorni.",
+        "emailLabel": "Indirizzo email",
+        "emailPlaceholder": "collega@azienda.com",
+        "emailInvalid": "Inserisci un indirizzo email valido.",
+        "roleLabel": "Ruolo",
+        "localeLabel": "Lingua email",
+        "expiryHint": "I link di invito scadono dopo 7 giorni. Il ruolo Proprietario non può essere delegato.",
+        "submit": "Invia invito",
+        "submitting": "Invio in corso…",
+        "createdTitle": "Invito creato e messo in coda per l’invio email",
+        "oneTimeNotice": "Copia ora questo link monouso se desideri condividerlo direttamente. Per sicurezza non verrà più mostrato.",
+        "acceptUrlLabel": "Link di invito monouso",
+        "copy": "Copia link",
+        "copied": "Copiato",
+        "createdToast": "Invito creato ed email in coda.",
+        "replayNotice": "Restituito l’invito in sospeso esistente per questa chiave di richiesta."
+      },
+      "audit": {
+        "loading": "Caricamento registro di audit…",
+        "errorTitle": "Impossibile caricare il registro di audit",
+        "errorBody": "Si è verificato un problema durante il caricamento degli eventi di audit. Riprova.",
+        "empty": "Nessun evento di audit registrato.",
+        "redactionNotice": "Per sicurezza, token, hash, email e motivi di sospensione non vengono mai salvati nei record di audit.",
+        "before": "Prima",
+        "after": "Dopo",
+        "actions": {
+          "partner_member_invited": "Membro invitato",
+          "partner_member_reinvited": "Invito reinviato",
+          "partner_member_invite_cancelled": "Invito annullato",
+          "partner_member_invite_expired": "Invito scaduto",
+          "partner_member_invite_accepted": "Invito accettato",
+          "partner_member_role_changed": "Ruolo membro modificato",
+          "partner_member_suspended": "Membro sospeso",
+          "partner_member_reactivated": "Membro riattivato",
+          "partner_member_removed": "Membro rimosso",
+          "partner_member_tokens_revoked": "Sessioni membro revocate",
+          "partner_member_owner_backfill": "Appartenenza proprietario migrata"
+        }
+      },
+      "errors": {
+        "ownerInvariant": "L’appartenenza del proprietario principale non può essere modificata, sospesa o rimossa.",
+        "inviteDuplicate": "Esiste già un invito in sospeso per questo indirizzo email.",
+        "candidateIneligible": "Questo account non è idoneo per entrare nel team (account admin, viaggiatore, proprietario o staff esistente non possono essere aggiunti).",
+        "pendingLimit": "Raggiunto il limite massimo di 25 inviti in sospeso.",
+        "memberLimit": "Raggiunto il limite massimo di 25 membri dello staff attivi.",
+        "idempotencyConflict": "Questa chiave di invio è in conflitto con una bozza diversa. Riprova.",
+        "inviteNotPending": "Solo gli inviti in sospeso possono essere modificati.",
+        "inviteNotFound": "Invito non trovato.",
+        "memberNotFound": "Membro del team non trovato.",
+        "resendLimit": "Raggiunto il limite massimo di reinvii per questo invito.",
+        "conflict": "La richiesta è in conflitto con lo stato attuale del team. Aggiorna e riprova.",
+        "validation": "Controlla i dati inseriti e riprova.",
+        "rateLimited": "Troppe richieste. Attendi un momento e riprova.",
+        "serviceUnavailable": "La registrazione di audit non è temporaneamente disponibile; nessuna modifica salvata.",
+        "unauthorized": "La sessione è scaduta. Accedi nuovamente.",
+        "forbidden": "La gestione del team richiede l’account del proprietario principale.",
+        "generic": "Si è verificato un errore. Riprova."
+      }
     }
   },
   "admin": {
@@ -2154,5 +2330,56 @@
     "timezone": "Fuso orario della prenotazione",
     "instructions": "Istruzioni per i viaggiatori",
     "unavailable": "Per questa prenotazione non sono disponibili informazioni su incontro e prelievo."
+  },
+  "teamInvite": {
+    "loading": "Verifica invito in corso…",
+    "title": "Invito al Team",
+    "subtitle": "Sei stato invitato a unirti a {company} su Bookly.",
+    "invalidTitle": "Invito non disponibile",
+    "invalidBody": "Questo link di invito non è valido, è scaduto, è stato annullato o è già stato utilizzato.",
+    "backHome": "Vai alla home",
+    "preview": {
+      "organizationLabel": "Organizzazione",
+      "roleLabel": "Ruolo proposto",
+      "permissionsLabel": "Riepilogo accessi",
+      "expiresLabel": "Scade (UTC)"
+    },
+    "existingAccount": {
+      "title": "Account esistente rilevato",
+      "body": "Esiste già un account per l’indirizzo email invitato. Accedi con quell’account per accettare l’invito.",
+      "signInButton": "Accedi per accettare"
+    },
+    "authenticated": {
+      "signedInAs": "Connesso come",
+      "acceptButton": "Accetta invito",
+      "submitting": "Accettazione…",
+      "signOut": "Esci"
+    },
+    "form": {
+      "nameLabel": "Nome completo",
+      "nameRequired": "Inserisci il tuo nome completo.",
+      "passwordLabel": "Crea password",
+      "passwordHint": "Usa almeno 8 caratteri con maiuscole, minuscole e un numero.",
+      "passwordPolicy": "La password deve contenere almeno 8 caratteri, con maiuscole, minuscole e un numero.",
+      "confirmPasswordLabel": "Conferma password",
+      "passwordMismatch": "Le password non corrispondono.",
+      "localeLabel": "Lingua preferita",
+      "submit": "Crea account e unisciti al team",
+      "submitting": "Accesso al team…",
+      "alreadyHaveAccount": "Hai già un account?"
+    },
+    "errors": {
+      "candidateIneligible": "Questo account non è idoneo ad accettare l’invito.",
+      "candidateIneligibleHint": "Gli account amministratore, viaggiatore, proprietario partner e membro esistente non possono essere convertiti né avere più appartenenze. Esci e usa un account idoneo o contatta il proprietario.",
+      "emailExists": "Esiste già un account con questa email. Accedi per accettare.",
+      "partnerBlocked": "Questa organizzazione partner non accetta attualmente nuovi membri.",
+      "memberLimit": "Questa organizzazione partner ha raggiunto il limite massimo di 25 membri attivi.",
+      "notPending": "Questo invito non è più in sospeso.",
+      "invalid": "Questo link di invito non è valido, è scaduto, è stato annullato o è già stato utilizzato.",
+      "validation": "Controlla i dati e riprova.",
+      "rateLimited": "Troppi tentativi. Attendi un momento e riprova.",
+      "serviceUnavailable": "Il servizio è temporaneamente non disponibile. Riprova tra poco.",
+      "generic": "Impossibile accettare questo invito. Riprova."
+    }
   }
 }

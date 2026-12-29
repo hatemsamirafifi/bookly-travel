@@ -75,7 +75,7 @@ final class BookingMessaging
     public function history(User $user, string $actor, ?int $partnerId, string $reference, ?int $before): array
     {
         $booking = $this->owned($actor, $user->id, $partnerId, $reference);
-        $conversation = $this->conversation($booking, $actor, $user->id);
+        $conversation = $this->conversation($booking, $actor, $user->id, $partnerId);
         $query = $conversation?->messages()->with('sender:id,name');
 
         if ($before !== null) {
@@ -102,7 +102,7 @@ final class BookingMessaging
         try {
             return DB::transaction(function () use ($user, $actor, $partnerId, $reference, $key, $body): array {
                 $booking = $this->owned($actor, $user->id, $partnerId, $reference, lock: true);
-                $conversation = $this->conversation($booking, $actor, $user->id);
+                $conversation = $this->conversation($booking, $actor, $user->id, $partnerId);
                 if (in_array($booking->status, Access::HISTORY_STATES, true) && ! in_array($booking->status, Access::OPEN_STATES, true)) {
                     abort_unless(Access::allows($user, Access::READ), 403);
                 }
@@ -122,7 +122,7 @@ final class BookingMessaging
                 $conversation ??= BookingConversation::create([
                     'booking_id' => $booking->id,
                     'traveler_user_id' => $actor === Access::TRAVELER ? $user->id : $recipient->id,
-                    'supplier_user_id' => $actor === Access::SUPPLIER ? $user->id : $recipient->id,
+                    'supplier_user_id' => $actor === Access::SUPPLIER ? Access::supplierParticipantUserId($user->id, $partnerId) : $recipient->id,
                 ]);
 
                 $message = $conversation->messages()->create([
@@ -148,7 +148,7 @@ final class BookingMessaging
     {
         return DB::transaction(function () use ($user, $actor, $partnerId, $reference, $messageId): int {
             $booking = $this->owned($actor, $user->id, $partnerId, $reference, lock: true);
-            $conversation = $this->conversation($booking, $actor, $user->id);
+            $conversation = $this->conversation($booking, $actor, $user->id, $partnerId);
             abort_unless($conversation?->messages()->where('sender_type', '!=', $actor)->whereKey($messageId)->exists(), 404);
             $column = $actor . '_read_id';
             if ($messageId > (int) $conversation->getAttribute($column)) {
@@ -163,7 +163,7 @@ final class BookingMessaging
     {
         return DB::transaction(function () use ($user, $actor, $partnerId, $reference, $messageId, $reason): array {
             $booking = $this->owned($actor, $user->id, $partnerId, $reference, lock: true);
-            $conversation = $this->conversation($booking, $actor, $user->id);
+            $conversation = $this->conversation($booking, $actor, $user->id, $partnerId);
             abort_unless($conversation?->messages()->where('sender_type', '!=', $actor)->whereKey($messageId)->exists(), 404);
             $report = BookingMessageReport::firstOrCreate(['message_id' => $messageId, 'reporter_type' => $actor], [
                 'reporter_user_id' => $user->id,
@@ -186,11 +186,13 @@ final class BookingMessaging
         return ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
     }
 
-    private function conversation(Booking $booking, string $actor, int $userId): ?BookingConversation
+    private function conversation(Booking $booking, string $actor, int $userId, ?int $partnerId = null): ?BookingConversation
     {
+        $expectedUserId = $actor === Access::SUPPLIER ? Access::supplierParticipantUserId($userId, $partnerId) : $userId;
+
         $conversation = BookingConversation::query()->where('booking_id', $booking->id)->first();
         if ($conversation !== null) {
-            abort_unless((int) $conversation->getAttribute($actor . '_user_id') === $userId
+            abort_unless((int) $conversation->getAttribute($actor . '_user_id') === $expectedUserId
                 && $conversation->traveler_user_id === (int) $booking->traveler_id
                 && in_array($booking->status, Access::HISTORY_STATES, true), 404);
         }

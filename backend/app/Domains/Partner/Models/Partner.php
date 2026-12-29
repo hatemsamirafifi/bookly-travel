@@ -126,6 +126,18 @@ class Partner extends Model
         return $this->hasOne(PartnerSettings::class);
     }
 
+    /** @return HasMany<PartnerMembership, $this> */
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(PartnerMembership::class);
+    }
+
+    /** @return HasMany<PartnerMemberInvitation, $this> */
+    public function memberInvitations(): HasMany
+    {
+        return $this->hasMany(PartnerMemberInvitation::class);
+    }
+
     public function notifications(): HasMany
     {
         return $this->hasMany(Notification::class);

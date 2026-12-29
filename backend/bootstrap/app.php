@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Partner\Exceptions\TeamApiException;
 use App\Domains\Partner\Middleware\PartnerRoleMiddleware;
 use App\Http\Middleware\AdminPermissionMiddleware;
 use App\Http\Middleware\RateLimitSearchMiddleware;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withProviders([
@@ -79,6 +81,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 'api/partner/bookings/*/finance',
                 'api/partner/bookings/*/support-requests',
                 'api/partner/bookings/*/support-requests/*',
+                'api/partner/team',
+                'api/partner/team/*',
+                'api/public/team-invitations/*',
                 'api/public/traveler/booking-messages',
                 'api/public/traveler/bookings/*/messages',
                 'api/public/traveler/bookings/*/messages/*',
@@ -108,6 +113,21 @@ $app = Application::configure(basePath: dirname(__DIR__))
             if ($exception instanceof ValidationException
                 || $exception instanceof HttpResponseException) {
                 return;
+            }
+
+            if ($exception instanceof TeamApiException) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'error_code' => $exception->errorCode,
+                ], $exception->getStatusCode(), $exception->getHeaders());
+            }
+
+            if ($exception instanceof ServiceUnavailableHttpException
+                && $request->is('api/partner/team', 'api/partner/team/*', 'api/public/team-invitations/*')) {
+                return response()->json([
+                    'message' => 'The team governance audit entry could not be recorded.',
+                    'error_code' => 'TEAM_AUDIT_INSECURE_WRITE',
+                ], 503, $exception->getHeaders());
             }
 
             $status = $exception instanceof HttpExceptionInterface

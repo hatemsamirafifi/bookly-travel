@@ -3,6 +3,7 @@
 namespace App\Domains\Partner\Support;
 
 use App\Domains\Booking\Support\BookingMessageAccess;
+use App\Domains\Partner\Exceptions\TeamApiException;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -31,6 +32,7 @@ final class PartnerReadAccess
             || $user->tokenCan(self::AUDIT)
             || BookingMessageAccess::hasScopedAbility($user)
             || PartnerFinanceSupportAccess::hasScopedAbility($user)
+            || PartnerTeamAccess::hasScopedAbility($user)
         );
     }
 
@@ -39,7 +41,9 @@ final class PartnerReadAccess
         $user = $request->user();
 
         return ! self::isRestricted($user)
-            || ($user->tokenCan(self::READ_ONLY) && $user->tokenCan($ability));
+            || ($user->tokenCan(self::READ_ONLY) && $user->tokenCan($ability))
+            || (PartnerTeamAccess::isMembershipBoundToken($user)
+                && PartnerTeamAccess::allows($user, $ability));
     }
 
     public static function authorizeRoute(Request $request, User $user): void
@@ -59,6 +63,26 @@ final class PartnerReadAccess
         }
 
         if (! self::isRestricted($user)) {
+            return;
+        }
+
+        $routeName = (string) ($request->route()?->getName() ?? '');
+        if (str_starts_with($routeName, 'partner.team.')) {
+            if ($routeName === 'partner.team.members.destroy' && PartnerTeamAccess::isMembershipBoundToken($user)) {
+                return;
+            }
+
+            throw new TeamApiException(
+                403,
+                'TEAM_OWNER_ONLY',
+                'Team management requires an unrestricted partner owner credential.',
+            );
+        }
+
+        if (PartnerTeamAccess::isMembershipBoundToken($user)) {
+            $teamAbility = PartnerTeamAccess::requiredRouteAbility($request);
+            abort_unless($teamAbility !== null && PartnerTeamAccess::allows($user, $teamAbility), 403);
+
             return;
         }
 
