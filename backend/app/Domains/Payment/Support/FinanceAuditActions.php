@@ -35,6 +35,16 @@ final class FinanceAuditActions
 
     public const RECONCILIATION_EXCEPTION_OPENED = 'finance.reconciliation.exception_opened';
 
+    public const STATEMENT_DRAFT_GENERATED = 'finance.statement.draft_generated';
+
+    public const STATEMENT_HELD_DISCREPANCY = 'finance.statement.held_discrepancy';
+
+    public const STATEMENT_ISSUED = 'finance.statement.issued';
+
+    public const STATEMENT_CORRECTION_ISSUED = 'finance.statement.correction_issued';
+
+    public const STATEMENT_EXPORTED = 'finance.statement.exported';
+
     /** @var list<string> */
     public const ALL = [
         self::COMMISSION_RULE_CREATED,
@@ -47,6 +57,11 @@ final class FinanceAuditActions
         self::LEDGER_REVERSAL_POSTED,
         self::SETTLEMENT_OBJECT_INGESTED,
         self::RECONCILIATION_EXCEPTION_OPENED,
+        self::STATEMENT_DRAFT_GENERATED,
+        self::STATEMENT_HELD_DISCREPANCY,
+        self::STATEMENT_ISSUED,
+        self::STATEMENT_CORRECTION_ISSUED,
+        self::STATEMENT_EXPORTED,
     ];
 
     public static function isValid(string $action): bool

@@ -39,6 +39,8 @@ use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\CommissionRule;
 use App\Domains\Payment\Models\FinancialReconciliationException;
 use App\Domains\Payment\Models\PartnerPerformanceTier;
+use App\Domains\Payment\Models\SettlementStatement;
+use App\Domains\Payment\Models\SettlementStatementLine;
 use App\Domains\Payment\Models\StripeSettlementObject;
 use App\Domains\Payment\Models\StripeWebhookEvent;
 use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
@@ -157,6 +159,8 @@ class AppServiceProvider extends ServiceProvider
             'supplier_earning_ledger_entry' => SupplierEarningLedgerEntry::class,
             'stripe_settlement_object' => StripeSettlementObject::class,
             'financial_reconciliation_exception' => FinancialReconciliationException::class,
+            'settlement_statement' => SettlementStatement::class,
+            'settlement_statement_line' => SettlementStatementLine::class,
         ]);
 
         // Register rate limiters so they are available during testing

@@ -73,6 +73,8 @@ class SettlementStatement extends Model
 
     public const STATUS_SUPERSEDED = 'superseded';
 
+    public const ISSUANCE_STATE_HELD_DISCREPANCY = 'held_discrepancy';
+
     public const STATUSES = [
         self::STATUS_DRAFT,
         self::STATUS_ISSUED,
@@ -181,6 +183,18 @@ class SettlementStatement extends Model
         });
 
         static::deleting(fn () => false);
+    }
+
+    public function isHeldForDiscrepancy(): bool
+    {
+        return $this->status === self::STATUS_DRAFT && (bool) $this->has_open_discrepancies;
+    }
+
+    public function effectiveIssuanceState(): string
+    {
+        return $this->isHeldForDiscrepancy()
+            ? self::ISSUANCE_STATE_HELD_DISCREPANCY
+            : $this->status;
     }
 
     /** @return BelongsTo<Partner, $this> */

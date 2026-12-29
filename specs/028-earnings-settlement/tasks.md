@@ -16,7 +16,7 @@
 | **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | **Done** — Precedence resolver, overlap lock, prospective tiers, integer BCMath & OC-F-03 refund math, `BookingCommissionSnapshotService`, `CreatePaymentIntentAction` hook, audit writer |
 | **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | **Done** — `SupplierEarningsLedgerService`, `SupplierEarningsProjectionService`, `LedgerService` prospective hook, `OC-F-03` cumulative zero-residual partial refunds, `OC-F-07` cutover guard |
 | **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | **Done** — Separate `STRIPE_CONNECT_WEBHOOK_SECRET` route, `StripeSettlementIngestionService`, `FinancialReconciliationService`, monotonic status guards, 4-stage ledger postings |
-| **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | Watermark generator, `issued` lock, `v+1` adjustments, PDF + safe CSV (+ optional XLSX) |
+| **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | **Done** — `SettlementStatementService`, `SettlementStatementExportService` (PDF via `barryvdh/laravel-dompdf` + safe CSV; XLSX deferred), UTC day-1/day-5 schedules |
 | **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | All `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII contract |
 | **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | 6 Filament resources, new flags/roles, Maker/Checker enforcement, fix broken `FinancialOverviewService` |
 | **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
@@ -72,9 +72,10 @@
 - **Exit Criteria:** `AC-F-02`, `AC-F-06`, `AC-F-07`, `AC-F-14` verified via `PhaseFStripeSettlementReconciliationTest` on disposable PostgreSQL 15.
 
 ### F-T06 — F4 Monthly Settlement Statements & Governed Exports
-- **Objective:** Implement `SettlementStatementService` (ledger-watermark generator partitioned by `(partner_id, currency, period_year, period_month)`, draft discrepancy hold, immutable `issued` lock + `content_sha256`, `version + 1` adjustment/credit documents) and export generators (PDF via `barryvdh/laravel-dompdf`, streaming RFC 4180 CSV with formula-injection neutralization, optional XLSX only if `OC-F-04` approved).
-- **Safety:** Mandatory `settlement_statement_non_fiscal` classification + disclaimer; mandatory `governance_audit_logs` audit-veto (`503 AUDIT_LOG_UNAVAILABLE` on failure).
-- **Exit Criteria:** `AC-F-08`, `AC-F-09`, `AC-F-10` (statement slice) pass.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
+- **Objective:** Implemented `SettlementStatementService` (UTC `(partner_id, currency, year, month)` generator reading immutable `supplier_earning_ledger_entries`, UTC day-1 draft / day-5 auto-issue orchestrators, `held_discrepancy` hold on open critical exceptions, immutable `issued` lock with `content_sha256`, `version + 1` correction superseding), `SettlementStatementExportService` + localized EN/ES/IT Blade PDF template (`barryvdh/laravel-dompdf`, native RFC 4180 CSV with formula-injection neutralization, XLSX deferred returning `422 UNSUPPORTED_EXPORT_FORMAT`), and UTC schedules in `routes/console.php`.
+- **Safety:** Mandatory `settlement_statement_non_fiscal` classification + disclaimer (F5 gate); mandatory `governance_audit_logs` audit-veto (`503` on failure); zero new Composer dependencies; `BookingSupportRequestPolicy` and canonical `8|8` untouched.
+- **Exit Criteria:** `AC-F-08`, `AC-F-09`, `AC-F-10` (statement slice) verified via `PhaseFSettlementStatementsTest` on disposable PostgreSQL 15.
 
 ### F-T07 — Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index
 - **Objective:** Implement thin controllers + resources for `/api/partner/finance/bookings` (`OC-E1-02d`), `/earnings`, `/commission-terms`, `/settlements/{transfers,payouts,disputes}`, and `/statements` (`index`, `show`, `download`), reusing `PartnerFinanceSupportAccess` (`partner:finance:read`) and `CurrencyPrecision`.

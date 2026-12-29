@@ -8,6 +8,7 @@ use App\Domains\Partner\Services\TourDepartureService;
 use App\Domains\Payment\Actions\ProcessRefundAction;
 use App\Domains\Payment\Actions\ReconcileStripeFinancialEvents;
 use App\Domains\Payment\Jobs\ExpirePendingBookingsJob;
+use App\Domains\Payment\Services\SettlementStatementService;
 use App\Domains\Search\Services\TourSalesProjectionRecovery;
 use App\Jobs\AnonymizeStaleGuestIdentities;
 use Illuminate\Console\Events\CommandStarting;
@@ -86,4 +87,18 @@ Schedule::command('cms:publish-scheduled')
 Schedule::job(new MaintainDepartureHorizonJob)
     ->dailyAt('01:30')
     ->name('maintain-departure-horizon')
+    ->withoutOverlapping();
+
+// Spec 028 F4 (OC-F-04): monthly non-fiscal statement drafts (UTC day 1) and
+// auto-issuance with hold on open critical discrepancy (UTC day 5).
+Schedule::call(fn () => app(SettlementStatementService::class)->generateMonthlyDraftsForPreviousMonth())
+    ->monthlyOn(1, '02:00')
+    ->timezone('UTC')
+    ->name('generate-monthly-settlement-drafts')
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(SettlementStatementService::class)->autoIssuePendingDraftsForPreviousMonth())
+    ->monthlyOn(5, '02:00')
+    ->timezone('UTC')
+    ->name('auto-issue-monthly-settlement-statements')
     ->withoutOverlapping();

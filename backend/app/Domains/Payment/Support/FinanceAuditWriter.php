@@ -8,6 +8,8 @@ use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\CommissionRule;
 use App\Domains\Payment\Models\FinancialReconciliationException;
 use App\Domains\Payment\Models\PartnerPerformanceTier;
+use App\Domains\Payment\Models\SettlementStatement;
+use App\Domains\Payment\Models\SettlementStatementLine;
 use App\Domains\Payment\Models\StripeSettlementObject;
 use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
 use App\Models\User;
@@ -49,7 +51,7 @@ final class FinanceAuditWriter
     public function recordForActor(
         User $actor,
         string $action,
-        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException $target,
+        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException|SettlementStatement|SettlementStatementLine $target,
         ?array $before = null,
         ?array $after = null,
         array $metadata = [],
@@ -77,7 +79,7 @@ final class FinanceAuditWriter
      */
     public function recordForSystem(
         string $action,
-        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException $target,
+        CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException|SettlementStatement|SettlementStatementLine $target,
         ?array $before = null,
         ?array $after = null,
         array $metadata = [],
@@ -245,6 +247,26 @@ final class FinanceAuditWriter
         ];
     }
 
+    /** @return array<string, mixed> */
+    public function statementSnapshot(SettlementStatement $statement): array
+    {
+        return [
+            'statement_number' => $statement->statement_number,
+            'partner_id' => (int) $statement->partner_id,
+            'currency' => $statement->currency,
+            'period_year' => (int) $statement->period_year,
+            'period_month' => (int) $statement->period_month,
+            'version' => (int) $statement->version,
+            'document_type' => $statement->document_type,
+            'document_classification' => $statement->document_classification,
+            'status' => $statement->status,
+            'has_open_discrepancies' => (bool) $statement->has_open_discrepancies,
+            'opening_balance_minor' => (string) (int) $statement->opening_balance_minor,
+            'closing_balance_minor' => (string) (int) $statement->closing_balance_minor,
+            'content_sha256' => $statement->content_sha256,
+        ];
+    }
+
     private function assertValidAction(string $action): void
     {
         if (! FinanceAuditActions::isValid($action)) {
@@ -259,7 +281,7 @@ final class FinanceAuditWriter
         }
     }
 
-    private function assertTargetTypeLength(CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException $target): void
+    private function assertTargetTypeLength(CommissionRule|PartnerPerformanceTier|BookingCommissionSnapshot|SupplierEarningLedgerEntry|StripeSettlementObject|FinancialReconciliationException|SettlementStatement|SettlementStatementLine $target): void
     {
         if (strlen($target->getMorphClass()) > FinanceAuditActions::MAX_TARGET_TYPE_LENGTH) {
             throw new InvalidArgumentException('Finance audit target_type exceeds the maximum length.');
