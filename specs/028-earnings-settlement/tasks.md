@@ -1,0 +1,96 @@
+# Implementation Task Breakdown — Spec 028 (Phase F Foundations)
+
+**Status:** `F-T01` **Done (Confirmed)** — `OC-F-01`–`OC-F-07` frozen; PR #60 merged (`f77ffbfbdd08c5b2e3c19ed64a97ae306429b361`); isolated worktree active (`phase-f-implementation`).  
+**Gate A Status:** **NO-GO**.  
+**Execution Rule:** Only `F-T02` is authorized in this pass. Do NOT start `F-T03` or later tasks without separate authorization.
+
+---
+
+## Task Overview
+
+| Task | Title | Depends On | Key Deliverable |
+|---|---|---|---|
+| **F-T01** | Preflight Audit & Specification Package Freeze | — | **Done (Confirmed)** — 6-file Spec 028 package + frozen `OC-F-01`–`OC-F-07` |
+| **✅** | **HARD OWNER-APPROVAL CHECKPOINT** | **F-T01** | **CLEARED** — Owner sign-off recorded + PR #60 merged (`f77ffbfb`) + isolated worktree from `origin/main` |
+| **F-T02** | Additive PostgreSQL Schema, Immutability Triggers & Core Models | Checkpoint | 8 additive migration files (9 tables, `2026_12_31_*`), triggers, models, fail-closed `down()` tests |
+| **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | Precedence resolver, overlap lock, prospective tiers, `CreatePaymentIntentAction` hook |
+| **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | Ledger posting service, BCMath balance buckets, Spec 029 partial-refund reconciliation |
+| **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | `transfer.*`, `application_fee.*`, `payout.*`, extended `dispute.*`, discrepancy detector |
+| **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | Watermark generator, `issued` lock, `v+1` adjustments, PDF + safe CSV (+ optional XLSX) |
+| **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | All `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII contract |
+| **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | 6 Filament resources, new flags/roles, Maker/Checker enforcement, fix broken `FinancialOverviewService` |
+| **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
+| **F-T10** | Full Gate F Acceptance Suite, Static Audits & Verification Report | F-T02–F-T09 | Execute `AC-F-01`–`AC-F-18` + `UI-F-01`–`UI-F-05` + `verification.md` |
+| **F-T11** | Release-Candidate Hygiene, Diff Audit & Owner Merge Handoff | F-T10 | Confirm zero `8|8` mutation, zero `.env` drift, Gate A still `NO-GO`, PR readiness handoff |
+
+---
+
+## Detailed Tasks
+
+### F-T01 — Phase F Preflight & Specification Freeze
+- **Status:** **Done (Confirmed)** — 2026-12-30.
+- **Outputs:** `preflight-audit.md`, `spec.md`, `data-model.md`, `contracts.md`, `acceptance-matrix.md`, `tasks.md`.
+- **Exit Criteria:**
+  1. All 6 files created cleanly under `specs/028-earnings-settlement/` with zero code/migration edits.
+  2. Verified `origin/main` SHA (`f77ffbfbdd08c5b2e3c19ed64a97ae306429b361`, PR #60 merged), Stripe routing audit, B6/E1 compatibility, and `8|8` baseline preserved.
+  3. Owner approval recorded for `OC-F-01` through `OC-F-07` in `spec.md` §6.
+
+---
+
+> ### ✅ HARD OWNER-APPROVAL CHECKPOINT (`F-T01` → `F-T02`) — **CLEARED**
+> All four preconditions verified on 2026-12-30:
+> 1. Written owner sign-off recorded on `OC-F-01` through `OC-F-07` in `spec.md` §6.
+> 2. PR #60 (Phase E1 / Spec 031) confirmed merged on `origin/main` at `f77ffbfbdd08c5b2e3c19ed64a97ae306429b361`.
+> 3. Fresh isolated git worktree created at `/home/hatem/.codex/worktrees/f-implementation/bookly-travel` on branch `phase-f-implementation` branched from `origin/main`.
+> 4. `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false`, canonical `8|8` baseline, and **Gate A = NO-GO** remain binding.
+
+---
+
+### F-T02 — Additive Schema, Immutability Triggers & Core Models
+- **Objective:** Implement the 8 additive migration files (9 tables total) specified in `data-model.md` §3 (`commission_rules`, `partner_performance_tiers`, `booking_commission_snapshots`, `supplier_earning_ledger_entries`, `stripe_settlement_objects`, `settlement_statements` + `settlement_statement_lines`, `financial_adjustments`, `financial_reconciliation_exceptions`), PostgreSQL `prevent_financial_record_mutation()` trigger, and Eloquent models with `updating`/`deleting` guards.
+- **Safety:** Bounded locks (`lock_timeout = '5s'`, `statement_timeout = '60s'`), `ON DELETE RESTRICT` FKs, fail-closed `down()` guards. Verify `btree_gist` availability on disposable PostgreSQL; do NOT touch canonical DB.
+- **Evaluate:** Confirm whether adding triggers to existing `financial_ledger_entries` / `provider_effects` breaks any existing fixture tests before enabling.
+- **Exit Criteria:** `AC-F-01`, `AC-F-17`, `AC-F-18` pass on disposable PostgreSQL.
+
+### F-T03 — F2 Commission Rule Engine & Immutable Booking Snapshots
+- **Objective:** Implement `CommissionRuleService`, `CommissionSnapshotService`, integer basis-point half-up math (reusing `ApplicationFeeCalculator`), deterministic precedence (`product_override > supplier_override > performance_tier > platform_default`), overlap rejection (`409 COMMISSION_RULE_OVERLAP`), prospective `partner_performance_tiers` evaluator, and wire `CreatePaymentIntentAction` to snapshot BEFORE creating the PaymentIntent and pass `commission_amount_minor` as `application_fee_amount`.
+- **Safety:** Zero binary floats; zero reads from `App\Domains\Search\*` (`SCOPE-08`); no retroactive edits to existing snapshots.
+- **Exit Criteria:** `AC-F-03`, `AC-F-04`, `AC-F-16` pass.
+
+### F-T04 — F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting
+- **Objective:** Implement `SupplierEarningsLedgerService` (idempotent append-only postings, `provenance` tagging, BCMath currency-segregated balance buckets), connect verified charge/refund effects to ledger postings, and implement cumulative rounding-safe partial refund commission reversal aligned with `OC-F-03` and Spec 029.
+- **Safety:** Zero `UPDATE`/`DELETE`; preserve `verified_provider_effect` vs `legacy_recorded` vs `approved_manual_adjustment` separation; zero changes to canonical `8|8` rows.
+- **Exit Criteria:** `AC-F-01`, `AC-F-02` (ledger slice), `AC-F-05`, `AC-F-10` (math slice) pass.
+
+### F-T05 — F3 Stripe Settlement Webhook Ingestion & Reconciliation Service
+- **Objective:** Add `services.stripe.connect_webhook_secret` config + Connect webhook route, handlers for `transfer.{created,updated,reversed}`, `application_fee.{created,refunded}`, `payout.{created,updated,paid,failed,canceled,reconciliation_completed}`, and extended `charge.dispute.{updated,funds_withdrawn,funds_reinstated}`. Implement monotonic `status_rank` guard, `StripeSettlementReconciliationService`, anti-double-disbursement guard (`409 DUPLICATE_SETTLEMENT_BLOCKED`), and deduped `financial_reconciliation_exceptions` creation.
+- **Safety:** Zero live Stripe calls (deterministic signed test fixtures only); keep `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false`; zero mutation of `8|8` webhook rows; read-only linking only.
+- **Exit Criteria:** `AC-F-02`, `AC-F-06`, `AC-F-07`, `AC-F-14` pass.
+
+### F-T06 — F4 Monthly Settlement Statements & Governed Exports
+- **Objective:** Implement `SettlementStatementService` (ledger-watermark generator partitioned by `(partner_id, currency, period_year, period_month)`, draft discrepancy hold, immutable `issued` lock + `content_sha256`, `version + 1` adjustment/credit documents) and export generators (PDF via `barryvdh/laravel-dompdf`, streaming RFC 4180 CSV with formula-injection neutralization, optional XLSX only if `OC-F-04` approved).
+- **Safety:** Mandatory `settlement_statement_non_fiscal` classification + disclaimer; mandatory `governance_audit_logs` audit-veto (`503 AUDIT_LOG_UNAVAILABLE` on failure).
+- **Exit Criteria:** `AC-F-08`, `AC-F-09`, `AC-F-10` (statement slice) pass.
+
+### F-T07 — Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index
+- **Objective:** Implement thin controllers + resources for `/api/partner/finance/bookings` (`OC-E1-02d`), `/earnings`, `/commission-terms`, `/settlements/{transfers,payouts,disputes}`, and `/statements` (`index`, `show`, `download`), reusing `PartnerFinanceSupportAccess` (`partner:finance:read`) and `CurrencyPrecision`.
+- **Safety:** Strict zero-PII blocklist on `/finance/bookings`; `Cache-Control: private, no-store` on all responses incl. errors; preserve B6 routes, Owner-only Stripe Connect trio (`OC-E1-03`), and Owner-only legacy `financial-summary` (`OC-E1-06`).
+- **Exit Criteria:** `AC-F-11`, `AC-F-12`, `AC-F-15` pass.
+
+### F-T08 — F8 Filament Admin Controls, Maker/Checker & RBAC
+- **Objective:** Add new `AdminAuthorizationService` flags & `AdminRole` templates (`accountant_readonly`, `finance_operator`, `finance_controller` per `OC-F-05`); build 6 Filament resources (`CommissionRuleResource`, `PartnerPerformanceTierResource`, `FinancialAdjustmentResource`, `FinancialReconciliationExceptionResource`, `SettlementStatementResource`, `StripeSettlementObjectResource`); enforce Maker/Checker dual approval (zero self-approval even for `super_admin`); replace broken `FinancialOverviewService` (`type = 'capture'` bug, hardcoded `EUR`, float `round()`).
+- **Safety:** Remove `view_all_analytics` bypass from sensitive Phase F write resources; mandatory audit-veto on every mutation/export.
+- **Exit Criteria:** `AC-F-13`, `AC-F-14` (admin UI slice) pass.
+
+### F-T09 — Localized Partner Portal Frontend (`en`/`es`/`it`)
+- **Objective:** Build Next.js partner finance views using Spec 018 shared primitives: Finance Bookings (zero-PII breakdown), Earnings & Ledger, Commission Terms (read-only), Stripe Settlements (distinct Transfers / Bank Payouts / Disputes tabs), and Monthly Statements (list, detail, PDF/CSV download, non-fiscal banner). Use exact decimal-shift formatter keyed by `minor_unit_exponent` (no float math).
+- **Safety:** Hide Operational Bookings, Messages, Support, and Stripe Onboarding nav items for `finance`-only staff; preserve existing B6 screens and `en`/`es`/`it` parity.
+- **Exit Criteria:** `UI-F-01` through `UI-F-05`, TypeScript, ESLint, and Jest unit tests pass.
+
+### F-T10 — Full Gate F Acceptance Suite & Verification Evidence
+- **Objective:** Run full backend PHPUnit suite (including existing B6 + E1 regression suites and all new `PhaseF*` tests), PHPStan, Pint, frontend Jest/Playwright E2E tests, and static `SCOPE-08` / `SCOPE-10` / F5 / F6 audits against disposable test infrastructure. Record evidence in `specs/028-earnings-settlement/verification.md`.
+- **Exit Criteria:** `AC-F-01`–`AC-F-18` and `UI-F-01`–`UI-F-05` verified `PASS` with exact logs and outputs.
+
+### F-T11 — Release-Candidate Hygiene & Owner Merge Handoff
+- **Objective:** Confirm zero tracked `.env` edits, zero historical migration edits, zero `8|8` mutation, `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false` preserved, all 9 canonical containers healthy, and prepare PR handoff with **Gate A = NO-GO**.
+- **Exit Criteria:** Owner receives complete Gate F evidence bundle for merge/rollout review.
