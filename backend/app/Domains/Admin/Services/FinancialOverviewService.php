@@ -5,20 +5,26 @@ namespace App\Domains\Admin\Services;
 use App\Domains\Booking\Models\Booking;
 use App\Domains\Payment\Models\FinancialLedgerEntry;
 use App\Domains\Payment\Models\Payment;
+use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
+use App\Domains\Payment\Support\CurrencyPrecision;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Financial overview + reconciliation + ledger export (Admin 2.0, T-C01).
+ * Financial overview + reconciliation + ledger export (Admin 2.0, T-C01;
+ * remediated in Spec 028 F8 / FR-F8-06).
  *
- * All monetary math stays in integer cents. The commission figure comes from
- * `financial_ledger_entries` (`entry_type = 'commission'`); while no commission
- * entries have been recorded yet it falls back to 15% of confirmed booking
- * value so the partner payout liability stays meaningful. The ledger export
- * requires `export_financial_reports` OR `view_all_analytics` and writes an
- * immutable `finance.export` governance audit entry.
+ * All monetary math stays in integer minor units (BCMath, zero floats). The
+ * legacy `summary()` keeps its EUR compatibility keys for FinancialOverviewPage
+ * while `currencySegregatedSummary()` provides the lossless per-currency
+ * projection. Both charge and capture payment rows are counted. The ledger
+ * export requires `export_financial_reports` OR `view_all_analytics` (legacy
+ * compatibility) and writes an immutable `finance.export` governance audit
+ * entry.
  */
 class FinancialOverviewService
 {
@@ -36,6 +42,19 @@ class FinancialOverviewService
         Booking::STATUS_COMPLETED,
         Booking::STATUS_CANCELLED,
     ];
+
+    /**
+     * Real Stripe rows use `charge`; legacy fixtures also use `capture`.
+     *
+     * @var list<string>
+     */
+    private const CAPTURED_PAYMENT_TYPES = ['charge', 'capture'];
+
+    public const COVERAGE_COMPLETE = 'complete';
+
+    public const COVERAGE_NO_ACTIVITY = 'no_activity';
+
+    public const COVERAGE_INCOMPLETE = 'incomplete';
 
     public const LEDGER_COLUMNS = [
         'id',
@@ -75,7 +94,7 @@ class FinancialOverviewService
             ->sum('total_price');
 
         $capturedPaymentsCents = (int) Payment::query()
-            ->where('type', 'capture')
+            ->whereIn('type', self::CAPTURED_PAYMENT_TYPES)
             ->where('status', 'succeeded')
             ->where(fn (Builder $query) => $this->applyDateFilter($query, $dateFrom, $dateTo))
             ->sum('amount');
@@ -93,7 +112,7 @@ class FinancialOverviewService
 
         $platformCommissionCents = $commissionFromLedgerCents > 0
             ? $commissionFromLedgerCents
-            : (int) round($grossBookingValueCents * self::FALLBACK_COMMISSION_BPS / 10000);
+            : (int) $this->fallbackCommissionMinor($grossBookingValueCents);
 
         $partnerPayoutLiabilityCents = max(
             0,
@@ -122,6 +141,256 @@ class FinancialOverviewService
     }
 
     /**
+     * Currency-segregated, integer-exact financial projection (FR-F8-06).
+     *
+     * Groups strictly by ISO 4217 currency with zero cross-currency sums.
+     * Monetary fields are lossless base-10 integer strings. Unknown currency
+     * codes return `minor_unit_exponent = null`, `coverage = incomplete`,
+     * `coverage_reasons = ['unsupported_currency']` and null monetary totals.
+     *
+     * @return array{
+     *     coverage: string,
+     *     coverage_reasons: list<string>,
+     *     currencies: list<array<string, mixed>>
+     * }
+     */
+    public function currencySegregatedSummary(?string $dateFrom = null, ?string $dateTo = null): array
+    {
+        /** @var array<string, array{
+         *     gross: string,
+         *     captured: string,
+         *     refunded: string,
+         *     has_snapshots: bool,
+         *     commission: string,
+         *     failed_count: int,
+         *     transferred: string,
+         *     settled: string,
+         *     held_dispute: string,
+         *     platform_obligation: string
+         * }> $grouped
+         */
+        $grouped = [];
+
+        $ensure = function (string $currency) use (&$grouped): void {
+            if (isset($grouped[$currency])) {
+                return;
+            }
+
+            $grouped[$currency] = [
+                'gross' => '0',
+                'captured' => '0',
+                'refunded' => '0',
+                'has_snapshots' => false,
+                'commission' => '0',
+                'failed_count' => 0,
+                'transferred' => '0',
+                'settled' => '0',
+                'held_dispute' => '0',
+                'platform_obligation' => '0',
+            ];
+        };
+
+        $bookingQuery = DB::table('bookings')
+            ->selectRaw('currency, SUM(total_price)::text AS total_minor')
+            ->whereIn('status', self::CASHABLE_BOOKING_STATUSES)
+            ->groupBy('currency');
+        $this->applyRawDateFilter($bookingQuery, $dateFrom, $dateTo);
+
+        foreach ($bookingQuery->get() as $row) {
+            $currency = $this->normalizeGroupCurrency((string) $row->currency);
+            $ensure($currency);
+            $grouped[$currency]['gross'] = bcadd($grouped[$currency]['gross'], (string) $row->total_minor, 0);
+        }
+
+        $capturedQuery = DB::table('payments')
+            ->selectRaw('currency, SUM(amount)::text AS total_minor')
+            ->whereIn('type', self::CAPTURED_PAYMENT_TYPES)
+            ->where('status', 'succeeded')
+            ->groupBy('currency');
+        $this->applyRawDateFilter($capturedQuery, $dateFrom, $dateTo);
+
+        foreach ($capturedQuery->get() as $row) {
+            $currency = $this->normalizeGroupCurrency((string) $row->currency);
+            $ensure($currency);
+            $grouped[$currency]['captured'] = bcadd($grouped[$currency]['captured'], (string) $row->total_minor, 0);
+        }
+
+        $refundedQuery = DB::table('payments')
+            ->selectRaw('currency, SUM(amount)::text AS total_minor')
+            ->where('type', 'refund')
+            ->where('status', 'succeeded')
+            ->groupBy('currency');
+        $this->applyRawDateFilter($refundedQuery, $dateFrom, $dateTo);
+
+        foreach ($refundedQuery->get() as $row) {
+            $currency = $this->normalizeGroupCurrency((string) $row->currency);
+            $ensure($currency);
+            $grouped[$currency]['refunded'] = bcadd($grouped[$currency]['refunded'], (string) $row->total_minor, 0);
+        }
+
+        $snapshotQuery = DB::table('booking_commission_snapshots')
+            ->selectRaw('currency, SUM(commission_amount_minor)::text AS total_minor, COUNT(*)::int AS row_count')
+            ->groupBy('currency');
+        $this->applyRawDateFilter($snapshotQuery, $dateFrom, $dateTo);
+
+        foreach ($snapshotQuery->get() as $row) {
+            $currency = $this->normalizeGroupCurrency((string) $row->currency);
+            $ensure($currency);
+            $grouped[$currency]['has_snapshots'] = true;
+            $grouped[$currency]['commission'] = bcadd($grouped[$currency]['commission'], (string) $row->total_minor, 0);
+        }
+
+        $failedQuery = DB::table('payments')
+            ->selectRaw('currency, COUNT(*)::int AS failed_count')
+            ->where('status', 'failed')
+            ->groupBy('currency');
+        $this->applyRawDateFilter($failedQuery, $dateFrom, $dateTo);
+
+        foreach ($failedQuery->get() as $row) {
+            $currency = $this->normalizeGroupCurrency((string) $row->currency);
+            $ensure($currency);
+            $grouped[$currency]['failed_count'] += (int) $row->failed_count;
+        }
+
+        $bucketColumnMap = [
+            SupplierEarningLedgerEntry::BUCKET_TRANSFERRED_TO_CONNECT => 'transferred',
+            SupplierEarningLedgerEntry::BUCKET_SETTLED_BANK_PAYOUT => 'settled',
+            SupplierEarningLedgerEntry::BUCKET_HELD_DISPUTE => 'held_dispute',
+            SupplierEarningLedgerEntry::BUCKET_PLATFORM_OBLIGATION => 'platform_obligation',
+        ];
+
+        $ledgerQuery = DB::table('supplier_earning_ledger_entries')
+            ->selectRaw('currency, balance_bucket, direction, SUM(amount_minor)::text AS total_minor')
+            ->whereIn('balance_bucket', array_keys($bucketColumnMap))
+            ->groupBy('currency', 'balance_bucket', 'direction');
+        $this->applyRawDateFilter($ledgerQuery, $dateFrom, $dateTo);
+
+        foreach ($ledgerQuery->get() as $row) {
+            $currency = $this->normalizeGroupCurrency((string) $row->currency);
+            $ensure($currency);
+            $amount = (string) $row->total_minor;
+            $signed = $row->direction === SupplierEarningLedgerEntry::DIRECTION_CREDIT
+                ? $amount
+                : bcmul($amount, '-1', 0);
+            $field = $bucketColumnMap[(string) $row->balance_bucket] ?? null;
+            if ($field === null) {
+                continue;
+            }
+            $grouped[$currency][$field] = bcadd($grouped[$currency][$field], $signed, 0);
+        }
+
+        ksort($grouped);
+
+        $coverageReasons = [];
+        $currencies = [];
+
+        foreach ($grouped as $currency => $data) {
+            $exponent = CurrencyPrecision::minorUnitExponent($currency);
+
+            if ($exponent === null) {
+                $coverageReasons['unsupported_currency'] = true;
+                $currencies[] = [
+                    'currency' => $currency,
+                    'minor_unit_exponent' => null,
+                    'coverage' => self::COVERAGE_INCOMPLETE,
+                    'coverage_reasons' => ['unsupported_currency'],
+                    'gross_booking_value_minor' => null,
+                    'captured_payments_minor' => null,
+                    'refunded_amount_minor' => null,
+                    'platform_commission_minor' => null,
+                    'partner_payout_liability_minor' => null,
+                    'transferred_to_connect_minor' => null,
+                    'settled_bank_payout_minor' => null,
+                    'held_dispute_minor' => null,
+                    'platform_obligation_minor' => null,
+                    'failed_payments_count' => $data['failed_count'],
+                ];
+
+                continue;
+            }
+
+            $commission = $data['has_snapshots']
+                ? $data['commission']
+                : $this->fallbackCommissionMinor($data['gross']);
+
+            $liability = bcsub(bcsub($data['captured'], $data['refunded'], 0), $commission, 0);
+            if (bccomp($liability, '0', 0) < 0) {
+                $liability = '0';
+            }
+
+            $currencies[] = [
+                'currency' => $currency,
+                'minor_unit_exponent' => $exponent,
+                'coverage' => self::COVERAGE_COMPLETE,
+                'coverage_reasons' => [],
+                'gross_booking_value_minor' => $data['gross'],
+                'captured_payments_minor' => $data['captured'],
+                'refunded_amount_minor' => $data['refunded'],
+                'platform_commission_minor' => $commission,
+                'partner_payout_liability_minor' => $liability,
+                'transferred_to_connect_minor' => $data['transferred'],
+                'settled_bank_payout_minor' => $data['settled'],
+                'held_dispute_minor' => $data['held_dispute'],
+                'platform_obligation_minor' => $data['platform_obligation'],
+                'failed_payments_count' => $data['failed_count'],
+            ];
+        }
+
+        $reasons = array_keys($coverageReasons);
+        sort($reasons);
+
+        if ($grouped === []) {
+            $coverage = self::COVERAGE_NO_ACTIVITY;
+        } elseif ($reasons !== []) {
+            $coverage = self::COVERAGE_INCOMPLETE;
+        } else {
+            $coverage = self::COVERAGE_COMPLETE;
+        }
+
+        return [
+            'coverage' => $coverage,
+            'coverage_reasons' => $reasons,
+            'currencies' => $currencies,
+        ];
+    }
+
+    /**
+     * Lossless BCMath half-up fallback commission (basis points → minor units).
+     * Example: 10001 @ 1500 bps = 1500; 10005 @ 1500 bps = 1501.
+     */
+    private function fallbackCommissionMinor(int|string $grossMinor): string
+    {
+        return bcdiv(
+            bcadd(
+                bcmul((string) $grossMinor, (string) self::FALLBACK_COMMISSION_BPS, 0),
+                '5000',
+                0,
+            ),
+            '10000',
+            0,
+        );
+    }
+
+    private function normalizeGroupCurrency(string $currency): string
+    {
+        return CurrencyPrecision::normalize($currency) ?? strtoupper(trim($currency));
+    }
+
+    private function applyRawDateFilter(
+        QueryBuilder $query,
+        ?string $dateFrom,
+        ?string $dateTo,
+    ): void {
+        $query->when(
+            ! empty($dateFrom),
+            fn (QueryBuilder $q) => $q->whereDate('created_at', '>=', $dateFrom),
+        )->when(
+            ! empty($dateTo),
+            fn (QueryBuilder $q) => $q->whereDate('created_at', '<=', $dateTo),
+        );
+    }
+
+    /**
      * Reconcile bookings (confirmed/completed/cancelled) against payment and
      * ledger state. Data comes from three sources:
      * `bookings` (booking_total_cents), `payments` (succeeded capture/refund
@@ -142,7 +411,7 @@ class FinancialOverviewService
     public function reconciliationReport(?string $dateFrom = null, ?string $dateTo = null): array
     {
         $paymentsByBooking = Payment::query()
-            ->selectRaw("booking_id, SUM(CASE WHEN type = 'capture' AND status = 'succeeded' THEN amount ELSE 0 END) as captured_total, SUM(CASE WHEN type = 'refund' AND status = 'succeeded' THEN amount ELSE 0 END) as refunded_total")
+            ->selectRaw("booking_id, SUM(CASE WHEN type IN ('charge', 'capture') AND status = 'succeeded' THEN amount ELSE 0 END) as captured_total, SUM(CASE WHEN type = 'refund' AND status = 'succeeded' THEN amount ELSE 0 END) as refunded_total")
             ->groupBy('booking_id')
             ->get()
             ->keyBy('booking_id');

@@ -80,6 +80,38 @@ class AdminRole extends Model
                     'view_all_analytics',
                 ], true),
             ],
+            'accountant_readonly' => [
+                'name' => 'Accountant (Read-Only)',
+                'description' => 'Read-only finance access with governed statement and report exports.',
+                'permissions' => array_fill_keys([
+                    'view_finances',
+                    'export_financial_reports',
+                ], true),
+            ],
+            'finance_operator' => [
+                'name' => 'Finance Operator',
+                'description' => 'Finance maker: proposes manual adjustments and works the reconciliation and dispute queue.',
+                'permissions' => array_fill_keys([
+                    'view_finances',
+                    'export_financial_reports',
+                    'propose_financial_adjustments',
+                    'manage_financial_disputes',
+                ], true),
+            ],
+            'finance_controller' => [
+                'name' => 'Finance Controller',
+                'description' => 'Finance checker: approves adjustments, manages commission rules and settlement statements, and waives reconciliation discrepancies.',
+                'permissions' => array_fill_keys([
+                    'view_finances',
+                    'export_financial_reports',
+                    'manage_commission_rules',
+                    'approve_commission_rules',
+                    'propose_financial_adjustments',
+                    'approve_financial_adjustments',
+                    'manage_settlement_statements',
+                    'manage_financial_disputes',
+                ], true),
+            ],
             'support_agent' => [
                 'name' => 'Support Agent',
                 'description' => 'Customer support: bookings, review moderation and traveler records.',

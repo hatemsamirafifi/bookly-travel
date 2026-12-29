@@ -45,6 +45,24 @@ final class FinanceAuditActions
 
     public const STATEMENT_EXPORTED = 'finance.statement.exported';
 
+    public const ADJUSTMENT_PROPOSED = 'finance.adjustment.proposed';
+
+    public const ADJUSTMENT_APPROVED = 'finance.adjustment.approved';
+
+    public const ADJUSTMENT_REJECTED = 'finance.adjustment.rejected';
+
+    public const ADJUSTMENT_CANCELLED = 'finance.adjustment.cancelled';
+
+    public const RECONCILIATION_ASSIGNED = 'finance.reconciliation.assigned';
+
+    public const RECONCILIATION_INVESTIGATING = 'finance.reconciliation.investigating';
+
+    public const RECONCILIATION_RESOLVED = 'finance.reconciliation.resolved';
+
+    public const RECONCILIATION_WAIVED = 'finance.reconciliation.waived';
+
+    public const DISPUTE_NOTE_ADDED = 'finance.dispute.note_added';
+
     /** @var list<string> */
     public const ALL = [
         self::COMMISSION_RULE_CREATED,
@@ -62,6 +80,15 @@ final class FinanceAuditActions
         self::STATEMENT_ISSUED,
         self::STATEMENT_CORRECTION_ISSUED,
         self::STATEMENT_EXPORTED,
+        self::ADJUSTMENT_PROPOSED,
+        self::ADJUSTMENT_APPROVED,
+        self::ADJUSTMENT_REJECTED,
+        self::ADJUSTMENT_CANCELLED,
+        self::RECONCILIATION_ASSIGNED,
+        self::RECONCILIATION_INVESTIGATING,
+        self::RECONCILIATION_RESOLVED,
+        self::RECONCILIATION_WAIVED,
+        self::DISPUTE_NOTE_ADDED,
     ];
 
     public static function isValid(string $action): bool

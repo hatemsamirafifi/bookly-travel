@@ -371,6 +371,78 @@ final class CommissionRuleService
         );
     }
 
+    public function rejectRule(User $actor, CommissionRule $rule, string $reason): CommissionRule
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new InvalidArgumentException('A non-empty reason is required to reject a commission rule.');
+        }
+
+        if (! in_array($rule->status, [CommissionRule::STATUS_DRAFT, CommissionRule::STATUS_PENDING_APPROVAL], true)) {
+            throw new CommissionRuleImmutableException("Only draft or pending rules can be rejected; current status is [{$rule->status}].");
+        }
+
+        $before = $this->auditWriter->ruleSnapshot($rule);
+
+        return $this->auditWriter->withAuditedMutation(
+            function () use ($rule): CommissionRule {
+                $locked = CommissionRule::query()->whereKey($rule->id)->lockForUpdate()->firstOrFail();
+                if (! in_array($locked->status, [CommissionRule::STATUS_DRAFT, CommissionRule::STATUS_PENDING_APPROVAL], true)) {
+                    throw new CommissionRuleImmutableException("Only draft or pending rules can be rejected; current status is [{$locked->status}].");
+                }
+
+                $locked->status = CommissionRule::STATUS_REJECTED;
+                $locked->save();
+
+                return $locked;
+            },
+            fn (CommissionRule $updated) => $this->auditWriter->recordForActor(
+                actor: $actor,
+                action: FinanceAuditActions::COMMISSION_RULE_REJECTED,
+                target: $updated,
+                before: $before,
+                after: $this->auditWriter->ruleSnapshot($updated),
+                metadata: ['reason' => $reason],
+            ),
+        );
+    }
+
+    public function supersedePerformanceTier(User $actor, PartnerPerformanceTier $tier, string $reason): PartnerPerformanceTier
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new InvalidArgumentException('A non-empty reason is required to supersede a performance tier.');
+        }
+
+        if ($tier->status !== PartnerPerformanceTier::STATUS_ACTIVE) {
+            throw new CommissionRuleImmutableException("Only active performance tiers can be superseded; current status is [{$tier->status}].");
+        }
+
+        $before = $this->auditWriter->tierSnapshot($tier);
+
+        return $this->auditWriter->withAuditedMutation(
+            function () use ($tier): PartnerPerformanceTier {
+                $locked = PartnerPerformanceTier::query()->whereKey($tier->id)->lockForUpdate()->firstOrFail();
+                if ($locked->status !== PartnerPerformanceTier::STATUS_ACTIVE) {
+                    throw new CommissionRuleImmutableException("Only active performance tiers can be superseded; current status is [{$locked->status}].");
+                }
+
+                $locked->status = PartnerPerformanceTier::STATUS_SUPERSEDED;
+                $locked->save();
+
+                return $locked;
+            },
+            fn (PartnerPerformanceTier $updated) => $this->auditWriter->recordForActor(
+                actor: $actor,
+                action: FinanceAuditActions::PERFORMANCE_TIER_SUPERSEDED,
+                target: $updated,
+                before: $before,
+                after: $this->auditWriter->tierSnapshot($updated),
+                metadata: ['reason' => $reason],
+            ),
+        );
+    }
+
     private function assertScopeConsistency(string $scopeType, ?int $partnerId, ?int $tourId, ?string $tierCode): void
     {
         $valid = match ($scopeType) {

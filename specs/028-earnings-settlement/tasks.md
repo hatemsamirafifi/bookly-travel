@@ -18,7 +18,7 @@
 | **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | **Done** — Separate `STRIPE_CONNECT_WEBHOOK_SECRET` route, `StripeSettlementIngestionService`, `FinancialReconciliationService`, monotonic status guards, 4-stage ledger postings |
 | **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | **Done** — `SettlementStatementService`, `SettlementStatementExportService` (PDF via `barryvdh/laravel-dompdf` + safe CSV; XLSX deferred), UTC day-1/day-5 schedules |
 | **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | **Done** — 9 `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII booking index, governed PDF/CSV download |
-| **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | 6 Filament resources, new flags/roles, Maker/Checker enforcement, fix broken `FinancialOverviewService` |
+| **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | **Done** — 6 Filament resources, 6 new flags & 3 role templates (`OC-F-05`), `FinancialAdjustmentService` Maker/Checker, remediated `FinancialOverviewService` |
 | **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
 | **F-T10** | Full Gate F Acceptance Suite, Static Audits & Verification Report | F-T02–F-T09 | Execute `AC-F-01`–`AC-F-18` + `UI-F-01`–`UI-F-05` + `verification.md` |
 | **F-T11** | Release-Candidate Hygiene, Diff Audit & Owner Merge Handoff | F-T10 | Confirm zero `8|8` mutation, zero `.env` drift, Gate A still `NO-GO`, PR readiness handoff |
@@ -84,9 +84,10 @@
 - **Exit Criteria:** `AC-F-11`, `AC-F-12`, `AC-F-15` verified via `PhaseFPartnerFinanceApiTest` and regression suites on disposable PostgreSQL 15.
 
 ### F-T08 — F8 Filament Admin Controls, Maker/Checker & RBAC
-- **Objective:** Add new `AdminAuthorizationService` flags & `AdminRole` templates (`accountant_readonly`, `finance_operator`, `finance_controller` per `OC-F-05`); build 6 Filament resources (`CommissionRuleResource`, `PartnerPerformanceTierResource`, `FinancialAdjustmentResource`, `FinancialReconciliationExceptionResource`, `SettlementStatementResource`, `StripeSettlementObjectResource`); enforce Maker/Checker dual approval (zero self-approval even for `super_admin`); replace broken `FinancialOverviewService` (`type = 'capture'` bug, hardcoded `EUR`, float `round()`).
-- **Safety:** Remove `view_all_analytics` bypass from sensitive Phase F write resources; mandatory audit-veto on every mutation/export.
-- **Exit Criteria:** `AC-F-13`, `AC-F-14` (admin UI slice) pass.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
+- **Objective:** Added 6 `AdminAuthorizationService` flags & 3 `AdminRole` templates (`accountant_readonly`, `finance_operator`, `finance_controller` per `OC-F-05`, total 10 canonical system roles); built 6 Filament resources (`CommissionRuleResource`, `PartnerPerformanceTierResource`, `FinancialAdjustmentResource`, `FinancialReconciliationExceptionResource`, `SettlementStatementResource`, `StripeSettlementObjectResource`); implemented `FinancialAdjustmentService` with Maker/Checker dual approval (zero self-approval even for `super_admin`, DB `ck_fa_maker_checker`, HTTP `503` audit-veto rollback, `409 DUPLICATE_SETTLEMENT_BLOCKED`); extended `FinancialReconciliationService` with audited queue/dispute-note methods; and remediated `FinancialOverviewService` (`charge` + `capture`, BCMath half-up zero-float math, `currencySegregatedSummary()`).
+- **Safety:** Zero `view_all_analytics` bypass on all 6 Phase F resources; mandatory audit-veto on every mutation/export; `BookingSupportRequestPolicy`, historical migrations, `PartnerStripeConnectController`, `FinancialSummaryController`, and canonical `8|8` untouched.
+- **Exit Criteria:** `AC-F-13`, `AC-F-14` (admin UI slice) verified via `PhaseFFinanceAdminControlsTest` and regression suites on disposable PostgreSQL 15.
 
 ### F-T09 — Localized Partner Portal Frontend (`en`/`es`/`it`)
 - **Objective:** Build Next.js partner finance views using Spec 018 shared primitives: Finance Bookings (zero-PII breakdown), Earnings & Ledger, Commission Terms (read-only), Stripe Settlements (distinct Transfers / Bank Payouts / Disputes tabs), and Monthly Statements (list, detail, PDF/CSV download, non-fiscal banner). Use exact decimal-shift formatter keyed by `minor_unit_exponent` (no float math).

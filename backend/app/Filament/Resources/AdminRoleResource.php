@@ -166,7 +166,7 @@ class AdminRoleResource extends Resource
                     ->icon('heroicon-o-sparkles')
                     ->requiresConfirmation()
                     ->modalHeading('Seed system roles')
-                    ->modalDescription('Creates or refreshes the 7 canonical system role templates.')
+                    ->modalDescription('Creates or refreshes the 10 canonical system role templates.')
                     ->action(fn (): string => AdminRole::ensureSystemRoles()),
             ])
             ->actions([

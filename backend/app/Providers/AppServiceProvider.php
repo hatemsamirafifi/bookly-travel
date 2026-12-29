@@ -37,6 +37,7 @@ use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
 use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\CommissionRule;
+use App\Domains\Payment\Models\FinancialAdjustment;
 use App\Domains\Payment\Models\FinancialReconciliationException;
 use App\Domains\Payment\Models\PartnerPerformanceTier;
 use App\Domains\Payment\Models\SettlementStatement;
@@ -154,6 +155,7 @@ class AppServiceProvider extends ServiceProvider
             'author_profile' => AuthorProfile::class,
             'stripe_webhook_event' => StripeWebhookEvent::class,
             'commission_rule' => CommissionRule::class,
+            'financial_adjustment' => FinancialAdjustment::class,
             'partner_performance_tier' => PartnerPerformanceTier::class,
             'booking_commission_snapshot' => BookingCommissionSnapshot::class,
             'supplier_earning_ledger_entry' => SupplierEarningLedgerEntry::class,

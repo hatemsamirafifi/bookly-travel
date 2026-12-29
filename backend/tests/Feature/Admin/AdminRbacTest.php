@@ -36,10 +36,10 @@ function prefixAllFlags(bool $value): array
 
 // ---- T-A01: system role templates seed & role-based permission grants ----
 
-it('seeds all 7 canonical system role templates idempotently', function () {
+it('seeds all 10 canonical system role templates idempotently', function () {
     AdminRole::ensureSystemRoles();
 
-    expect(AdminRole::where('is_system', true)->count())->toBe(7)
+    expect(AdminRole::where('is_system', true)->count())->toBe(10)
         ->and(AdminRole::where('is_system', true)->orderBy('slug')->pluck('slug')->values()->all())
         ->toEqual(collect(array_keys(AdminRole::systemRoleTemplates()))->sort()->values()->all());
 
@@ -50,7 +50,7 @@ it('seeds all 7 canonical system role templates idempotently', function () {
 
     expect($mediaManager->name)->toBe('Media Manager')
         ->and($mediaManager->is_system)->toBeTrue()
-        ->and(count(AdminRole::all()))->toBe(7);
+        ->and(count(AdminRole::all()))->toBe(10);
 });
 
 it('grants a permission flag through an assigned role', function () {

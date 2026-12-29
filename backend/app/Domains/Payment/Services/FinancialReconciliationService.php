@@ -2,13 +2,19 @@
 
 namespace App\Domains\Payment\Services;
 
+use App\Domains\Admin\Models\GovernanceAuditLog;
+use App\Domains\Admin\Services\AdminAuthorizationService;
 use App\Domains\Payment\Models\BookingCommissionSnapshot;
 use App\Domains\Payment\Models\FinancialReconciliationException;
 use App\Domains\Payment\Models\StripeSettlementObject;
 use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
 use App\Domains\Payment\Support\FinanceAuditActions;
 use App\Domains\Payment\Support\FinanceAuditWriter;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
+use InvalidArgumentException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Visible financial reconciliation and discrepancy queue service (Spec 028, F3/F8).
@@ -24,6 +30,7 @@ final class FinancialReconciliationService
     public function __construct(
         private readonly SupplierEarningsLedgerService $earningsLedger,
         private readonly FinanceAuditWriter $auditWriter,
+        private readonly AdminAuthorizationService $authz,
     ) {}
 
     public function reconcileTransfer(
@@ -341,6 +348,230 @@ final class FinancialReconciliationService
     public function assertDisbursementAllowed(BookingCommissionSnapshot $snapshot): void
     {
         $this->earningsLedger->assertPlatformDisbursementAllowed($snapshot);
+    }
+
+    public function assign(User $actor, FinancialReconciliationException $exception, int $assigneeUserId): FinancialReconciliationException
+    {
+        $this->assertCanWorkQueue($actor, 'assign reconciliation exceptions');
+
+        if ($assigneeUserId <= 0 || ! User::query()->whereKey($assigneeUserId)->exists()) {
+            throw new InvalidArgumentException('assigneeUserId must reference an existing user.');
+        }
+
+        /** @var array{exception: FinancialReconciliationException, before: array<string, mixed>} $result */
+        $result = $this->auditWriter->withAuditedMutation(
+            function () use ($exception, $assigneeUserId): array {
+                $locked = FinancialReconciliationException::query()->whereKey($exception->id)->lockForUpdate()->firstOrFail();
+                $before = $this->auditWriter->reconciliationExceptionSnapshot($locked);
+
+                $locked->assigned_to_user_id = $assigneeUserId;
+                $locked->save();
+
+                return ['exception' => $locked, 'before' => $before];
+            },
+            function (array $result) use ($actor, $assigneeUserId): GovernanceAuditLog {
+                /** @var FinancialReconciliationException $updated */
+                $updated = $result['exception'];
+
+                return $this->auditWriter->recordForActor(
+                    actor: $actor,
+                    action: FinanceAuditActions::RECONCILIATION_ASSIGNED,
+                    target: $updated,
+                    before: $result['before'],
+                    after: $this->auditWriter->reconciliationExceptionSnapshot($updated),
+                    metadata: ['assigned_to_user_id' => $assigneeUserId],
+                );
+            },
+        );
+
+        return $result['exception'];
+    }
+
+    public function markInvestigating(User $actor, FinancialReconciliationException $exception, ?string $notes = null): FinancialReconciliationException
+    {
+        $this->assertCanWorkQueue($actor, 'investigate reconciliation exceptions');
+        $cleanNotes = $notes !== null ? $this->sanitizeInternalNote($notes) : '';
+
+        /** @var array{exception: FinancialReconciliationException, before: array<string, mixed>} $result */
+        $result = $this->auditWriter->withAuditedMutation(
+            function () use ($exception, $cleanNotes): array {
+                $locked = FinancialReconciliationException::query()->whereKey($exception->id)->lockForUpdate()->firstOrFail();
+                $this->assertNotTerminal($locked);
+                $before = $this->auditWriter->reconciliationExceptionSnapshot($locked);
+
+                $locked->status = FinancialReconciliationException::STATUS_INVESTIGATING;
+                if ($cleanNotes !== '') {
+                    $details = $locked->details;
+                    $details['investigation_notes'] = $cleanNotes;
+                    $locked->details = $details;
+                }
+                $locked->save();
+
+                return ['exception' => $locked, 'before' => $before];
+            },
+            function (array $result) use ($actor, $cleanNotes): GovernanceAuditLog {
+                /** @var FinancialReconciliationException $updated */
+                $updated = $result['exception'];
+
+                return $this->auditWriter->recordForActor(
+                    actor: $actor,
+                    action: FinanceAuditActions::RECONCILIATION_INVESTIGATING,
+                    target: $updated,
+                    before: $result['before'],
+                    after: $this->auditWriter->reconciliationExceptionSnapshot($updated),
+                    metadata: $cleanNotes !== '' ? ['notes' => $cleanNotes] : [],
+                );
+            },
+        );
+
+        return $result['exception'];
+    }
+
+    public function resolve(User $actor, FinancialReconciliationException $exception, string $resolutionNotes): FinancialReconciliationException
+    {
+        $this->assertCanWorkQueue($actor, 'resolve reconciliation exceptions');
+
+        return $this->closeException($actor, $exception, $resolutionNotes, FinancialReconciliationException::STATUS_RESOLVED, FinanceAuditActions::RECONCILIATION_RESOLVED);
+    }
+
+    public function waive(User $actor, FinancialReconciliationException $exception, string $resolutionNotes): FinancialReconciliationException
+    {
+        if (! $this->authz->can($actor, AdminAuthorizationService::APPROVE_FINANCIAL_ADJUSTMENTS)) {
+            abort(403, 'You are not authorized to waive reconciliation exceptions.');
+        }
+
+        return $this->closeException($actor, $exception, $resolutionNotes, FinancialReconciliationException::STATUS_WAIVED, FinanceAuditActions::RECONCILIATION_WAIVED);
+    }
+
+    public function addDisputeNote(User $actor, StripeSettlementObject $object, string $note): StripeSettlementObject
+    {
+        if (! $this->authz->can($actor, AdminAuthorizationService::MANAGE_FINANCIAL_DISPUTES)) {
+            abort(403, 'You are not authorized to add internal dispute notes.');
+        }
+
+        if ($object->object_type !== StripeSettlementObject::TYPE_DISPUTE) {
+            throw new InvalidArgumentException('Internal notes can only be added to dispute settlement objects.');
+        }
+
+        $cleanNote = $this->sanitizeInternalNote($note);
+        if ($cleanNote === '') {
+            throw new InvalidArgumentException('Internal note must be non-empty.');
+        }
+
+        /** @var array{object: StripeSettlementObject, before: array<string, mixed>} $result */
+        $result = $this->auditWriter->withAuditedMutation(
+            function () use ($object, $actor, $cleanNote): array {
+                $locked = StripeSettlementObject::query()->whereKey($object->id)->lockForUpdate()->firstOrFail();
+                if ($locked->object_type !== StripeSettlementObject::TYPE_DISPUTE) {
+                    throw new InvalidArgumentException('Internal notes can only be added to dispute settlement objects.');
+                }
+
+                $before = $this->auditWriter->settlementObjectSnapshot($locked);
+                $facts = $locked->sanitized_facts;
+                $existingNotes = is_array($facts['internal_notes'] ?? null) ? $facts['internal_notes'] : [];
+                $existingNotes[] = [
+                    'note' => $cleanNote,
+                    'actor_user_id' => (int) $actor->id,
+                    'recorded_at' => CarbonImmutable::now('UTC')->toIso8601String(),
+                ];
+                $facts['internal_notes'] = $existingNotes;
+                $locked->sanitized_facts = $facts;
+                $locked->save();
+
+                return ['object' => $locked, 'before' => $before];
+            },
+            function (array $result) use ($actor, $cleanNote): GovernanceAuditLog {
+                /** @var StripeSettlementObject $updated */
+                $updated = $result['object'];
+
+                return $this->auditWriter->recordForActor(
+                    actor: $actor,
+                    action: FinanceAuditActions::DISPUTE_NOTE_ADDED,
+                    target: $updated,
+                    before: $result['before'],
+                    after: $this->auditWriter->settlementObjectSnapshot($updated),
+                    metadata: ['note' => $cleanNote],
+                );
+            },
+        );
+
+        return $result['object'];
+    }
+
+    private function closeException(
+        User $actor,
+        FinancialReconciliationException $exception,
+        string $resolutionNotes,
+        string $targetStatus,
+        string $auditAction,
+    ): FinancialReconciliationException {
+        $notes = trim($resolutionNotes);
+        if ($notes === '' || strlen($notes) > 1000) {
+            throw new InvalidArgumentException('resolutionNotes must be a non-empty string up to 1000 characters.');
+        }
+
+        /** @var array{exception: FinancialReconciliationException, before: array<string, mixed>} $result */
+        $result = $this->auditWriter->withAuditedMutation(
+            function () use ($exception, $actor, $notes, $targetStatus): array {
+                $locked = FinancialReconciliationException::query()->whereKey($exception->id)->lockForUpdate()->firstOrFail();
+                $this->assertNotTerminal($locked);
+                $before = $this->auditWriter->reconciliationExceptionSnapshot($locked);
+
+                $locked->status = $targetStatus;
+                $locked->resolved_by_user_id = $actor->id;
+                $locked->resolved_at = Carbon::now('UTC');
+                $locked->resolution_notes = $notes;
+                $locked->save();
+
+                return ['exception' => $locked, 'before' => $before];
+            },
+            function (array $result) use ($actor, $auditAction): GovernanceAuditLog {
+                /** @var FinancialReconciliationException $updated */
+                $updated = $result['exception'];
+
+                return $this->auditWriter->recordForActor(
+                    actor: $actor,
+                    action: $auditAction,
+                    target: $updated,
+                    before: $result['before'],
+                    after: $this->auditWriter->reconciliationExceptionSnapshot($updated),
+                );
+            },
+        );
+
+        return $result['exception'];
+    }
+
+    private function assertCanWorkQueue(User $actor, string $description): void
+    {
+        if (! $this->authz->can($actor, AdminAuthorizationService::MANAGE_FINANCIAL_DISPUTES)
+            && ! $this->authz->can($actor, AdminAuthorizationService::PROPOSE_FINANCIAL_ADJUSTMENTS)) {
+            abort(403, "You are not authorized to {$description}.");
+        }
+    }
+
+    private function assertNotTerminal(FinancialReconciliationException $exception): void
+    {
+        if (in_array($exception->status, [
+            FinancialReconciliationException::STATUS_RESOLVED,
+            FinancialReconciliationException::STATUS_WAIVED,
+        ], true)) {
+            throw new ConflictHttpException("Reconciliation exception [{$exception->id}] is already [{$exception->status}].");
+        }
+    }
+
+    private function sanitizeInternalNote(string $note): string
+    {
+        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', ' ', $note) ?? $note;
+        $clean = preg_replace('/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]+\b/', '[redacted-secret]', $clean) ?? $clean;
+        $clean = preg_replace('/\bwhsec_[A-Za-z0-9]+\b/', '[redacted-secret]', $clean) ?? $clean;
+        $clean = preg_replace('/\b(password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*\S+/i', '$1=[redacted-secret]', $clean) ?? $clean;
+        $clean = preg_replace('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', '[redacted-email]', $clean) ?? $clean;
+        $clean = preg_replace('/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/i', '[redacted-iban]', $clean) ?? $clean;
+        $clean = preg_replace('/\b(?:\d[ -]?){13,19}\b/', '[redacted-card]', $clean) ?? $clean;
+        $clean = preg_replace('/\b\+?\d[\d\s().\-]{7,}\d\b/', '[redacted-phone]', $clean) ?? $clean;
+
+        return substr(trim($clean), 0, 1000);
     }
 
     /**
