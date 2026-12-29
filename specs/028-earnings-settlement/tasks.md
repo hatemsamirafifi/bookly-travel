@@ -12,7 +12,7 @@
 |---|---|---|---|
 | **F-T01** | Preflight Audit & Specification Package Freeze | — | **Done (Confirmed)** — 6-file Spec 028 package + frozen `OC-F-01`–`OC-F-07` |
 | **✅** | **HARD OWNER-APPROVAL CHECKPOINT** | **F-T01** | **CLEARED** — Owner sign-off recorded + PR #60 merged (`f77ffbfb`) + isolated worktree from `origin/main` |
-| **F-T02** | Additive PostgreSQL Schema, Immutability Triggers & Core Models | Checkpoint | 8 additive migration files (9 tables, `2026_12_31_*`), triggers, models, fail-closed `down()` tests |
+| **F-T02** | Additive PostgreSQL Schema, Immutability Triggers & Core Models | Checkpoint | **Done** — 8 additive migration files (9 tables, `2026_12_31_*`), triggers, 9 models, fail-closed `down()` & PostgreSQL SQLSTATE tests |
 | **F-T03** | F2 Commission Rule Engine & Immutable Booking Snapshots | F-T02 | Precedence resolver, overlap lock, prospective tiers, `CreatePaymentIntentAction` hook |
 | **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | Ledger posting service, BCMath balance buckets, Spec 029 partial-refund reconciliation |
 | **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | `transfer.*`, `application_fee.*`, `payout.*`, extended `dispute.*`, discrepancy detector |
@@ -47,10 +47,11 @@
 ---
 
 ### F-T02 — Additive Schema, Immutability Triggers & Core Models
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
 - **Objective:** Implement the 8 additive migration files (9 tables total) specified in `data-model.md` §3 (`commission_rules`, `partner_performance_tiers`, `booking_commission_snapshots`, `supplier_earning_ledger_entries`, `stripe_settlement_objects`, `settlement_statements` + `settlement_statement_lines`, `financial_adjustments`, `financial_reconciliation_exceptions`), PostgreSQL `prevent_financial_record_mutation()` trigger, and Eloquent models with `updating`/`deleting` guards.
-- **Safety:** Bounded locks (`lock_timeout = '5s'`, `statement_timeout = '60s'`), `ON DELETE RESTRICT` FKs, fail-closed `down()` guards. Verify `btree_gist` availability on disposable PostgreSQL; do NOT touch canonical DB.
-- **Evaluate:** Confirm whether adding triggers to existing `financial_ledger_entries` / `provider_effects` breaks any existing fixture tests before enabling.
-- **Exit Criteria:** `AC-F-01`, `AC-F-17`, `AC-F-18` pass on disposable PostgreSQL.
+- **Safety:** Bounded locks (`lock_timeout = '5s'`, `statement_timeout = '60s'`), `ON DELETE RESTRICT` FKs, fail-closed `down()` guards. `btree_gist` confirmed available on disposable PostgreSQL 15; canonical DB untouched.
+- **Note:** Existing `financial_ledger_entries` / `provider_effects` tables left strictly untouched in `F-T02`.
+- **Exit Criteria:** `AC-F-01`, `AC-F-17`, `AC-F-18` schema/model slice verified via `PhaseFMigrationInvariantsTest` and `scripts/rehearse-migrations.php` on disposable PostgreSQL 15.
 
 ### F-T03 — F2 Commission Rule Engine & Immutable Booking Snapshots
 - **Objective:** Implement `CommissionRuleService`, `CommissionSnapshotService`, integer basis-point half-up math (reusing `ApplicationFeeCalculator`), deterministic precedence (`product_override > supplier_override > performance_tier > platform_default`), overlap rejection (`409 COMMISSION_RULE_OVERLAP`), prospective `partner_performance_tiers` evaluator, and wire `CreatePaymentIntentAction` to snapshot BEFORE creating the PaymentIntent and pass `commission_amount_minor` as `application_fee_amount`.
