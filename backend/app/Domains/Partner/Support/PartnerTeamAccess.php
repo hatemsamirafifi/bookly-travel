@@ -54,6 +54,94 @@ final class PartnerTeamAccess
         return false;
     }
 
+    public static function isMembershipBoundToken(User $user): bool
+    {
+        /** @var mixed $token */
+        $token = $user->currentAccessToken();
+        if (! $token instanceof PersonalAccessToken) {
+            return false;
+        }
+
+        $membershipId = $token->getAttribute('partner_membership_id');
+
+        return is_int($membershipId)
+            ? $membershipId > 0
+            : (is_string($membershipId) && ctype_digit($membershipId) && (int) $membershipId > 0);
+    }
+
+    /**
+     * Map a partner HTTP route to the staff ability required to traverse it.
+     *
+     * Read routes map to read abilities; write routes map to write abilities.
+     * Owner-only surfaces (stripe/*, financial-summary, PUT profile, settings*,
+     * onboarding*, notifications*, analytics*, team/*) return null and are denied
+     * to all delegated memberships.
+     */
+    public static function requiredRouteAbility(Request $request): ?string
+    {
+        $routeName = $request->route()?->getName();
+        $isRead = in_array($request->method(), ['GET', 'HEAD'], true);
+        $path = trim($request->path(), '/');
+
+        if ($isRead) {
+            if ($routeName === 'partner.action-center') {
+                return PartnerReadAccess::DASHBOARD;
+            }
+
+            if ($routeName === 'partner.bookings.index') {
+                return PartnerReadAccess::LIST;
+            }
+
+            if ($routeName === 'partner.bookings.show') {
+                return PartnerReadAccess::DETAIL;
+            }
+
+            if ($request->is('api/partner/tours*', 'partner/tours*')) {
+                return self::TOURS_READ;
+            }
+
+            if ($request->is('api/partner/reviews', 'partner/reviews')) {
+                return self::REVIEWS_READ;
+            }
+
+            if ($path === 'api/partner/profile' || $path === 'partner/profile') {
+                return 'partner';
+            }
+
+            if ($request->is('api/partner/hugerte/media', 'partner/hugerte/media')) {
+                return self::TOURS_WRITE;
+            }
+
+            return null;
+        }
+
+        if ($request->is('api/partner/bookings/*/status', 'partner/bookings/*/status')
+            && $request->isMethod('PATCH')) {
+            return self::BOOKINGS_WRITE;
+        }
+
+        if ($request->is('api/partner/bookings/*/cancellation-request', 'partner/bookings/*/cancellation-request')
+            && $request->isMethod('POST')) {
+            return self::BOOKINGS_WRITE;
+        }
+
+        if ($request->is('api/partner/tours*', 'partner/tours*')) {
+            return self::TOURS_WRITE;
+        }
+
+        if ($request->is('api/partner/uploads/signed-url', 'partner/uploads/signed-url')
+            && $request->isMethod('POST')) {
+            return self::TOURS_WRITE;
+        }
+
+        if ($request->is('api/partner/reviews/*/responses', 'partner/reviews/*/responses')
+            && in_array($request->method(), ['POST', 'PUT'], true)) {
+            return self::REVIEWS_WRITE;
+        }
+
+        return null;
+    }
+
     /**
      * Frozen minted ability sets for the five delegated roles (spec.md §5.10).
      *

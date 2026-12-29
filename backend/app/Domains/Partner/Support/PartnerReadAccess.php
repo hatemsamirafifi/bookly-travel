@@ -40,7 +40,9 @@ final class PartnerReadAccess
         $user = $request->user();
 
         return ! self::isRestricted($user)
-            || ($user->tokenCan(self::READ_ONLY) && $user->tokenCan($ability));
+            || ($user->tokenCan(self::READ_ONLY) && $user->tokenCan($ability))
+            || (PartnerTeamAccess::isMembershipBoundToken($user)
+                && PartnerTeamAccess::allows($user, $ability));
     }
 
     public static function authorizeRoute(Request $request, User $user): void
@@ -60,6 +62,13 @@ final class PartnerReadAccess
         }
 
         if (! self::isRestricted($user)) {
+            return;
+        }
+
+        if (PartnerTeamAccess::isMembershipBoundToken($user)) {
+            $teamAbility = PartnerTeamAccess::requiredRouteAbility($request);
+            abort_unless($teamAbility !== null && PartnerTeamAccess::allows($user, $teamAbility), 403);
+
             return;
         }
 

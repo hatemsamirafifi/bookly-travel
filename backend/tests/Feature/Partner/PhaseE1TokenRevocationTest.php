@@ -261,7 +261,7 @@ it('rejects revoked staff tokens immediately with 401 while owner and peer staff
     $this->app['auth']->forgetGuards();
     $this->withHeader('Authorization', 'Bearer ' . $peerToken->plainTextToken)
         ->getJson('/api/partner/bookings')
-        ->assertForbidden();
+        ->assertOk();
 });
 
 it('persists a redacted token revocation audit row with no token, hash, or email leakage', function (): void {

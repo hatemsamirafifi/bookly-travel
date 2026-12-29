@@ -6,6 +6,7 @@ use App\Domains\Booking\Models\Booking;
 use App\Domains\Booking\Models\BookingNotificationIntent;
 use App\Domains\Booking\Models\BookingSupportRequest;
 use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Models\PartnerMembership;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -111,7 +112,7 @@ final class PartnerFinanceSupportAccess
         $user = $request->user();
         abort_if($user === null, 401, 'Unauthenticated.');
 
-        abort_unless($user->tokenCan('partner') && Partner::query()->where('user_id', $user->getKey())->exists(), 404);
+        abort_unless($user->tokenCan('partner') && (Partner::query()->where('user_id', $user->getKey())->exists() || PartnerMembership::query()->where('user_id', $user->getKey())->exists()), 404);
 
         $partner = self::authorizedPartner($user, $ability);
         abort_if($partner === null, 403, 'You are not authorized for this resource.');
@@ -138,20 +139,30 @@ final class PartnerFinanceSupportAccess
         }
 
         $partner = self::eligibleOwnerPartner($user);
-        if ($partner === null) {
-            return null;
+        if ($partner !== null) {
+            if (! $user->tokenCan('partner') || ! $user->tokenCan($ability)) {
+                return null;
+            }
+
+            if ($ability === self::SUPPORT_CREATE
+                && ! ($user->tokenCan('*') || ! $user->tokenCan(PartnerReadAccess::READ_ONLY))) {
+                return null;
+            }
+
+            return $partner;
         }
 
-        if (! $user->tokenCan('partner') || ! $user->tokenCan($ability)) {
-            return null;
+        // Delegated staff path: membership-bound staff users resolve their
+        // partner context through the active membership (no owners row required).
+        if ($user !== null
+            && PartnerTeamAccess::isMembershipBoundToken($user)
+            && PartnerTeamAccess::allows($user, $ability)) {
+            $context = PartnerTeamAccess::resolveStaffContext($user);
+
+            return $context['partner'] ?? null;
         }
 
-        if ($ability === self::SUPPORT_CREATE
-            && ! ($user->tokenCan('*') || ! $user->tokenCan(PartnerReadAccess::READ_ONLY))) {
-            return null;
-        }
-
-        return $partner;
+        return null;
     }
 
     /**

@@ -3,8 +3,10 @@
 namespace App\Domains\Partner\Middleware;
 
 use App\Domains\Booking\Support\BookingMessageAccess;
+use App\Domains\Partner\Models\PartnerMembership;
 use App\Domains\Partner\Support\PartnerFinanceSupportAccess;
 use App\Domains\Partner\Support\PartnerReadAccess;
+use App\Domains\Partner\Support\PartnerTeamAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,10 +21,39 @@ class PartnerRoleMiddleware
             abort(404);
         }
 
-        // Fresh partner check so in-memory user->partner reflects database state
-        $partner = $user->partner()->first();
-        if (! $partner) {
-            abort(404);
+        // Delegated membership-bound tokens resolve partner context through the
+        // staff membership (no shadow `partners` row required). Legacy owner
+        // credentials keep the byte-identical owner path below.
+        if (PartnerTeamAccess::isMembershipBoundToken($user)) {
+            $context = PartnerTeamAccess::resolveStaffContext($user);
+
+            if ($context === null) {
+                if (PartnerMembership::query()->where('user_id', $user->getKey())->exists()) {
+                    return response()->json([
+                        'message' => 'Your team membership is inactive or not authorized.',
+                        'error_code' => 'TEAM_MEMBERSHIP_INACTIVE',
+                    ], 403)->header('Cache-Control', 'private, no-store');
+                }
+
+                abort(404);
+            }
+
+            $partner = $context['partner'];
+            $request->attributes->set('partner_membership', $context['membership']);
+        } else {
+            // Legacy/owner path — byte-identical.
+            $partner = $user->partner()->first();
+
+            if (! $partner) {
+                if (PartnerMembership::query()->where('user_id', $user->getKey())->exists()) {
+                    return response()->json([
+                        'message' => 'Your team membership is inactive or not authorized.',
+                        'error_code' => 'TEAM_MEMBERSHIP_INACTIVE',
+                    ], 403)->header('Cache-Control', 'private, no-store');
+                }
+
+                abort(404);
+            }
         }
 
         PartnerReadAccess::authorizeRoute($request, $user);

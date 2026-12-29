@@ -20,6 +20,14 @@ final class ReviewResponderAccess
             return false;
         }
 
+        if (PartnerTeamAccess::isMembershipBoundToken($user)) {
+            $context = PartnerTeamAccess::resolveStaffContext($user);
+
+            return $context !== null
+                && (int) $context['partner']->getKey() === (int) $partner->getKey()
+                && PartnerTeamAccess::allows($user, PartnerTeamAccess::REVIEWS_WRITE);
+        }
+
         if (! $user->tokenCan('partner') || PartnerReadAccess::isRestricted($user)) {
             return false;
         }
@@ -36,5 +44,22 @@ final class ReviewResponderAccess
                 ->whereNull('users.status')
                 ->orWhere('users.status', 'active'))
             ->exists();
+    }
+
+    public static function allowsRead(?User $user, ?Partner $partner): bool
+    {
+        if (! $user || ! $partner) {
+            return false;
+        }
+
+        if (PartnerTeamAccess::isMembershipBoundToken($user)) {
+            $context = PartnerTeamAccess::resolveStaffContext($user);
+
+            return $context !== null
+                && (int) $context['partner']->getKey() === (int) $partner->getKey()
+                && PartnerTeamAccess::allows($user, PartnerTeamAccess::REVIEWS_READ);
+        }
+
+        return self::allows($user, $partner);
     }
 }

@@ -5,6 +5,9 @@ namespace App\Domains\Auth\Actions;
 use App\Domains\Auth\Events\AccountLockedOut;
 use App\Domains\Auth\Events\LoginFailed;
 use App\Domains\Auth\Events\TravelerLoggedIn;
+use App\Domains\Partner\Models\Partner;
+use App\Domains\Partner\Models\PartnerMembership;
+use App\Domains\Partner\Support\PartnerTokenRevocationService;
 use App\Models\AuthAuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +15,10 @@ use Illuminate\Support\Facades\Hash;
 
 class AuthenticateTravelerAction
 {
+    public function __construct(
+        private readonly PartnerTokenRevocationService $tokenRevocationService,
+    ) {}
+
     /**
      * Authenticate a traveler.
      */
@@ -101,7 +108,28 @@ class AuthenticateTravelerAction
             $user->last_login_at = now();
             $user->save();
 
-            $token = $user->createToken('auth-token');
+            if ($user->role === 'partner' && ! Partner::query()->where('user_id', $user->id)->exists()) {
+                $membership = PartnerMembership::query()->where('user_id', $user->id)->first();
+
+                if (! $membership instanceof PartnerMembership
+                    || $membership->isOwner()
+                    || ! $membership->isActive()
+                    || ! Partner::query()
+                        ->whereKey($membership->partner_id)
+                        ->where('role', 'partner')
+                        ->where('is_active', true)
+                        ->whereIn('onboarding_status', ['approved', 'complete'])
+                        ->exists()) {
+                    return [
+                        'success' => false,
+                        'message' => 'Your team membership is inactive or not authorized.',
+                    ];
+                }
+
+                $token = $this->tokenRevocationService->mintForMembership($user, $membership);
+            } else {
+                $token = $user->createToken('auth-token');
+            }
 
             DB::afterCommit(function () use ($user) {
                 event(new TravelerLoggedIn($user));
