@@ -17,7 +17,7 @@
 | **F-T04** | F1 Append-Only Supplier Earnings Ledger & Partial Refund Accounting | F-T03 | **Done** — `SupplierEarningsLedgerService`, `SupplierEarningsProjectionService`, `LedgerService` prospective hook, `OC-F-03` cumulative zero-residual partial refunds, `OC-F-07` cutover guard |
 | **F-T05** | F3 Stripe Settlement Webhook Ingestion & Reconciliation Service | F-T04 | **Done** — Separate `STRIPE_CONNECT_WEBHOOK_SECRET` route, `StripeSettlementIngestionService`, `FinancialReconciliationService`, monotonic status guards, 4-stage ledger postings |
 | **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | **Done** — `SettlementStatementService`, `SettlementStatementExportService` (PDF via `barryvdh/laravel-dompdf` + safe CSV; XLSX deferred), UTC day-1/day-5 schedules |
-| **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | All `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII contract |
+| **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | **Done** — 9 `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII booking index, governed PDF/CSV download |
 | **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | 6 Filament resources, new flags/roles, Maker/Checker enforcement, fix broken `FinancialOverviewService` |
 | **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
 | **F-T10** | Full Gate F Acceptance Suite, Static Audits & Verification Report | F-T02–F-T09 | Execute `AC-F-01`–`AC-F-18` + `UI-F-01`–`UI-F-05` + `verification.md` |
@@ -78,9 +78,10 @@
 - **Exit Criteria:** `AC-F-08`, `AC-F-09`, `AC-F-10` (statement slice) verified via `PhaseFSettlementStatementsTest` on disposable PostgreSQL 15.
 
 ### F-T07 — Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index
-- **Objective:** Implement thin controllers + resources for `/api/partner/finance/bookings` (`OC-E1-02d`), `/earnings`, `/commission-terms`, `/settlements/{transfers,payouts,disputes}`, and `/statements` (`index`, `show`, `download`), reusing `PartnerFinanceSupportAccess` (`partner:finance:read`) and `CurrencyPrecision`.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PostgreSQL 15).
+- **Objective:** Implemented 5 thin controllers, `PartnerFinanceApiQueryService`, `FinanceApiQueryValidator`, `InvalidDateRangeException`, structured JSON error rendering in `bootstrap/app.php`, and 9 routes for `/api/partner/finance/bookings` (`OC-E1-02d`), `/earnings`, `/commission-terms`, `/settlements/{transfers,payouts,disputes}`, and `/statements` (`index`, `show`, `download`), reusing `PartnerFinanceSupportAccess` (`partner:finance:read`) and `CurrencyPrecision`.
 - **Safety:** Strict zero-PII blocklist on `/finance/bookings`; `Cache-Control: private, no-store` on all responses incl. errors; preserve B6 routes, Owner-only Stripe Connect trio (`OC-E1-03`), and Owner-only legacy `financial-summary` (`OC-E1-06`).
-- **Exit Criteria:** `AC-F-11`, `AC-F-12`, `AC-F-15` pass.
+- **Exit Criteria:** `AC-F-11`, `AC-F-12`, `AC-F-15` verified via `PhaseFPartnerFinanceApiTest` and regression suites on disposable PostgreSQL 15.
 
 ### F-T08 — F8 Filament Admin Controls, Maker/Checker & RBAC
 - **Objective:** Add new `AdminAuthorizationService` flags & `AdminRole` templates (`accountant_readonly`, `finance_operator`, `finance_controller` per `OC-F-05`); build 6 Filament resources (`CommissionRuleResource`, `PartnerPerformanceTierResource`, `FinancialAdjustmentResource`, `FinancialReconciliationExceptionResource`, `SettlementStatementResource`, `StripeSettlementObjectResource`); enforce Maker/Checker dual approval (zero self-approval even for `super_admin`); replace broken `FinancialOverviewService` (`type = 'capture'` bug, hardcoded `EUR`, float `round()`).
