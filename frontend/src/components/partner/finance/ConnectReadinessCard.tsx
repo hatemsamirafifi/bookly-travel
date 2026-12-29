@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useAuth } from '@/lib/hooks/useAuth';
 import { ApiError, ValidationError } from '@/lib/api/client';
 import { initiatePartnerStripeOnboarding } from '@/lib/api/partner-finance';
 import { formatUtcTimestamp, isSafeStripeRedirectUrl } from '@/lib/partner-finance/money';
@@ -40,10 +41,14 @@ export function ConnectReadinessCard({
 }: ConnectReadinessCardProps) {
   const t = useTranslations('partner.finance.readiness');
   const locale = useLocale();
+  const { user } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
 
   const denied = error instanceof ApiError && [401, 403].includes(error.status);
+  const onboardingAllowed =
+    Boolean(data?.onboarding_action.allowed) &&
+    (!user?.partnerTeam || user.partnerTeam.navigation.stripe_onboarding);
 
   const handleStartOnboarding = async () => {
     setOnboardingError(null);
@@ -187,7 +192,7 @@ export function ConnectReadinessCard({
             </div>
           )}
 
-          {data.onboarding_action.allowed ? (
+          {onboardingAllowed ? (
             <button
               type="button"
               onClick={handleStartOnboarding}

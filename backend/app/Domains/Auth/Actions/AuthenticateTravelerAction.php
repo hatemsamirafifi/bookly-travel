@@ -131,6 +131,8 @@ class AuthenticateTravelerAction
                 $token = $user->createToken('auth-token');
             }
 
+            $user->withAccessToken($token->accessToken);
+
             DB::afterCommit(function () use ($user) {
                 event(new TravelerLoggedIn($user));
             });

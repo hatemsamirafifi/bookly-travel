@@ -786,7 +786,8 @@
       "sidebarLabel": "Navegación del panel de socio",
       "appName": "Bookly",
       "version": "v0.1.0",
-      "finance": "Finanzas"
+      "finance": "Finanzas",
+      "team": "Equipo"
     },
     "dashboard": {
       "metaTitle": "Panel de Socio | Bookly",
@@ -1948,6 +1949,181 @@
         "rateLimited": "Se enviaron demasiadas solicitudes de soporte. Espera un momento e inténtalo de nuevo.",
         "generic": "No se pudo completar la solicitud de soporte ahora mismo. Inténtalo de nuevo."
       }
+    },
+    "team": {
+      "title": "Gestión de Equipo",
+      "subtitle": "Invita miembros del personal, gestiona roles de mínimo privilegio, revoca sesiones y revisa el registro de auditoría del equipo.",
+      "tabsLabel": "Secciones de gestión de equipo",
+      "tabs": {
+        "members": "Miembros",
+        "invitations": "Invitaciones",
+        "audit": "Registro de auditoría"
+      },
+      "caps": {
+        "activeStaffLabel": "Personal activo",
+        "pendingInvitationsLabel": "Invitaciones pendientes"
+      },
+      "roles": {
+        "owner": "Propietario",
+        "catalog": "Catálogo",
+        "booking": "Reservas",
+        "finance": "Finanzas",
+        "marketing": "Marketing",
+        "read_only": "Solo lectura"
+      },
+      "roleDescriptions": {
+        "owner": "Acceso completo a la organización, incluida la gestión de equipo, incorporación a Stripe y resumen financiero heredado.",
+        "catalog": "Leer el panel, ver y gestionar tours, borradores, precios, multimedia y disponibilidad.",
+        "booking": "Leer el panel, ver y actualizar reservas, atender mensajes de viajeros y gestionar solicitudes de soporte.",
+        "finance": "Acceso de solo lectura a resúmenes financieros B6 y estado de Stripe. Sin acceso a PII de reservas ni incorporación a Stripe.",
+        "marketing": "Leer el panel, ver tours y leer o responder reseñas de viajeros.",
+        "read_only": "Acceso de solo lectura al panel, tours, reservas y reseñas sin permisos de modificación."
+      },
+      "statuses": {
+        "active": "Activo",
+        "suspended": "Suspendido"
+      },
+      "invitationStatuses": {
+        "pending": "Pendiente",
+        "accepted": "Aceptada",
+        "cancelled": "Cancelada",
+        "expired": "Caducada"
+      },
+      "locales": {
+        "en": "Inglés",
+        "es": "Español",
+        "it": "Italiano"
+      },
+      "actions": {
+        "inviteMember": "Invitar miembro",
+        "changeRole": "Cambiar rol",
+        "suspend": "Suspender",
+        "reactivate": "Reactivar",
+        "remove": "Eliminar",
+        "resend": "Reenviar",
+        "cancelInvite": "Cancelar",
+        "retry": "Reintentar",
+        "loadMore": "Cargar más",
+        "loadingMore": "Cargando más…",
+        "close": "Cerrar diálogo",
+        "cancel": "Cancelar",
+        "done": "Listo"
+      },
+      "denied": {
+        "title": "Acceso restringido",
+        "body": "No tienes permiso para ver esta página con tu rol de socio actual.",
+        "unauthorizedTitle": "Inicio de sesión requerido",
+        "unauthorizedBody": "Tu sesión no existe o ha sido revocada. Inicia sesión de nuevo.",
+        "notFoundTitle": "Recurso no disponible",
+        "notFoundBody": "No se encontró el recurso solicitado o no está disponible para tu cuenta.",
+        "backHome": "Volver al espacio permitido"
+      },
+      "members": {
+        "loading": "Cargando miembros del equipo…",
+        "errorTitle": "No se pudieron cargar los miembros",
+        "errorBody": "Ocurrió un problema al cargar tu equipo. Inténtalo de nuevo.",
+        "empty": "No se encontraron miembros del equipo.",
+        "capSummary": "Personal activo: {current} de {max}",
+        "ownerProtected": "Propietario principal (protegido)",
+        "reasonLabel": "Motivo",
+        "columns": {
+          "member": "Miembro",
+          "role": "Rol",
+          "status": "Estado",
+          "joined": "Incorporación (UTC)",
+          "actions": "Acciones"
+        },
+        "roleUpdated": "Rol actualizado. Se han revocado todas las sesiones activas de este miembro.",
+        "suspendedSuccess": "Miembro suspendido. Se han revocado todas las sesiones activas.",
+        "reactivatedSuccess": "Miembro reactivado. Debe iniciar sesión de nuevo para obtener una nueva sesión.",
+        "removedSuccess": "Miembro eliminado y todas sus sesiones activas revocadas.",
+        "suspendReasonRequired": "Introduce un motivo de suspensión de entre 1 y 255 caracteres."
+      },
+      "dialogs": {
+        "changeRoleTitle": "Cambiar rol del miembro",
+        "roleRevocationNotice": "Cambiar un rol revoca inmediatamente todos los tokens activos y cierra la sesión de este miembro.",
+        "confirmRole": "Guardar rol",
+        "suspendTitle": "Suspender miembro del equipo",
+        "suspendRevocationNotice": "La suspensión revoca inmediatamente todos los tokens activos y bloquea el acceso al portal.",
+        "suspendReasonLabel": "Motivo de la suspensión",
+        "suspendReasonPlaceholder": "Explica brevemente por qué se suspende el acceso (1–255 caracteres)",
+        "confirmSuspend": "Suspender miembro",
+        "removeTitle": "Eliminar miembro del equipo",
+        "removeNotice": "Eliminar a este miembro borra permanentemente su membresía y revoca todos los tokens activos. Para volver necesitará una nueva invitación.",
+        "confirmRemove": "Eliminar miembro"
+      },
+      "invitations": {
+        "loading": "Cargando invitaciones…",
+        "errorTitle": "No se pudieron cargar las invitaciones",
+        "errorBody": "Ocurrió un problema al cargar las invitaciones. Inténtalo de nuevo.",
+        "empty": "Aún no hay invitaciones.",
+        "capSummary": "Invitaciones pendientes: {current} de {max}",
+        "capReachedNotice": "Has alcanzado el límite máximo de equipo o invitaciones pendientes (25). Elimina un miembro o cancela una invitación pendiente para invitar a alguien nuevo.",
+        "expiresLabel": "Caduca {date}",
+        "resendsLabel": "Reenvíos: {count}",
+        "resentSuccess": "Invitación reenviada con un enlace y una fecha de caducidad actualizados.",
+        "cancelledSuccess": "Invitación cancelada."
+      },
+      "inviteModal": {
+        "title": "Invitar a un miembro del equipo",
+        "subtitle": "Envía un enlace de invitación con rol asignado que caduca en 7 días.",
+        "emailLabel": "Correo electrónico",
+        "emailPlaceholder": "companero@empresa.com",
+        "emailInvalid": "Introduce un correo electrónico válido.",
+        "roleLabel": "Rol",
+        "localeLabel": "Idioma del correo",
+        "expiryHint": "Los enlaces de invitación caducan a los 7 días. El rol de Propietario no se puede delegar.",
+        "submit": "Enviar invitación",
+        "submitting": "Enviando…",
+        "createdTitle": "Invitación creada y puesta en cola para envío por correo",
+        "oneTimeNotice": "Copia este enlace de un solo uso ahora si necesitas compartirlo directamente. Por seguridad, no se volverá a mostrar.",
+        "acceptUrlLabel": "Enlace de invitación de un solo uso",
+        "copy": "Copiar enlace",
+        "copied": "Copiado",
+        "createdToast": "Invitación creada y correo en cola.",
+        "replayNotice": "Se devolvió la invitación pendiente existente para esta clave de solicitud."
+      },
+      "audit": {
+        "loading": "Cargando registro de auditoría…",
+        "errorTitle": "No se pudo cargar el registro de auditoría",
+        "errorBody": "Ocurrió un problema al cargar los eventos de auditoría. Inténtalo de nuevo.",
+        "empty": "Aún no hay eventos de auditoría registrados.",
+        "redactionNotice": "Por seguridad, los tokens, hashes, correos electrónicos y motivos de suspensión nunca se almacenan en los registros de auditoría.",
+        "before": "Antes",
+        "after": "Después",
+        "actions": {
+          "partner_member_invited": "Miembro invitado",
+          "partner_member_reinvited": "Invitación reenviada",
+          "partner_member_invite_cancelled": "Invitación cancelada",
+          "partner_member_invite_expired": "Invitación caducada",
+          "partner_member_invite_accepted": "Invitación aceptada",
+          "partner_member_role_changed": "Rol de miembro cambiado",
+          "partner_member_suspended": "Miembro suspendido",
+          "partner_member_reactivated": "Miembro reactivado",
+          "partner_member_removed": "Miembro eliminado",
+          "partner_member_tokens_revoked": "Sesiones de miembro revocadas",
+          "partner_member_owner_backfill": "Membresía de propietario migrada"
+        }
+      },
+      "errors": {
+        "ownerInvariant": "La membresía del propietario principal no se puede modificar, suspender ni eliminar.",
+        "inviteDuplicate": "Ya existe una invitación pendiente para este correo electrónico.",
+        "candidateIneligible": "Esta cuenta no es elegible para una membresía de equipo (no se pueden añadir administradores, viajeros, propietarios ni personal existente).",
+        "pendingLimit": "Se alcanzó el máximo de 25 invitaciones pendientes.",
+        "memberLimit": "Se alcanzó el máximo de 25 miembros activos del personal.",
+        "idempotencyConflict": "Esta clave de envío entró en conflicto con un borrador diferente. Inténtalo de nuevo.",
+        "inviteNotPending": "Solo se pueden modificar las invitaciones pendientes.",
+        "inviteNotFound": "Invitación no encontrada.",
+        "memberNotFound": "Miembro del equipo no encontrado.",
+        "resendLimit": "Se alcanzó el límite máximo de reenvíos para esta invitación.",
+        "conflict": "Esta solicitud entró en conflicto con el estado actual del equipo. Actualiza e inténtalo de nuevo.",
+        "validation": "Revisa los datos introducidos e inténtalo de nuevo.",
+        "rateLimited": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+        "serviceUnavailable": "El registro de auditoría no está disponible temporalmente; no se guardaron cambios.",
+        "unauthorized": "Tu sesión ha caducado. Inicia sesión de nuevo.",
+        "forbidden": "La gestión de equipo requiere la cuenta principal del propietario socio.",
+        "generic": "Algo salió mal. Inténtalo de nuevo."
+      }
     }
   },
   "admin": {
@@ -2154,5 +2330,56 @@
     "timezone": "Zona horaria de la reserva",
     "instructions": "Instrucciones para viajeros",
     "unavailable": "Esta reserva no tiene información registrada de encuentro o recogida."
+  },
+  "teamInvite": {
+    "loading": "Validando invitación…",
+    "title": "Invitación al Equipo",
+    "subtitle": "Has sido invitado a unirte a {company} en Bookly.",
+    "invalidTitle": "Invitación no disponible",
+    "invalidBody": "Este enlace de invitación no es válido, ha caducado, se ha cancelado o ya se ha utilizado.",
+    "backHome": "Ir al inicio",
+    "preview": {
+      "organizationLabel": "Organización",
+      "roleLabel": "Rol propuesto",
+      "permissionsLabel": "Resumen de acceso",
+      "expiresLabel": "Caduca (UTC)"
+    },
+    "existingAccount": {
+      "title": "Cuenta existente detectada",
+      "body": "Ya existe una cuenta con el correo electrónico invitado. Inicia sesión con esa cuenta para aceptar la invitación.",
+      "signInButton": "Iniciar sesión para aceptar"
+    },
+    "authenticated": {
+      "signedInAs": "Sesión iniciada como",
+      "acceptButton": "Aceptar invitación",
+      "submitting": "Aceptando…",
+      "signOut": "Cerrar sesión"
+    },
+    "form": {
+      "nameLabel": "Nombre completo",
+      "nameRequired": "Introduce tu nombre completo.",
+      "passwordLabel": "Crear contraseña",
+      "passwordHint": "Usa al menos 8 caracteres incluyendo mayúsculas, minúsculas y un número.",
+      "passwordPolicy": "La contraseña debe tener al menos 8 caracteres e incluir mayúsculas, minúsculas y un número.",
+      "confirmPasswordLabel": "Confirmar contraseña",
+      "passwordMismatch": "Las contraseñas no coinciden.",
+      "localeLabel": "Idioma preferido",
+      "submit": "Crear cuenta y unirse al equipo",
+      "submitting": "Uniéndose al equipo…",
+      "alreadyHaveAccount": "¿Ya tienes una cuenta?"
+    },
+    "errors": {
+      "candidateIneligible": "Esta cuenta no es elegible para aceptar esta invitación.",
+      "candidateIneligibleHint": "Las cuentas de administrador, viajero, propietario socio y miembros existentes no pueden convertirse ni tener múltiples membresías. Cierra sesión y usa una cuenta elegible o contacta al propietario.",
+      "emailExists": "Ya existe una cuenta con este correo electrónico. Inicia sesión para aceptar.",
+      "partnerBlocked": "Esta organización socia no está aceptando miembros del equipo actualmente.",
+      "memberLimit": "Esta organización socia ha alcanzado el máximo de 25 miembros activos del personal.",
+      "notPending": "Esta invitación ya no está pendiente.",
+      "invalid": "Este enlace de invitación no es válido, ha caducado, se ha cancelado o ya se ha utilizado.",
+      "validation": "Revisa tus datos e inténtalo de nuevo.",
+      "rateLimited": "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+      "serviceUnavailable": "El servicio no está disponible temporalmente. Inténtalo de nuevo en breve.",
+      "generic": "No se pudo aceptar esta invitación. Inténtalo de nuevo."
+    }
   }
 }

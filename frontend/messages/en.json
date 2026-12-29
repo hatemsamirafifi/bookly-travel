@@ -786,7 +786,8 @@
       "sidebarLabel": "Partner dashboard navigation",
       "appName": "Bookly",
       "version": "v0.1.0",
-      "finance": "Finance"
+      "finance": "Finance",
+      "team": "Team"
     },
     "dashboard": {
       "metaTitle": "Partner Dashboard | Bookly",
@@ -1948,6 +1949,181 @@
         "rateLimited": "Too many support requests were submitted. Please wait and try again.",
         "generic": "Unable to complete the support request right now. Please try again."
       }
+    },
+    "team": {
+      "title": "Team Management",
+      "subtitle": "Invite staff members, manage least-privilege roles, revoke sessions, and review the team audit trail.",
+      "tabsLabel": "Team management sections",
+      "tabs": {
+        "members": "Members",
+        "invitations": "Invitations",
+        "audit": "Audit Log"
+      },
+      "caps": {
+        "activeStaffLabel": "Active staff members",
+        "pendingInvitationsLabel": "Pending invitations"
+      },
+      "roles": {
+        "owner": "Owner",
+        "catalog": "Catalog",
+        "booking": "Booking",
+        "finance": "Finance",
+        "marketing": "Marketing",
+        "read_only": "Read-Only"
+      },
+      "roleDescriptions": {
+        "owner": "Full organization access including team management, Stripe onboarding, and legacy financial summary.",
+        "catalog": "Read dashboard, view and manage tours, drafts, pricing, media, and availability.",
+        "booking": "Read dashboard, view and update bookings, handle guest messages, and manage booking support requests.",
+        "finance": "Read-only access to B6 finance summaries and readiness. Booking PII and Stripe onboarding are denied.",
+        "marketing": "Read dashboard, read tours, and read or respond to traveler reviews.",
+        "read_only": "Read-only access to dashboard, tours, bookings, and reviews without mutation privileges."
+      },
+      "statuses": {
+        "active": "Active",
+        "suspended": "Suspended"
+      },
+      "invitationStatuses": {
+        "pending": "Pending",
+        "accepted": "Accepted",
+        "cancelled": "Cancelled",
+        "expired": "Expired"
+      },
+      "locales": {
+        "en": "English",
+        "es": "Spanish",
+        "it": "Italian"
+      },
+      "actions": {
+        "inviteMember": "Invite member",
+        "changeRole": "Change role",
+        "suspend": "Suspend",
+        "reactivate": "Reactivate",
+        "remove": "Remove",
+        "resend": "Resend",
+        "cancelInvite": "Cancel",
+        "retry": "Retry",
+        "loadMore": "Load more",
+        "loadingMore": "Loading more…",
+        "close": "Close dialog",
+        "cancel": "Cancel",
+        "done": "Done"
+      },
+      "denied": {
+        "title": "Access restricted",
+        "body": "You do not have permission to view this page with your current partner role.",
+        "unauthorizedTitle": "Sign in required",
+        "unauthorizedBody": "Your session is missing or has been revoked. Please sign in again.",
+        "notFoundTitle": "Resource unavailable",
+        "notFoundBody": "The requested team resource could not be found or is unavailable to your account.",
+        "backHome": "Return to allowed workspace"
+      },
+      "members": {
+        "loading": "Loading team members…",
+        "errorTitle": "Unable to load team members",
+        "errorBody": "A problem occurred while loading your team roster. Please try again.",
+        "empty": "No team members found.",
+        "capSummary": "Active staff usage: {current} of {max}",
+        "ownerProtected": "Primary owner (protected)",
+        "reasonLabel": "Reason",
+        "columns": {
+          "member": "Member",
+          "role": "Role",
+          "status": "Status",
+          "joined": "Joined (UTC)",
+          "actions": "Actions"
+        },
+        "roleUpdated": "Role updated. All active sessions for this member have been revoked.",
+        "suspendedSuccess": "Member suspended. All active sessions have been revoked.",
+        "reactivatedSuccess": "Member reactivated. They must sign in again to obtain a new session.",
+        "removedSuccess": "Member removed and all active sessions revoked.",
+        "suspendReasonRequired": "Enter a suspension reason between 1 and 255 characters."
+      },
+      "dialogs": {
+        "changeRoleTitle": "Change member role",
+        "roleRevocationNotice": "Changing a role immediately revokes all active tokens and signs this member out.",
+        "confirmRole": "Save role",
+        "suspendTitle": "Suspend team member",
+        "suspendRevocationNotice": "Suspending immediately revokes all active tokens and blocks portal access.",
+        "suspendReasonLabel": "Suspension reason",
+        "suspendReasonPlaceholder": "Briefly explain why access is being suspended (1–255 characters)",
+        "confirmSuspend": "Suspend member",
+        "removeTitle": "Remove team member",
+        "removeNotice": "Removing this member permanently deletes their membership and revokes all active tokens. Re-entry requires a new invitation.",
+        "confirmRemove": "Remove member"
+      },
+      "invitations": {
+        "loading": "Loading invitations…",
+        "errorTitle": "Unable to load invitations",
+        "errorBody": "A problem occurred while loading team invitations. Please try again.",
+        "empty": "No invitations yet.",
+        "capSummary": "Pending invitations: {current} of {max}",
+        "capReachedNotice": "You have reached the maximum team or pending invitation limit (25). Remove a member or cancel a pending invitation to invite someone new.",
+        "expiresLabel": "Expires {date}",
+        "resendsLabel": "Resends: {count}",
+        "resentSuccess": "Invitation resent with a refreshed link and expiration date.",
+        "cancelledSuccess": "Invitation cancelled."
+      },
+      "inviteModal": {
+        "title": "Invite a team member",
+        "subtitle": "Send a role-scoped invitation link that expires in 7 days.",
+        "emailLabel": "Email address",
+        "emailPlaceholder": "teammate@company.com",
+        "emailInvalid": "Enter a valid email address.",
+        "roleLabel": "Role",
+        "localeLabel": "Email language",
+        "expiryHint": "Invitation links expire after 7 days. The Owner role cannot be delegated.",
+        "submit": "Send invitation",
+        "submitting": "Sending…",
+        "createdTitle": "Invitation created and queued for email delivery",
+        "oneTimeNotice": "Copy this one-time link now if you need to share it directly. For security, it will not be shown again.",
+        "acceptUrlLabel": "One-time invitation link",
+        "copy": "Copy link",
+        "copied": "Copied",
+        "createdToast": "Invitation created and email queued.",
+        "replayNotice": "Returned the existing pending invitation for this request key."
+      },
+      "audit": {
+        "loading": "Loading team audit log…",
+        "errorTitle": "Unable to load audit log",
+        "errorBody": "A problem occurred while loading team audit events. Please try again.",
+        "empty": "No team audit events recorded yet.",
+        "redactionNotice": "For security, invitation tokens, hashes, emails, and suspension reasons are never stored in audit records.",
+        "before": "Before",
+        "after": "After",
+        "actions": {
+          "partner_member_invited": "Member invited",
+          "partner_member_reinvited": "Invitation resent",
+          "partner_member_invite_cancelled": "Invitation cancelled",
+          "partner_member_invite_expired": "Invitation expired",
+          "partner_member_invite_accepted": "Invitation accepted",
+          "partner_member_role_changed": "Member role changed",
+          "partner_member_suspended": "Member suspended",
+          "partner_member_reactivated": "Member reactivated",
+          "partner_member_removed": "Member removed",
+          "partner_member_tokens_revoked": "Member sessions revoked",
+          "partner_member_owner_backfill": "Owner membership backfilled"
+        }
+      },
+      "errors": {
+        "ownerInvariant": "The primary owner membership cannot be modified, suspended, or removed.",
+        "inviteDuplicate": "A pending invitation already exists for this email address.",
+        "candidateIneligible": "This account is not eligible for a partner team membership (admin, traveler, owner, and existing staff accounts cannot be added).",
+        "pendingLimit": "Maximum of 25 pending invitations reached.",
+        "memberLimit": "Maximum of 25 active staff members reached.",
+        "idempotencyConflict": "This submission key conflicted with a different invitation draft. Please retry.",
+        "inviteNotPending": "Only pending invitations can be modified.",
+        "inviteNotFound": "Invitation not found.",
+        "memberNotFound": "Team member not found.",
+        "resendLimit": "Maximum resend limit reached for this invitation.",
+        "conflict": "This request conflicted with the current team state. Please refresh and try again.",
+        "validation": "Please check the entered details and try again.",
+        "rateLimited": "Too many requests. Please wait a moment and try again.",
+        "serviceUnavailable": "Audit logging is temporarily unavailable, so no changes were saved.",
+        "unauthorized": "Your session has expired. Please sign in again.",
+        "forbidden": "Team management requires the primary partner owner account.",
+        "generic": "Something went wrong. Please try again."
+      }
     }
   },
   "admin": {
@@ -2154,5 +2330,56 @@
     "timezone": "Booked timezone",
     "instructions": "Traveler instructions",
     "unavailable": "Meeting and pickup information was not recorded for this booking."
+  },
+  "teamInvite": {
+    "loading": "Validating invitation…",
+    "title": "Team Invitation",
+    "subtitle": "You have been invited to join {company} on Bookly.",
+    "invalidTitle": "Invitation unavailable",
+    "invalidBody": "This invitation link is invalid, expired, cancelled, or has already been used.",
+    "backHome": "Go to homepage",
+    "preview": {
+      "organizationLabel": "Organization",
+      "roleLabel": "Proposed role",
+      "permissionsLabel": "Access summary",
+      "expiresLabel": "Expires (UTC)"
+    },
+    "existingAccount": {
+      "title": "Existing account detected",
+      "body": "An account already uses the invited email address. Sign in with that account to accept the invitation.",
+      "signInButton": "Sign in to accept"
+    },
+    "authenticated": {
+      "signedInAs": "Signed in as",
+      "acceptButton": "Accept invitation",
+      "submitting": "Accepting…",
+      "signOut": "Sign out"
+    },
+    "form": {
+      "nameLabel": "Full name",
+      "nameRequired": "Enter your full name.",
+      "passwordLabel": "Create password",
+      "passwordHint": "Use at least 8 characters including uppercase, lowercase, and a number.",
+      "passwordPolicy": "Password must be at least 8 characters and include uppercase, lowercase, and a number.",
+      "confirmPasswordLabel": "Confirm password",
+      "passwordMismatch": "Passwords do not match.",
+      "localeLabel": "Preferred language",
+      "submit": "Create account and join team",
+      "submitting": "Joining team…",
+      "alreadyHaveAccount": "Already have an account?"
+    },
+    "errors": {
+      "candidateIneligible": "This signed-in account is not eligible to accept this invitation.",
+      "candidateIneligibleHint": "Administrator, traveler, existing partner owner, and existing team member accounts cannot be converted or hold multiple memberships. Sign out and use an eligible account or contact the partner owner.",
+      "emailExists": "An account with this email already exists. Please sign in to accept.",
+      "partnerBlocked": "This partner organization is not currently accepting team members.",
+      "memberLimit": "This partner organization has reached its maximum of 25 active staff members.",
+      "notPending": "This invitation is no longer pending.",
+      "invalid": "This invitation link is invalid, expired, cancelled, or has already been used.",
+      "validation": "Please check your details and try again.",
+      "rateLimited": "Too many attempts. Please wait a moment and try again.",
+      "serviceUnavailable": "The service is temporarily unavailable. Please try again shortly.",
+      "generic": "Unable to accept this invitation. Please try again."
+    }
   }
 }

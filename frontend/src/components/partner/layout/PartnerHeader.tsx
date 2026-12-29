@@ -73,12 +73,10 @@ export function PartnerHeader({ onMenuClick }: PartnerHeaderProps) {
 
       <div className="flex items-center gap-3">
         {/*
-          Spec 014 (FR-017, SC-007): live unread indicator. NotificationBell
-          polls /api/partner/notifications (60s + on visibility change) via
-          usePartnerRealtime, so the badge reflects the true unread count —
-          never a static zero.
+          Spec 014 (FR-017, SC-007): live unread indicator. Owner-only per
+          OC-E1-05e so delegated staff never poll /api/partner/notifications.
         */}
-        <NotificationBell />
+        {(!user?.partnerTeam || user.partnerTeam.is_owner) && <NotificationBell />}
 
         <div className="relative" ref={menuRef}>
           <Button
