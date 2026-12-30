@@ -80,68 +80,73 @@ final class SettlementStatementService
         $periodStart = CarbonImmutable::create($year, $month, 1, 0, 0, 0, 'UTC');
         $periodEndExclusive = $periodStart->addMonth();
 
-        return $this->auditWriter->withAuditedMutation(
-            function () use ($partnerId, $normalizedCurrency, $exponent, $year, $month, $periodStart, $periodEndExclusive): SettlementStatement {
-                $this->acquireAdvisoryLock("stmt:{$partnerId}:{$normalizedCurrency}:{$year}:{$month}");
+        /** @var SettlementStatement $statement */
+        $statement = DB::transaction(function () use ($partnerId, $normalizedCurrency, $exponent, $year, $month, $periodStart, $periodEndExclusive, $actor): SettlementStatement {
+            $this->acquireAdvisoryLock("stmt:{$partnerId}:{$normalizedCurrency}:{$year}:{$month}");
 
-                $lockedExisting = SettlementStatement::query()
-                    ->where('partner_id', $partnerId)
-                    ->where('currency', $normalizedCurrency)
-                    ->where('period_year', $year)
-                    ->where('period_month', $month)
-                    ->where('version', 1)
-                    ->first();
+            $lockedExisting = SettlementStatement::query()
+                ->where('partner_id', $partnerId)
+                ->where('currency', $normalizedCurrency)
+                ->where('period_year', $year)
+                ->where('period_month', $month)
+                ->where('version', 1)
+                ->first();
 
-                if ($lockedExisting !== null) {
-                    return $lockedExisting;
-                }
+            if ($lockedExisting !== null) {
+                return $lockedExisting;
+            }
 
-                $computed = $this->computePeriodFigures($partnerId, $normalizedCurrency, $periodStart, $periodEndExclusive);
-                $hasCritical = $this->hasOpenCriticalDiscrepancy($partnerId, $normalizedCurrency, $periodEndExclusive);
+            return $this->auditWriter->withAuditedMutation(
+                function () use ($partnerId, $normalizedCurrency, $exponent, $year, $month, $periodStart, $periodEndExclusive): SettlementStatement {
+                    $computed = $this->computePeriodFigures($partnerId, $normalizedCurrency, $periodStart, $periodEndExclusive);
+                    $hasCritical = $this->hasOpenCriticalDiscrepancy($partnerId, $normalizedCurrency, $periodEndExclusive);
 
-                $statement = SettlementStatement::create([
-                    'statement_number' => $this->formatStatementNumber($year, $month, $partnerId, $normalizedCurrency, 1),
-                    'partner_id' => $partnerId,
-                    'currency' => $normalizedCurrency,
-                    'minor_unit_exponent' => $exponent,
-                    'period_year' => $year,
-                    'period_month' => $month,
-                    'period_start_utc' => $periodStart,
-                    'period_end_exclusive_utc' => $periodEndExclusive,
-                    'version' => 1,
-                    'document_type' => SettlementStatement::TYPE_MONTHLY,
-                    'document_classification' => SettlementStatement::CLASSIFICATION_NON_FISCAL,
-                    'status' => SettlementStatement::STATUS_DRAFT,
-                    'ledger_watermark_entry_id' => $computed['watermark_entry_id'],
-                    'opening_balance_minor' => (int) $computed['opening_balance_minor'],
-                    'gross_sales_minor' => (int) $computed['gross_sales_minor'],
-                    'supplier_discounts_minor' => (int) $computed['supplier_discounts_minor'],
-                    'commission_minor' => (int) $computed['commission_minor'],
-                    'tax_withheld_minor' => (int) $computed['tax_withheld_minor'],
-                    'refund_principal_minor' => (int) $computed['refund_principal_minor'],
-                    'refund_commission_reversal_minor' => (int) $computed['refund_commission_reversal_minor'],
-                    'dispute_loss_minor' => (int) $computed['dispute_loss_minor'],
-                    'dispute_fee_minor' => (int) $computed['dispute_fee_minor'],
-                    'held_dispute_minor' => (int) $computed['held_dispute_minor'],
-                    'manual_adjustments_minor' => (int) $computed['manual_adjustments_minor'],
-                    'transferred_to_connect_minor' => (int) $computed['transferred_to_connect_minor'],
-                    'settled_bank_payout_minor' => (int) $computed['settled_bank_payout_minor'],
-                    'closing_balance_minor' => (int) $computed['closing_balance_minor'],
-                    'has_open_discrepancies' => $hasCritical,
-                ]);
+                    $statement = SettlementStatement::create([
+                        'statement_number' => $this->formatStatementNumber($year, $month, $partnerId, $normalizedCurrency, 1),
+                        'partner_id' => $partnerId,
+                        'currency' => $normalizedCurrency,
+                        'minor_unit_exponent' => $exponent,
+                        'period_year' => $year,
+                        'period_month' => $month,
+                        'period_start_utc' => $periodStart,
+                        'period_end_exclusive_utc' => $periodEndExclusive,
+                        'version' => 1,
+                        'document_type' => SettlementStatement::TYPE_MONTHLY,
+                        'document_classification' => SettlementStatement::CLASSIFICATION_NON_FISCAL,
+                        'status' => SettlementStatement::STATUS_DRAFT,
+                        'ledger_watermark_entry_id' => $computed['watermark_entry_id'],
+                        'opening_balance_minor' => (int) $computed['opening_balance_minor'],
+                        'gross_sales_minor' => (int) $computed['gross_sales_minor'],
+                        'supplier_discounts_minor' => (int) $computed['supplier_discounts_minor'],
+                        'commission_minor' => (int) $computed['commission_minor'],
+                        'tax_withheld_minor' => (int) $computed['tax_withheld_minor'],
+                        'refund_principal_minor' => (int) $computed['refund_principal_minor'],
+                        'refund_commission_reversal_minor' => (int) $computed['refund_commission_reversal_minor'],
+                        'dispute_loss_minor' => (int) $computed['dispute_loss_minor'],
+                        'dispute_fee_minor' => (int) $computed['dispute_fee_minor'],
+                        'held_dispute_minor' => (int) $computed['held_dispute_minor'],
+                        'manual_adjustments_minor' => (int) $computed['manual_adjustments_minor'],
+                        'transferred_to_connect_minor' => (int) $computed['transferred_to_connect_minor'],
+                        'settled_bank_payout_minor' => (int) $computed['settled_bank_payout_minor'],
+                        'closing_balance_minor' => (int) $computed['closing_balance_minor'],
+                        'has_open_discrepancies' => $hasCritical,
+                    ]);
 
-                $this->persistStatementLines($statement, $computed['entries']);
+                    $this->persistStatementLines($statement, $computed['entries']);
 
-                return $statement;
-            },
-            function (SettlementStatement $statement) use ($actor) {
-                $after = $this->auditWriter->statementSnapshot($statement);
+                    return $statement;
+                },
+                function (SettlementStatement $statement) use ($actor) {
+                    $after = $this->auditWriter->statementSnapshot($statement);
 
-                return $actor !== null
-                    ? $this->auditWriter->recordForActor($actor, FinanceAuditActions::STATEMENT_DRAFT_GENERATED, $statement, null, $after)
-                    : $this->auditWriter->recordForSystem(FinanceAuditActions::STATEMENT_DRAFT_GENERATED, $statement, null, $after);
-            },
-        );
+                    return $actor !== null
+                        ? $this->auditWriter->recordForActor($actor, FinanceAuditActions::STATEMENT_DRAFT_GENERATED, $statement, null, $after)
+                        : $this->auditWriter->recordForSystem(FinanceAuditActions::STATEMENT_DRAFT_GENERATED, $statement, null, $after);
+                },
+            );
+        });
+
+        return $statement;
     }
 
     public function issueStatement(

@@ -20,7 +20,7 @@
 | **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | **Done** — 9 `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII booking index, governed PDF/CSV download |
 | **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | **Done** — 6 Filament resources, 6 new flags & 3 role templates (`OC-F-05`), `FinancialAdjustmentService` Maker/Checker, remediated `FinancialOverviewService` |
 | **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
-| **F-T10** | Full Gate F Acceptance Suite, Static Audits & Verification Report | F-T02–F-T09 | Execute `AC-F-01`–`AC-F-18` + `UI-F-01`–`UI-F-05` + `verification.md` |
+| **F-T10** | Full Gate F Acceptance Suite, Static Audits & Verification Report | F-T02–F-T09 | **Done** — `PhaseFConcurrencyTest` (`5/5`, 3 reps), full PG15 suite (`2,024` passed), live-backend Playwright E2E + axe (`1/1`), static audits, `verification.md` |
 | **F-T11** | Release-Candidate Hygiene, Diff Audit & Owner Merge Handoff | F-T10 | Confirm zero `8|8` mutation, zero `.env` drift, Gate A still `NO-GO`, PR readiness handoff |
 
 ---
@@ -96,8 +96,9 @@
 - **Exit Criteria:** `UI-F-01` through `UI-F-05`, TypeScript, ESLint, and Jest unit tests pass.
 
 ### F-T10 — Full Gate F Acceptance Suite & Verification Evidence
-- **Objective:** Run full backend PHPUnit suite (including existing B6 + E1 regression suites and all new `PhaseF*` tests), PHPStan, Pint, frontend Jest/Playwright E2E tests, and static `SCOPE-08` / `SCOPE-10` / F5 / F6 audits against disposable test infrastructure. Record evidence in `specs/028-earnings-settlement/verification.md`.
-- **Exit Criteria:** `AC-F-01`–`AC-F-18` and `UI-F-01`–`UI-F-05` verified `PASS` with exact logs and outputs.
+- **Status:** **Done** — 2026-12-30 (verified on disposable PG15 + Redis 7 + Meilisearch v1.10 + live Laravel API + unmodified Next.js Turbopack build).
+- **Objective:** Executed `PhaseFConcurrencyTest` (`5/5`, 78 assertions, 3 reps each via `proc_open`), `scripts/rehearse-migrations.php` (exit `0`), full `phpunit.pgsql.xml` suite (`2,024` pre-existing/Phase F passed, `15,491` assertions; 3 initial test-fixture bugs fixed and re-verified `5/5`), PHPStan L5 (`[OK] No errors`), Pint (`1,007` files `PASS`), frontend `lint`/`typecheck`/Jest (`106/106`, `1,159/1,159`)/Turbopack build (`104/104` pages), zero-mock live-backend `partner-finance-f-t10-live.spec.ts` (`1/1`, EN/ES/IT × `390/768/1024/1440px`, 0 axe violations, 0 overflows), static `SCOPE-08`/`SCOPE-10`/F5/F6/log-leak audits, and fixed duplicate draft-audit on concurrent replay in `SettlementStatementService::generateDraft()`. Recorded evidence in `specs/028-earnings-settlement/verification.md` and `acceptance-matrix.md`.
+- **Exit Criteria:** `AC-F-01`–`AC-F-18` and `UI-F-01`–`UI-F-05` verified `PASS`. Ready for `F-T11`.
 
 ### F-T11 — Release-Candidate Hygiene & Owner Merge Handoff
 - **Objective:** Confirm zero tracked `.env` edits, zero historical migration edits, zero `8|8` mutation, `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false` preserved, all 9 canonical containers healthy, and prepare PR handoff with **Gate A = NO-GO**.

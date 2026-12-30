@@ -1,6 +1,6 @@
 # Gate F Acceptance & Verification Matrix — Spec 028 (Phase F)
 
-**Status:** Verification specification ONLY — **NONE of these tests have been executed yet.** Executed in `F-T10` inside an isolated test environment with a disposable PostgreSQL database (never against the canonical development DB or live Stripe).  
+**Status:** **VERIFIED (`PASS`) in `F-T10` (2026-12-30)** — executed against disposable PostgreSQL 15, Redis 7, Meilisearch v1.10, Laravel API, and unmodified Next.js 16.2.3 Turbopack build (never against canonical DB or live Stripe). See [verification.md](verification.md) for exact command outputs and exit codes.  
 **Gate A Status:** **NO-GO**.
 
 ---
@@ -27,6 +27,14 @@
 | **AC-F-16** | FR-F2-08 (`SCOPE-08`, `SCOPE-10`) | Static grep across `backend/app/Domains/Search/`, `frontend/`, and `specs/028-earnings-settlement/` code paths. | Zero references to `commission_rules`, `rate_bps`, `partner_performance_tiers`, or `booking_commission_snapshots` inside Search/ranking/Meilisearch; zero OCTO runtime code/tables. | CI static audit command (`rg`) |
 | **AC-F-17** | §2.2 (F5 & F6/F7 gates) | Static & schema audit of migrations, routes, models, and PDF templates. | Zero tax-invoice certification claims; zero bank/SEPA/SWIFT/InstaPay tables, columns, routes, or disbursement jobs. `settlement_statements` enforces `document_classification = 'settlement_statement_non_fiscal'`. | Schema + route + template assertion test |
 | **AC-F-18** | data-model.md §3 | Run `php artisan migrate`, verify bounded lock statements, test `migrate:rollback` on empty DB, then insert 1 row and re-test `migrate:rollback`. | Empty DB rollback succeeds cleanly; populated DB rollback throws `RuntimeException` and leaves financial data intact. | Disposable PostgreSQL migration round-trip test |
+
+---
+
+## Verification Status Summary (`F-T10` — 2026-12-30)
+
+- **AC-F-01 through AC-F-18:** **18/18 PASS** (via `PhaseFMigrationInvariantsTest`, `PhaseFCommissionEngineTest`, `PhaseFSupplierEarningsLedgerTest`, `PhaseFStripeSettlementReconciliationTest`, `PhaseFSettlementStatementsTest`, `PhaseFPartnerFinanceApiTest`, `PhaseFFinanceAdminControlsTest`, `PhaseFConcurrencyTest`, `PhaseE1*`, all 7 `PhaseB6*.php`, `rehearse-migrations.php`, full `phpunit.pgsql.xml` suite, PHPStan L5, Pint, and static `SCOPE-08`/`SCOPE-10`/F5/F6 audits).
+- **UI-F-01 through UI-F-05:** **5/5 PASS** (via Jest `106/106` suites / `1,159/1,159` tests, `npm run lint`, `npm run typecheck`, unmodified Turbopack `npm run build` `104/104` pages, mocked `partner-finance-f-t09-a11y.spec.ts` `14/14`, and zero-mock live-backend `partner-finance-f-t10-live.spec.ts` `1/1` across `EN`/`ES`/`IT` × `390/768/1024/1440px`, 0 WCAG 2.1 AA violations, 0 overflows).
+- Full provenance, concurrency race matrix, static audit results, and defect fix record: [verification.md](verification.md).
 
 ---
 
