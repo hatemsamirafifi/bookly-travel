@@ -90,6 +90,7 @@
 - **Exit Criteria:** `AC-F-13`, `AC-F-14` (admin UI slice) verified via `PhaseFFinanceAdminControlsTest` and regression suites on disposable PostgreSQL 15.
 
 ### F-T09 — Localized Partner Portal Frontend (`en`/`es`/`it`)
+- **Status:** **Done** — 2026-12-30 (frontend checks and mocked browser verification passed; Turbopack built successfully in a disposable frontend copy with local dependencies).
 - **Objective:** Build Next.js partner finance views using Spec 018 shared primitives: Finance Bookings (zero-PII breakdown), Earnings & Ledger, Commission Terms (read-only), Stripe Settlements (distinct Transfers / Bank Payouts / Disputes tabs), and Monthly Statements (list, detail, PDF/CSV download, non-fiscal banner). Use exact decimal-shift formatter keyed by `minor_unit_exponent` (no float math).
 - **Safety:** Hide Operational Bookings, Messages, Support, and Stripe Onboarding nav items for `finance`-only staff; preserve existing B6 screens and `en`/`es`/`it` parity.
 - **Exit Criteria:** `UI-F-01` through `UI-F-05`, TypeScript, ESLint, and Jest unit tests pass.
