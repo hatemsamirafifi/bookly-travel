@@ -1,8 +1,8 @@
 # Implementation Task Breakdown — Spec 028 (Phase F Foundations)
 
-**Status:** `F-T01` **Done (Confirmed)** — `OC-F-01`–`OC-F-07` frozen; PR #60 merged (`f77ffbfbdd08c5b2e3c19ed64a97ae306429b361`); isolated worktree active (`phase-f-implementation`).  
+**Status:** `F-T01` through `F-T11` **Done (Verified)** — `OC-F-01`–`OC-F-07` frozen; PR #60 merged (`f77ffbfbdd08c5b2e3c19ed64a97ae306429b361`); isolated worktree active (`phase-f-implementation`).  
 **Gate A Status:** **NO-GO**.  
-**Execution Rule:** Only `F-T02` is authorized in this pass. Do NOT start `F-T03` or later tasks without separate authorization.
+**Execution Rule:** Phase F implementation & Gate F verification complete — ready for Owner review / merge gating; do NOT push, merge, deploy, or run live Stripe calls without separate approval.
 
 ---
 
@@ -19,9 +19,9 @@
 | **F-T06** | F4 Monthly Settlement Statements & Governed Exports | F-T04, F-T05 | **Done** — `SettlementStatementService`, `SettlementStatementExportService` (PDF via `barryvdh/laravel-dompdf` + safe CSV; XLSX deferred), UTC day-1/day-5 schedules |
 | **F-T07** | Partner Finance APIs & E1 `OC-E1-02d` Zero-PII Booking Index | F-T04–F-T06 | **Done** — 9 `/api/partner/finance/*` routes, `partner:finance:read` gates, strict zero-PII booking index, governed PDF/CSV download |
 | **F-T08** | F8 Filament Admin Controls, Maker/Checker & RBAC | F-T02–F-T06 | **Done** — 6 Filament resources, 6 new flags & 3 role templates (`OC-F-05`), `FinancialAdjustmentService` Maker/Checker, remediated `FinancialOverviewService` |
-| **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
+| **F-T09** | Localized Partner Portal Frontend (`en`/`es`/`it`) | F-T07 | **Done** — Finance bookings, earnings, commission terms, settlements, statements UI + lossless formatter |
 | **F-T10** | Full Gate F Acceptance Suite, Static Audits & Verification Report | F-T02–F-T09 | **Done** — `PhaseFConcurrencyTest` (`5/5`, 3 reps), full PG15 suite (`2,024` passed), live-backend Playwright E2E + axe (`1/1`), static audits, `verification.md` |
-| **F-T11** | Release-Candidate Hygiene, Diff Audit & Owner Merge Handoff | F-T10 | Confirm zero `8|8` mutation, zero `.env` drift, Gate A still `NO-GO`, PR readiness handoff |
+| **F-T11** | Release-Candidate Hygiene, Diff Audit & Owner Merge Handoff | F-T10 | **Done (Verified)** — Removed stray `backend/seed-f10-live.php`, passed final `origin/main..HEAD` diff/security audit, finalized `verification.md` & `traceability.md`, confirmed 9/9 canonical containers & `8|8` baseline untouched; Gate A = `NO-GO` |
 
 ---
 
@@ -101,5 +101,6 @@
 - **Exit Criteria:** `AC-F-01`–`AC-F-18` and `UI-F-01`–`UI-F-05` verified `PASS`. Ready for `F-T11`.
 
 ### F-T11 — Release-Candidate Hygiene & Owner Merge Handoff
-- **Objective:** Confirm zero tracked `.env` edits, zero historical migration edits, zero `8|8` mutation, `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false` preserved, all 9 canonical containers healthy, and prepare PR handoff with **Gate A = NO-GO**.
-- **Exit Criteria:** Owner receives complete Gate F evidence bundle for merge/rollout review.
+- **Status:** **Done (Verified)** — 2026-12-31.
+- **Objective:** Removed the stray 0-byte `backend/seed-f10-live.php` stub committed in `d149b6f2`, verified zero tracked `.env`, historical migration, or restricted file edits across `origin/main..HEAD`, completed `SCOPE-08`/`SCOPE-10`/`F5`/`F6`/`F7`/log-leak/`Cache-Control` static audits, finalized [verification.md](verification.md) and added [traceability.md](traceability.md), and confirmed `9/9` canonical `bookly-*` containers healthy, `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false`, canonical `8|8` baseline untouched, and **Gate A = `NO-GO`**.
+- **Exit Criteria:** Complete Gate F release-candidate evidence bundle ready for Owner review and merge gating (no push, merge, deploy, or live Stripe calls).

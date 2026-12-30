@@ -1,14 +1,15 @@
 # Gate F Verification Report — Spec 028 (Phase F Earnings, Commission & Settlement Foundations)
 
-**Status:** **PASS — PHASE F GATE F VERIFIED (`F-T01`–`F-T10` COMPLETE; `F-T11` PENDING)**  
+**Status:** **PASS — PHASE F RELEASE CANDIDATE VERIFIED (`F-T01`–`F-T11` COMPLETE)**  
 **Gate A Status:** **NO-GO** (remains binding; zero push, merge, deployment, or live Stripe calls)  
 **Branch:** `phase-f-implementation` (worktree: `/home/hatem/.codex/worktrees/f-implementation/bookly-travel`)  
 **Verified `origin/main` base (PR #60 merged):** `f77ffbfbdd08c5b2e3c19ed64a97ae306429b361`  
-**Verified code candidate prior to F-T10 docs commit:** `511d31bb9144f35531fb4b07d6d1b3ec27325aed` (tree `59479adfad39e1daf492e3ead667fcdb6a11d45c`)
+**Verified code candidate (`F-T10`, pre-hygiene stub removal):** `d149b6f2771a34fd9fb6018ba1ff0fd7f1aa82ec` (tree `94ae7957c886741b70e9e87dc951960c95d488c3`)  
+**Companion Documents:** [traceability.md](traceability.md) · [acceptance-matrix.md](acceptance-matrix.md) · [tasks.md](tasks.md) · [spec.md](spec.md) · [data-model.md](data-model.md) · [contracts.md](contracts.md)
 
 ---
 
-## 1. Local Commit Chain (`origin/main..F-T09`)
+## 1. Local Commit Chain (`origin/main..HEAD`)
 
 | Task | Commit SHA | Git Tree SHA | Scope |
 |---|---|---|---|
@@ -22,7 +23,8 @@
 | **F-T07** | `d2cbcfc6359269ecadb36f362d2efbb0d4bfcd58` | `cc2a8104ace1d5dfa3e62b0467d77d5a85b59177` | Partner finance APIs & E1 `OC-E1-02d` zero-PII booking index |
 | **F-T08** | `24011f5449840e15da84175b91f5e6c704bc03a3` | `54f004ec023b485060b1aa50de758cc9681531f8` | F8 Filament admin controls, Maker/Checker, RBAC, `FinancialOverviewService` |
 | **F-T09** | `511d31bb9144f35531fb4b07d6d1b3ec27325aed` | `59479adfad39e1daf492e3ead667fcdb6a11d45c` | Localized EN/ES/IT Partner Portal Finance UI |
-| **F-T10** | *(this commit)* | *(recorded in handoff)* | Gate F full verification, concurrency suite, live E2E, static audits, draft-replay audit fix |
+| **F-T10** | `d149b6f2771a34fd9fb6018ba1ff0fd7f1aa82ec` | `94ae7957c886741b70e9e87dc951960c95d488c3` | Gate F full verification, concurrency suite, live E2E, static audits, draft-replay audit fix |
+| **F-T11** | *(this commit)* | *(recorded in handoff)* | Hygiene removal of `backend/seed-f10-live.php`, final diff/security audit, `traceability.md`, `tasks.md` closure |
 
 ---
 
@@ -87,17 +89,49 @@
 | `SCOPE-10` (OCTO connectivity in `origin/main..HEAD` code/migrations) | **`ZERO_MATCHES`** |
 | `F5` (tax-invoice certification) | **Fail-closed only** — non-fiscal disclaimer (`SettlementStatementExportService.php:33`) + explicit rejection (`PartnerSettlementStatementsController.php:83`) |
 | `F6`/`F7` (alternative payout disbursement: `sepa_transfer`, `swift_transfer`, `instapay`, `alternative_payout`, `manual_bank_payout`) | **`ZERO_MATCHES`** |
-| `Log::` secret / IBAN / PII leaks across Phase F backend paths | **`ZERO_LOG_CALLS`** |
-| `Cache-Control: private, no-store` enforcement | Confirmed in `bootstrap/app.php:83-84,141` + `12` occurrences across Phase F controllers & export service; verified live in Playwright E2E |
+| `Log::` / `logger(` secret / IBAN / PII leaks in `origin/main..HEAD` backend app diff | **`ZERO_ADDED_LOG_CALLS`** (only pre-existing `ProcessStripeWebhookAction.php:142` remains unchanged) |
+| `Cache-Control: private, no-store` enforcement | Confirmed in `bootstrap/app.php:83-84,141` + `12` added occurrences across Phase F controllers & export service; verified live in Playwright E2E |
 
 ---
 
-## 7. Canonical Docker & Financial Safety Proof
+## 7. Final Clean Diff & Hygiene Summary (`origin/main..HEAD`)
+
+- **Exact Diff Stat (`origin/main..HEAD`):** `134 files changed, 23077 insertions(+), 55 deletions(-)` (`110 A`, `24 M`)
+- **Migrations:** Strictly **8 additive PostgreSQL migrations** (`2026_12_31_000001`–`000008`, 9 tables). Zero edits to historical migrations (`< 2026_12_31`).
+- **Restricted Files:** Zero edits to `BookingSupportRequestPolicy`, `PartnerStripeConnectController`, `FinancialSummaryController`, `composer.json`/`composer.lock`, `package.json`/`package-lock.json`, `.env*`, or `.specify/feature.json`.
+- **Hygiene Cleanup (`F-T11`):** Removed the stray 0-byte `backend/seed-f10-live.php` stub accidentally committed in `d149b6f2`. Zero other stray, temporary, or untracked artifacts remain.
+- **Full Traceability:** See [traceability.md](traceability.md) (`OC-F-01`–`OC-F-07` and `FR-*` → tasks → artifacts → `AC-F-01`–`AC-F-18` / `UI-F-01`–`UI-F-05` → evidence) and [acceptance-matrix.md](acceptance-matrix.md).
+
+---
+
+## 8. Rollback & Operational Notes
+
+- **Additive Schema & Bounded Locks:** All 8 Phase F migrations apply bounded locks (`SET LOCAL lock_timeout = '5s'`, `SET LOCAL statement_timeout = '60s'`) and `ON DELETE RESTRICT` foreign keys. Their `down()` methods **fail closed** when any rows exist in Phase F financial tables, preventing accidental destructive rollback of ledger or settlement history.
+- **Connect Webhook Secret Provisioning (`OC-F-06`):** `STRIPE_CONNECT_WEBHOOK_SECRET` must be provisioned before enabling `POST /api/public/webhooks/stripe-connect`. The endpoint fails closed when missing or invalid and never falls back to the platform `STRIPE_WEBHOOK_SECRET`.
+- **Statement Schedules & Recovery Flag (`OC-F-04`):** UTC day-1 draft (`02:00`) and UTC day-5 auto-issue (`02:00`) schedules hold automatically in `draft` (`held_discrepancy`) whenever an open `critical` `FinancialReconciliationException` exists for that `(partner_id, currency, period)`. `FINANCIAL_RECOVERY_SCHEDULER_ENABLED=false` remains unchanged.
+- **Prospective Cutover (`OC-F-07`):** Pre-Phase-F bookings remain read-only via B6 strict projections (`verified_minor` / `legacy_recorded_minor`) with zero synthetic snapshot backfill and zero mutation of canonical `8|8` gaps.
+
+---
+
+## 9. Release-Candidate Decision: Engineering Readiness vs Pre-Rollout Blockers
+
+- **Engineering Readiness — `PASS / READY FOR OWNER REVIEW (MERGE-GATED)`:**
+  - All Phase F tasks **`F-T01` through `F-T11`** are complete and committed locally on `phase-f-implementation`.
+  - **`AC-F-01`–`AC-F-18` (`18/18`)** and **`UI-F-01`–`UI-F-05` (`5/5`)** passed on disposable PG15/Redis/Meilisearch/Laravel/Turbopack infrastructure (`5/5` concurrency races, `2,024` backend PG15 tests, PHPStan L5 `0` errors, Pint `1,007` files `PASS`, Jest `106/106` suites / `1,159/1,159` tests, Turbopack `104/104` pages, live-backend Playwright + axe `0` violations).
+  - Ready for Owner review and merge gating once approved.
+- **Pre-Rollout Blockers — `Gate A = NO-GO` (Strictly Binding):**
+  - Production deployment, remote push, and PR merge are **not** executed by this task.
+  - Live Stripe Connect webhook secret provisioning (`STRIPE_CONNECT_WEBHOOK_SECRET`) and live Stripe end-to-end validation remain blocked behind **Gate A**.
+  - Gated scopes remain excluded until their separate legal/financial/provider approvals: **`F5`** (self-billing tax invoices / fiscal e-invoicing), **`F6`** (alternative payouts — SEPA/SWIFT/InstaPay), and **`F7`** (custom payout schedules).
+
+---
+
+## 10. Canonical Docker & Financial Safety Proof
 
 - **Disposable resources:** All test containers, networks, `/tmp/bookly-f-t10-*`, `/tmp/f10-live-fixtures.json`, and worktree `frontend/node_modules` symlink removed cleanly (`STRAY=0`).
-- **Canonical containers:** Verified `9/9` up (`bookly-postgres` & `bookly-redis` healthy).
+- **Canonical containers:** Verified `9/9` `bookly-*` containers up (`bookly-postgres` & `bookly-redis` healthy).
 - **`http://127.0.0.1:8080`:** `HTTP 307`.
 - **`FINANCIAL_RECOVERY_SCHEDULER_ENABLED`:** `false` (`bookly-scheduler` and `bookly-backend`).
-- **Canonical `8|8` baseline:** Untouched in `bookly-postgres`.
+- **Canonical `8|8` baseline:** Untouched in `bookly-postgres` (`stripe_webhook_events` `processed_at IS NULL` = `8` | `booking_notification_intents` `sent_at IS NULL` = `8`).
+- **Main checkout:** `/home/hatem/projects/bookly-travel` (`243` entries) untouched.
 - **Gate A:** Remains **`NO-GO`**.
-- **Readiness for `F-T11`:** Ready for `F-T11` (Release-Candidate Hygiene, Diff Audit & Owner Merge Handoff).
