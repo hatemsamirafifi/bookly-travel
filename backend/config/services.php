@@ -40,6 +40,7 @@ return [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'connect_webhook_secret' => env('STRIPE_CONNECT_WEBHOOK_SECRET'),
         // Keep decimal percentages as strings; monetary calculations convert
         // them to integer basis points and never use binary floating point.
         'platform_commission_percent' => env('STRIPE_COMMISSION_PERCENT', '15.00'),

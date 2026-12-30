@@ -1,13 +1,13 @@
 'use client';
 
 import { Suspense } from 'react';
-import { PartnerFinanceOverview } from '@/components/partner/finance/PartnerFinanceOverview';
+import { PartnerFinanceHub } from '@/components/partner/finance/PartnerFinanceHub';
 import { PartnerAnalyticsSkeleton } from '@/components/partner/layout/PartnerSkeleton';
 
 export default function PartnerFinancePage() {
   return (
     <Suspense fallback={<PartnerAnalyticsSkeleton />}>
-      <PartnerFinanceOverview />
+      <PartnerFinanceHub />
     </Suspense>
   );
 }

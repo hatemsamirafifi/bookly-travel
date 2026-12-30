@@ -23,11 +23,40 @@ class ApplicationFeeCalculator
 
         $basisPoints = $this->toBasisPoints($percentage);
 
-        if ($basisPoints !== 0 && $amountMinor > intdiv(PHP_INT_MAX - 5000, $basisPoints)) {
-            throw new InvalidArgumentException('The amount is too large to calculate safely.');
+        return $this->calculateFromBasisPoints($amountMinor, $basisPoints);
+    }
+
+    /**
+     * Calculate a fee from integer minor units and integer basis points
+     * (0..10000) using BCMath half-up rounding with zero binary floats.
+     */
+    public function calculateFromBasisPoints(int $amountMinor, int $basisPoints): int
+    {
+        if ($amountMinor < 0) {
+            throw new InvalidArgumentException('The amount must be a non-negative minor-unit integer.');
         }
 
-        return intdiv(($amountMinor * $basisPoints) + 5000, self::BASIS_POINTS_PER_WHOLE);
+        if ($basisPoints < 0 || $basisPoints > self::BASIS_POINTS_PER_WHOLE) {
+            throw new InvalidArgumentException('Basis points must be between 0 and 10000.');
+        }
+
+        if ($amountMinor === 0 || $basisPoints === 0) {
+            return 0;
+        }
+
+        $numerator = bcadd(bcmul((string) $amountMinor, (string) $basisPoints, 0), '5000', 0);
+        $result = bcdiv($numerator, (string) self::BASIS_POINTS_PER_WHOLE, 0);
+
+        if (bccomp($result, (string) PHP_INT_MAX, 0) > 0) {
+            throw new InvalidArgumentException('The calculated fee exceeds PHP integer bounds.');
+        }
+
+        return (int) $result;
+    }
+
+    public function percentageToBasisPoints(string $percentage): int
+    {
+        return $this->toBasisPoints($percentage);
     }
 
     private function toBasisPoints(string $percentage): int

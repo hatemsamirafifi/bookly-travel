@@ -8,11 +8,39 @@ export type UtcRangeValidationResult =
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const INTEGER_STRING_RE = /^-?\d+$/;
 const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
+const KNOWN_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 const DISALLOWED_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/;
 
 export const MAX_FINANCE_RANGE_DAYS = 366;
 export const DEFAULT_FINANCE_WINDOW_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
+
+export function formatMinorDecimalShift(
+  amountMinor: string | null,
+  exponent: number | null,
+): string | null {
+  if (
+    typeof amountMinor !== 'string' || !INTEGER_STRING_RE.test(amountMinor) ||
+    exponent === null || !Number.isInteger(exponent) || exponent < 0 || exponent > 9
+  ) {
+    return null;
+  }
+
+  const digits = amountMinor.replace(/^-?0*(?=\d)/, '').replace(/^-/, '');
+  const sign = amountMinor.startsWith('-') && digits !== '0' ? '-' : '';
+  if (exponent === 0) return `${sign}${digits}`;
+
+  const padded = digits.padStart(exponent + 1, '0');
+  return `${sign}${padded.slice(0, -exponent)}.${padded.slice(-exponent)}`;
+}
+
+export function formatBasisPoints(rateBps: number | string | null | undefined): string | null {
+  if (rateBps == null || (typeof rateBps === 'number' && !Number.isSafeInteger(rateBps))) {
+    return null;
+  }
+  const decimal = formatMinorDecimalShift(String(rateBps), 2);
+  return decimal === null ? null : `${decimal}%`;
+}
 
 /**
  * Formats a lossless base-10 minor-unit integer string using BigInt arithmetic
@@ -27,31 +55,14 @@ export function formatMinorAmount(
   exponent: number | null,
   locale: string,
 ): string | null {
-  if (
-    amountMinor === null ||
-    currency === null ||
-    exponent === null ||
-    !Number.isInteger(exponent) ||
-    exponent < 0 ||
-    exponent > 9 ||
-    !CURRENCY_CODE_RE.test(currency) ||
-    !INTEGER_STRING_RE.test(amountMinor)
-  ) {
+  const decimal = formatMinorDecimalShift(amountMinor, exponent);
+  if (decimal === null || currency === null || exponent === null ||
+    !CURRENCY_CODE_RE.test(currency) || !KNOWN_CURRENCIES.has(currency)) {
     return null;
   }
 
-  let minorValue: bigint;
-  try {
-    minorValue = BigInt(amountMinor);
-  } catch {
-    return null;
-  }
-
-  const isNegative = minorValue < BigInt(0);
-  const absValue = isNegative ? -minorValue : minorValue;
-  const divisor = BigInt(10) ** BigInt(exponent);
-  const wholePart = absValue / divisor;
-  const fracPart = exponent > 0 ? (absValue % divisor).toString().padStart(exponent, '0') : '';
+  const isNegative = decimal.startsWith('-');
+  const [wholePart, fracPart] = decimal.replace(/^-/, '').split('.');
 
   const integerFormatter = new Intl.NumberFormat(locale, {
     useGrouping: true,
@@ -62,9 +73,9 @@ export function formatMinorAmount(
   // falling back to manual grouping only if an older runtime rejects bigint.
   let formattedWhole: string;
   try {
-    formattedWhole = integerFormatter.format(wholePart as unknown as bigint);
+    formattedWhole = integerFormatter.format(BigInt(wholePart));
   } catch {
-    formattedWhole = wholePart.toString();
+    formattedWhole = wholePart;
   }
 
   const currencyParts = new Intl.NumberFormat(locale, {

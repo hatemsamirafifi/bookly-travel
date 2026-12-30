@@ -2,6 +2,10 @@
 
 use App\Domains\Partner\Exceptions\TeamApiException;
 use App\Domains\Partner\Middleware\PartnerRoleMiddleware;
+use App\Domains\Payment\Exceptions\InvalidDateRangeException;
+use App\Domains\Payment\Exceptions\StatementNotFiscalInvoiceException;
+use App\Domains\Payment\Exceptions\UnsupportedCurrencyException;
+use App\Domains\Payment\Exceptions\UnsupportedExportFormatException;
 use App\Http\Middleware\AdminPermissionMiddleware;
 use App\Http\Middleware\RateLimitSearchMiddleware;
 use App\Http\Middleware\RefreshTokenExpiry;
@@ -76,6 +80,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
                 'api/partner/booking-messages',
                 'api/partner/bookings/*/messages',
                 'api/partner/bookings/*/messages/*',
+                'api/partner/finance',
                 'api/partner/finance/*',
                 'api/partner/stripe/onboard',
                 'api/partner/bookings/*/finance',
@@ -120,6 +125,24 @@ $app = Application::configure(basePath: dirname(__DIR__))
                     'message' => $exception->getMessage(),
                     'error_code' => $exception->errorCode,
                 ], $exception->getStatusCode(), $exception->getHeaders());
+            }
+
+            if ($exception instanceof UnsupportedExportFormatException
+                || $exception instanceof StatementNotFiscalInvoiceException
+                || $exception instanceof UnsupportedCurrencyException
+                || $exception instanceof InvalidDateRangeException) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'error_code' => $exception::ERROR_CODE,
+                ], $exception->getStatusCode(), $exception->getHeaders());
+            }
+
+            if ($exception instanceof ServiceUnavailableHttpException
+                && $request->is('api/partner/finance', 'api/partner/finance/*')) {
+                return response()->json([
+                    'message' => 'The finance governance audit entry could not be recorded.',
+                    'error_code' => 'AUDIT_LOG_UNAVAILABLE',
+                ], 503, $exception->getHeaders());
             }
 
             if ($exception instanceof ServiceUnavailableHttpException

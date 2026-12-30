@@ -1,4 +1,6 @@
 import {
+  formatBasisPoints,
+  formatMinorDecimalShift,
   formatMinorAmount,
   getDefaultUtcRange,
   hasDisallowedControlChars,
@@ -6,6 +8,38 @@ import {
   isSafeStripeRedirectUrl,
   validateUtcRange,
 } from '@/lib/partner-finance/money';
+
+describe('exact decimal shifts', () => {
+  it.each([
+    ['0001500', 0, '1500'],
+    ['-00050', 2, '-0.50'],
+    ['-000', 3, '0.000'],
+    ['0009', 3, '0.009'],
+    ['900719925474099399123', 2, '9007199254740993991.23'],
+  ])('shifts %s by %i decimal places', (minor, exponent, expected) => {
+    expect(formatMinorDecimalShift(minor, exponent)).toBe(expected);
+  });
+
+  it('rejects unavailable, malformed or unsupported input', () => {
+    expect(formatMinorDecimalShift(null, 2)).toBeNull();
+    expect(formatMinorDecimalShift('1\n', 2)).toBeNull();
+    expect(formatMinorDecimalShift('1.0', 2)).toBeNull();
+    for (const exponent of [null, -1, 1.5, 10]) {
+      expect(formatMinorDecimalShift('1', exponent)).toBeNull();
+    }
+    expect(formatMinorAmount('100', 'ZZZ', 2, 'en')).toBeNull();
+  });
+
+  it('formats basis points without rounding or converting integer strings', () => {
+    expect(formatBasisPoints(1500)).toBe('15.00%');
+    expect(formatBasisPoints('1555')).toBe('15.55%');
+    expect(formatBasisPoints(0)).toBe('0.00%');
+    expect(formatBasisPoints('900719925474099399')).toBe('9007199254740993.99%');
+    expect(formatBasisPoints(Number.MAX_SAFE_INTEGER + 1)).toBeNull();
+    expect(formatBasisPoints(undefined)).toBeNull();
+    expect(formatBasisPoints(null)).toBeNull();
+  });
+});
 
 describe('formatMinorAmount', () => {
   it('formats zero-, two-, and three-decimal currencies losslessly', () => {

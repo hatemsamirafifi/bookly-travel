@@ -22,7 +22,12 @@ use App\Domains\Partner\Controllers\TourDepartureController;
 use App\Domains\Partner\Controllers\TourRevisionController;
 use App\Domains\Partner\Controllers\UploadController;
 use App\Domains\Payment\Controllers\Partner\FinancialSummaryController;
+use App\Domains\Payment\Controllers\Partner\PartnerCommissionTermsController;
+use App\Domains\Payment\Controllers\Partner\PartnerFinanceBookingsController;
 use App\Domains\Payment\Controllers\Partner\PartnerFinanceController;
+use App\Domains\Payment\Controllers\Partner\PartnerFinanceEarningsController;
+use App\Domains\Payment\Controllers\Partner\PartnerSettlementsController;
+use App\Domains\Payment\Controllers\Partner\PartnerSettlementStatementsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -180,6 +185,35 @@ Route::middleware(['auth:sanctum', 'partner'])->group(function () {
         ->middleware('throttle:booking.get');
     Route::get('bookings/{reference}/finance', [PartnerFinanceController::class, 'booking'])
         ->name('partner.bookings.finance')
+        ->middleware('throttle:booking.get');
+
+    // Phase F partner finance APIs (F-T07: F1-F4 + E1 OC-E1-02d zero-PII booking index)
+    Route::get('finance/bookings', [PartnerFinanceBookingsController::class, 'index'])
+        ->name('partner.finance.bookings.index')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/earnings', [PartnerFinanceEarningsController::class, 'index'])
+        ->name('partner.finance.earnings.index')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/commission-terms', [PartnerCommissionTermsController::class, 'show'])
+        ->name('partner.finance.commission-terms.show')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/settlements/transfers', [PartnerSettlementsController::class, 'transfers'])
+        ->name('partner.finance.settlements.transfers')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/settlements/payouts', [PartnerSettlementsController::class, 'payouts'])
+        ->name('partner.finance.settlements.payouts')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/settlements/disputes', [PartnerSettlementsController::class, 'disputes'])
+        ->name('partner.finance.settlements.disputes')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/statements', [PartnerSettlementStatementsController::class, 'index'])
+        ->name('partner.finance.statements.index')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/statements/{statementNumber}', [PartnerSettlementStatementsController::class, 'show'])
+        ->name('partner.finance.statements.show')
+        ->middleware('throttle:booking.get');
+    Route::get('finance/statements/{statementNumber}/download', [PartnerSettlementStatementsController::class, 'download'])
+        ->name('partner.finance.statements.download')
         ->middleware('throttle:booking.get');
 
     // Stripe Connect Payouts & Onboarding

@@ -35,7 +35,16 @@ use App\Domains\Partner\Models\PartnerMembership;
 use App\Domains\Partner\Services\GeminiTourTranslator;
 use App\Domains\Payment\Contracts\PaymentGateway;
 use App\Domains\Payment\Contracts\PaymentRecoveryGateway;
+use App\Domains\Payment\Models\BookingCommissionSnapshot;
+use App\Domains\Payment\Models\CommissionRule;
+use App\Domains\Payment\Models\FinancialAdjustment;
+use App\Domains\Payment\Models\FinancialReconciliationException;
+use App\Domains\Payment\Models\PartnerPerformanceTier;
+use App\Domains\Payment\Models\SettlementStatement;
+use App\Domains\Payment\Models\SettlementStatementLine;
+use App\Domains\Payment\Models\StripeSettlementObject;
 use App\Domains\Payment\Models\StripeWebhookEvent;
+use App\Domains\Payment\Models\SupplierEarningLedgerEntry;
 use App\Domains\Payment\Services\DeterministicPaymentGateway;
 use App\Domains\Payment\Services\PaymentConfigurationGuard;
 use App\Domains\Payment\Services\StripeService;
@@ -145,6 +154,15 @@ class AppServiceProvider extends ServiceProvider
             'blog_tag' => BlogTag::class,
             'author_profile' => AuthorProfile::class,
             'stripe_webhook_event' => StripeWebhookEvent::class,
+            'commission_rule' => CommissionRule::class,
+            'financial_adjustment' => FinancialAdjustment::class,
+            'partner_performance_tier' => PartnerPerformanceTier::class,
+            'booking_commission_snapshot' => BookingCommissionSnapshot::class,
+            'supplier_earning_ledger_entry' => SupplierEarningLedgerEntry::class,
+            'stripe_settlement_object' => StripeSettlementObject::class,
+            'financial_reconciliation_exception' => FinancialReconciliationException::class,
+            'settlement_statement' => SettlementStatement::class,
+            'settlement_statement_line' => SettlementStatementLine::class,
         ]);
 
         // Register rate limiters so they are available during testing
