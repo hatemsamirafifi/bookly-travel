@@ -30,6 +30,19 @@ PHP 8.3+ (Laravel 11), TypeScript 5+ (Next.js 16): Follow standard conventions
 - fix/014-notifications-vouchers-remediation: Added PHP 8.3+ (Laravel 11), TypeScript 5+ (Next.js 16) + Laravel 11, Sanctum, Filament 3, Next.js 16, Tailwind CSS, next-intl
 
 <!-- MANUAL ADDITIONS START -->
+## Git Worktree & Branch Development Policy
+
+- **Single canonical worktree:** Use **one canonical Git worktree only**: `/home/hatem/projects/bookly-travel`.
+- **Canonical development location:** All future development, testing, and implementation phases must take place inside `/home/hatem/projects/bookly-travel`.
+- **Feature branches only:** Use standard Git feature branches within `/home/hatem/projects/bookly-travel` instead of creating additional worktrees.
+- **No extra worktrees without approval:** Do not create additional Git worktrees without explicit user approval.
+- **Clean tree before switching:** Verify that the working tree is clean (`git status`) before switching branches.
+- **Protect user changes:** Never overwrite, reset, clean, or discard existing user changes.
+- **Preserve delivery workflows:** Preserve existing branch, PR, review, and CI acceptance workflows.
+- **Approval gate for external/integration actions:** Do not push, merge, or deploy without explicit user approval.
+- **Architecture & acceptance gates:** Maintain all existing Bookly Travel architecture, project constitution requirements, and active acceptance gates (including **Gate A = `NO-GO`** until explicitly cleared).
+
+> **Effective Scope:** This permanent policy becomes repository-wide once `docs/canonical-worktree-policy` is approved and merged into `main`. Observe the single-worktree policy immediately for all local development and future Codex/agent sessions.
 <!-- MANUAL ADDITIONS END -->
 
 
